@@ -1,3 +1,4 @@
+import {CompanyHistoryService} from './companyHistory.service';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import oracledb from 'oracledb';
@@ -13,7 +14,7 @@ const qualified=(n:{owner:string;table:string})=>`${ident(n.owner)}.${ident(n.ta
 const key=(owner:string,table:string)=>`${owner}.${table}`;
 const secret=()=>{if(!process.env.APP_SECRET)throw new PlatformError('Company deletion requires the application signing key',503);return process.env.APP_SECRET;};
 const read=async(c:oracledb.Connection,sql:string,binds:any={})=>(await c.execute<any>(sql,binds,options)).rows||[];
-const excluded=new Set(['TENANT_REGISTRY','SEC_PLATFORM_ADMIN','SEC_PLATFORM_ADMIN_TENANT','SEC_PLATFORM_AUDIT']);
+const excluded=new Set(['TENANT_REGISTRY','SEC_PLATFORM_ADMIN','SEC_PLATFORM_ADMIN_TENANT','SEC_PLATFORM_AUDIT','SEC_COMPANY_HISTORY']);
 
 export function deletionOrder(nodes:Map<string,Node>) {
  const done=new Set<string>(),visiting=new Set<string>(),order:string[]=[];
@@ -217,6 +218,7 @@ export class CompanyDeletionService {
     if(repeated.length)throw new PlatformError('This deletion preview has already been used',409);
     const plan=await this.plan(c,owner,tenant,company,actor);
     if(approval.fingerprint!==plan.fingerprint)throw new PlatformError('Company data changed since the preview. Refresh the preview before deleting.',409);
+    await CompanyHistoryService.capture(c,owner,tenant,company,actor,approval.operationId,plan.total);
     let deleted=0;
     for(const id of plan.order){const node=plan.nodes.get(id)!;if(!node.count)continue;
      const sql=`DELETE FROM ${qualified(node)} d WHERE ${deletionPredicate(id,plan.nodes)}`;
