@@ -51,7 +51,8 @@ import {
   saveFineType,
   deleteFineType,
   getActivities,
-  getAssets
+  getAssets,
+  registerVehicleAsset
 } from "../../controllers/tms/tms.controller";
 
 const router = Router();
@@ -75,6 +76,7 @@ router.delete("/drivers/:emp_id", ...authChain, deleteDriver);
 router.get("/vehicles", ...authChain, getVehicles);
 router.post("/vehicles", ...authChain, saveVehicle);
 router.delete("/vehicles/:vehicle_no", ...authChain, deleteVehicle);
+router.post("/vehicles/:vehicle_no/register-asset", ...authChain, registerVehicleAsset);
 router.get("/vehicle-types", ...authChain, getVehicleTypes);
 router.post("/vehicle-types", ...authChain, saveVehicleType);
 router.delete("/vehicle-types/:vtype_code", ...authChain, deleteVehicleType);
