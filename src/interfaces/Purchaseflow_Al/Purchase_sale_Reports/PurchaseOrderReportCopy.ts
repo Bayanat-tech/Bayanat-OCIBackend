@@ -195,11 +195,10 @@ const lineDiscOf = (r: ReportRow) =>
 // Line net = gross − discount
 const netOf = (r: ReportRow) => round2(grossValue(r) - lineDiscOf(r));
 
-// ⚠ Line TAX % field: the first field found in this list is used.
-// Check the "=== GENERATED SQL ===" console log for the real column name and put it FIRST in this list.
+
 const TAX_PCT_FIELDS = ["tx_compnt_perc_1", "tax_percent", "vat_percent", "tax_per"];
 
-// Fallback when rows have no tax % column: derive one % from the header VAT amount
+
 function headerTaxPct(rows: ReportRow[], header: PoHeader): number {
   const net = round2(rows.reduce((s, r) => s + netOf(r), 0));
   return net > 0 ? round2((header.total_tx_compnt_amt_1 / net) * 100) : 0;
@@ -223,15 +222,13 @@ const grandOf = (r: ReportRow, fallbackPct: number) => round2(netOf(r) + vatOf(r
 
 function computeTotals(rows: ReportRow[], header: PoHeader) {
   const fallbackPct = headerTaxPct(rows, header);
-  // Total Amount = sum of the Grand Total column.
-  // To show the sum of Line Value instead, use:  round2(rows.reduce((s, r) => s + grossValue(r), 0))
   const totalAmount = round2(rows.reduce((s, r) => s + grandOf(r, fallbackPct), 0));
   return { totalAmount, fallbackPct };
 }
 
 // ─── HTML renderer ──────────────────────────────────────────────────────────
 
-const REPORT_TITLE = "Purchase Order";
+const REPORT_TITLE = "Purchase Order (Tax)";
 const PO_NOTES: string[] = [
   "1. Our order number is to be quoted on all relevant Invoices.",
 ];
@@ -241,26 +238,30 @@ const PO_APPROVAL_TEXT = "This Document Is Electronically Approved";
 /** PO-only layout CSS (shared header/footer/table CSS comes from report_common) */
 const PO_EXTRA_CSS = `
   /* Two separate boxes */
-  table.grn-two-col {
+ table.grn-two-col {
     width: 100%;
     table-layout: fixed;
     border-collapse: separate;
     border-spacing: 10px 0;
-    margin: 0 -10px 14px;
+    margin: 0 0 14px 0;
   }
 
   .grn-two-col > tbody > tr > td {
-    width: 50%;
     vertical-align: top;
     padding: 0;
   }
 
-  table.po-two-col > tbody > tr > td:first-child { width: 70% !important; }
-  table.po-two-col > tbody > tr > td:last-child  { width: 30% !important; }
+  table.po-two-col > tbody > tr > td:first-child {
+    width: 60% !important;
+  }
+  table.po-two-col > tbody > tr > td:last-child {
+    width: 40% !important;
+  }
 
   /* Individual box */
   table.pr-kv-box {
     width: 100%;
+    height: 100%;
     border-collapse: collapse;
     border: 1px solid #cbd5e1;
     background: #ffffff;
@@ -269,7 +270,7 @@ const PO_EXTRA_CSS = `
 
   .pr-kv-box thead th {
     text-align: left;
-    padding: 8px 10px;
+    padding: 6px 10px;
     color: #0b4ca1;
     background: #eff6ff;
     font-size: 11px;
@@ -278,7 +279,7 @@ const PO_EXTRA_CSS = `
   }
 
   .pr-kv-box tbody td {
-    padding: 6px 10px;
+    padding: 5px 10px;
     border-bottom: 1px solid #e2e8f0;
     color: #334155;
     vertical-align: top;
@@ -290,9 +291,6 @@ const PO_EXTRA_CSS = `
     border-bottom: none;
   }
 
-  .pr-kv-box tbody td:first-child {
-    width: 34%;
-  }
 
   .pr-kv-box tbody td:nth-child(2) {
     width: 12px;
@@ -443,7 +441,7 @@ function kvTwoBoxesHtml(
   right: KvPair[]
 ): string {
   return `
-    <table class="grn-two-col po-two-col">
+    <table class="grn-two-col grn-flush po-two-col po-two-wide">
       <tbody>
         <tr>
           <td>${kvBoxHtml(leftTitle, left, "po-kv-to")}</td>
@@ -502,30 +500,56 @@ function poDetailPairs(header: PoHeader): KvPair[] {
 }
 
 /** Body only – no full HTML document */
+/** Body only – no full HTML document */
 function renderPoBody(rows: ReportRow[], _loginId: string): string {
   const header = buildHeader(rows);
   const totals = computeTotals(rows, header);
 
-  // 13 columns
+  // 🔥 QTY स्टॅक आणि ० (Zero) चे ब्लँक करण्यासाठी नवीन लॉजिक
   const bodyRows = rows
-    .map(
-      (r, i) => `
+    .map((r, i) => {
+      const pQty = num(r.qty_puom);
+      const pUom = text(r.p_uom);
+      const lQty = num(r.qty_luom);
+      const lUom = text(r.l_uom);
+
+      const unitPrice = num(r.unit_price);
+      const lineValue = grossValue(r);
+      const discAmt = lineDiscOf(r);
+      const netAmt = netOf(r);
+      const taxPct = lineTaxPctOf(r, totals.fallbackPct);
+      const taxAmt = vatOf(r, totals.fallbackPct);
+      const grandTotal = grandOf(r, totals.fallbackPct);
+
+      // QTY मध्ये P.Qty आणि L.Qty एकाखाली एक
+      const qtyHtml = `
+        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.4;">
+          <div>${pQty > 0 ? qtyFmt(pQty) : ""} ${escapeHtml(pUom)}</div>
+          ${(lQty > 0 || lUom) ? `<div>${lQty > 0 ? qtyFmt(lQty) : ""} ${escapeHtml(lUom)}</div>` : ""}
+        </div>
+      `;
+
+      // TAX मध्ये Amount आणि % एकाच ओळीत
+      const taxHtml = `
+        <div style="white-space: nowrap;">
+          ${taxAmt > 0 ? amtFmt(taxAmt) : ""} 
+          ${taxPct > 0 ? `<span style="color: #64748b; font-size: 0.9em;">&nbsp;&nbsp;${amtFmt(taxPct)}%</span>` : ""}
+        </div>
+      `;
+
+      return `
     <tr>
-      <td>${i + 1}</td>
+      <td class="center">${i + 1}</td>
       <td>${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-      <td class="right">${qtyFmt(r.qty_puom)}</td>
-      <td>${escapeHtml(r.p_uom)}</td>
-      <td class="right">${qtyFmt(r.qty_luom)}</td>
-      <td>${escapeHtml(r.l_uom)}</td>
-      <td class="right">${amtFmt(r.unit_price)}</td>
-      <td class="right">${amtFmt(grossValue(r))}</td>
-      <td class="right">${amtFmt(lineDiscOf(r))}</td>
-      <td class="right">${amtFmt(netOf(r))}</td>
-      <td class="right">${amtFmt(lineTaxPctOf(r, totals.fallbackPct))}</td>
-      <td class="right">${amtFmt(vatOf(r, totals.fallbackPct))}</td>
-      <td class="right amount">${amtFmt(grandOf(r, totals.fallbackPct))}</td>
-    </tr>`
-    )
+      <td class="center">${qtyHtml}</td>
+      <td class="right">${unitPrice > 0 ? amtFmt(unitPrice) : ""}</td>
+      <td class="right">${lineValue > 0 ? amtFmt(lineValue) : ""}</td>
+      <td class="right">${discAmt > 0 ? amtFmt(discAmt) : ""}</td>
+      <td class="right">${netAmt > 0 ? amtFmt(netAmt) : ""}</td>
+      <td class="center">${taxHtml}</td>
+      <td class="right amount">${grandTotal > 0 ? amtFmt(grandTotal) : ""}</td>
+    </tr>`;
+    })
     .join("");
 
   return `
@@ -538,21 +562,17 @@ function renderPoBody(rows: ReportRow[], _loginId: string): string {
     ${rows.length === 0
       ? `<div class="empty-lines">No line items found for this PO.</div>`
       : `
-      <table class="data-table po-items po-items-tax">
+     <table class="data-table po-items-tax">
         <thead>
           <tr>
-            <th>S.No</th>
+            <th class="center">S.No</th>
             <th>Product / Description</th>
-            <th class="right">P.Qty</th>
-            <th>P.UOM</th>
-            <th class="right">L.Qty</th>
-            <th>L.UOM</th>
+            <th class="center">QTY</th>
             <th class="right">Unit Price</th>
             <th class="right">Line Value</th>
             <th class="right">Disc Amt</th>
             <th class="right">Net Amt</th>
-            <th class="right">TAX %</th>
-            <th class="right">TAX Amt</th>
+            <th class="right">TAX</th>
             <th class="right">Grand Total</th>
           </tr>
         </thead>
@@ -565,31 +585,33 @@ function renderPoBody(rows: ReportRow[], _loginId: string): string {
     }
 
     <div class="po-sign-block" style="break-inside:avoid;page-break-inside:avoid;">
-      <div class="group"><span class="strong">Reference: ${escapeHtml(header.ref_no || "as per above")}</span></div>
+      <div class="group">
+        <span class="strong">Reference: ${escapeHtml(header.ref_no || "-")}</span>
+      </div>
       <div class="group">${PO_NOTES.map((t) => `<div class="muted">${escapeHtml(t)}</div>`).join("")}</div>
 
-      <table class="data-table po-sign" style="break-inside:avoid;page-break-inside:avoid;">
-        <thead>
-          <tr>
-            <th class="center">For Supplier:</th>
-            <th class="center">For ${escapeHtml(header.div_name || "Company")}:</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>
-              <b>I have read &amp; agreed to all terms and conditions.</b>
-              <br/><br/><br/>
-              Signature: ______________________ &nbsp; Date: ______________
-            </td>
-            <td class="center">
-              ${escapeHtml(PO_APPROVAL_TEXT)}
-              <br/><br/><br/>
-              Signature: ______________________ &nbsp; Date: ______________
-            </td>
-          </tr>
-        </tbody>
-      </table>
+     <table class="data-table po-sign" style="break-inside:avoid;page-break-inside:avoid;">
+      <thead>
+        <tr>
+          <th class="center">For Supplier: ${escapeHtml(header.party_name || "-")}</th>
+          <th class="center">For ${escapeHtml(header.div_name || "Company")}:</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <b>I have read &amp; agreed to all terms and conditions.</b>
+            <br/><br/><br/>
+            Signature: ______________________ &nbsp; Date: ______________
+          </td>
+          <td class="center">
+            ${escapeHtml(PO_APPROVAL_TEXT)}
+            <br/><br/><br/>
+            Signature: ______________________ &nbsp; Date: ______________
+          </td>
+        </tr>
+      </tbody>
+    </table>
     </div>
   `;
 }
@@ -932,7 +954,7 @@ function buildPoTaxExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   merges.push({ s: { r: gtRow, c: 0 }, e: { r: gtRow, c: COL_COUNT - 2 } });
 
   rows_.push(blank());
-  rows_.push(fullRow(cell(`Reference: ${header.ref_no || "as per above"}`, "meta")));
+  rows_.push(fullRow(cell(`Reference: ${header.ref_no || "-"}`, "meta")));
   mergeFull();
 
   PO_NOTES.forEach((n) => {
@@ -1004,7 +1026,7 @@ export const getPurchaseOrderReportCopyHtml = async (req: RequestWithUser, res: 
   }
 };
 
-export const getPurchaseOrderTaxReportExcel = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getPurchaseOrderReportCopyExcel = async (req: RequestWithUser, res: Response): Promise<void> => {
   try {
     const params = extractParams(req);
     const rows = await loadPurchaseOrderData(req, params);
@@ -1025,6 +1047,3 @@ export const getPurchaseOrderTaxReportExcel = async (req: RequestWithUser, res: 
     });
   }
 };
-
-// Same handler under the name the router already uses
-export const getPurchaseOrderReportCopyExcel = getPurchaseOrderTaxReportExcel;

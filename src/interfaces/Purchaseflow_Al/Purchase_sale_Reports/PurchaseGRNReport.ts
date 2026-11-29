@@ -412,17 +412,29 @@ async function renderHtml(data: GrnData, loginId: string, p: ReqParams, req: Req
   if (!rows.length) {
     itemsHtml = `<div class="empty">No line items found for this GRN.</div>`;
   } else {
-    let bodyRows = "";
+        let bodyRows = "";
     rows.forEach((r, i) => {
+  
+      const pQty = num(r.qty_puom);
+      const lQty = num(r.qty_luom);
+      const netQty = num(r.quantity);
+
       bodyRows += `
         <tr>
           <td class="center">${i + 1}</td>
           <td>${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
           <td class="center">${escapeHtml(r.p_uom)}</td>
-          <td class="num">${qtyFmt(r.qty_puom)}</td>
+          
+        
+          <td class="num">${pQty > 0 ? qtyFmt(pQty) : ""}</td>
+          
           <td class="center">${escapeHtml(r.l_uom)}</td>
-          <td class="num">${qtyFmt(r.qty_luom)}</td>
-          <td class="num strong">${qtyFmt(r.quantity)}</td>
+          
+        
+          <td class="num">${lQty > 0 ? qtyFmt(lQty) : ""}</td>
+          
+       
+          <td class="num strong">${netQty > 0 ? qtyFmt(netQty) : ""}</td>
         </tr>`;
     });
 

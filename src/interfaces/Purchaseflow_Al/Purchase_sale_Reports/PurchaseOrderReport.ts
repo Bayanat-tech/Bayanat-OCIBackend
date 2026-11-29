@@ -194,7 +194,6 @@ const keepFilled = (pairs: KvPair[], required: number): KvPair[] =>
 
 const PO_NOTES: string[] = [
   "1. Our order number is to be quoted on all relevant Invoices & Delivery Notes.",
-  "2. Goods once sold will not be taken back.",
 ];
 
 const PO_APPROVAL_TEXT = "This Document Is Electronically Approved";
@@ -565,26 +564,28 @@ function renderPoBody(rows: ReportRow[]): string {
       </div>
       ${PO_NOTES.map((t) => `<div class="muted">${escapeHtml(t)}</div>`).join("")}
 
-      <table class="data-table po-sign" style="margin-top:12px;">
-        <thead>
-          <tr>
-            <th class="center">For Supplier</th>
-            <th class="center">For ${escapeHtml(header.div_name || "Company")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="padding:16px 10px;">
-              <br/><br/>
-              Signature: ______________________ &nbsp; Date: ______________
-            </td>
-            <td class="center" style="padding:16px 10px;">
-              ${escapeHtml(PO_APPROVAL_TEXT)}<br/><br/>
-              Signature: ______________________ &nbsp; Date: ______________
-            </td>
-          </tr>
-        </tbody>
-      </table>
+     <table class="data-table po-sign" style="break-inside:avoid;page-break-inside:avoid;">
+  <thead>
+    <tr>
+      <th class="center">For ${escapeHtml(header.party_name || "Supplier")}:</th>
+      <th class="center">For ${escapeHtml(header.div_name || "Company")}:</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <b>I have read &amp; agreed to all terms and conditions.</b>
+        <br/><br/><br/>
+        Signature: ______________________ &nbsp; Date: ______________
+      </td>
+      <td class="center">
+        ${escapeHtml(PO_APPROVAL_TEXT)}
+        <br/><br/><br/>
+        Signature: ______________________ &nbsp; Date: ______________
+      </td>
+    </tr>
+  </tbody>
+</table>
     </div>
   `;
 }
