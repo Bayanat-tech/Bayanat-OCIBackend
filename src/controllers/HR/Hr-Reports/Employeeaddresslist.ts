@@ -179,13 +179,15 @@ async function fetchAddressRows(body: any): Promise<{ rows: AddressRow[]; connec
                      ON N.COMPANY_CODE = E.COMPANY_CODE
                     AND N.DESG_CODE    = E.DESG_CODE
               LEFT JOIN MS_HR_LABOUR_DESIGNATION L
-                     ON L.LABOUR_DESG_CODE = E.LABOUR_DESG_CODE
+                     ON L.COMPANY_CODE     = E.COMPANY_CODE
+                    AND L.LABOUR_DESG_CODE = E.LABOUR_DESG_CODE
               LEFT JOIN MS_HR_GRADE G
                      ON G.COMPANY_CODE = E.COMPANY_CODE
                     AND G.GRADE_CODE   = E.GRADE_CODE
               LEFT JOIN MS_HR_DIVISION D
                      ON D.COMPANY_CODE = E.COMPANY_CODE
                     AND D.DIV_CODE     = E.DIV_CODE
+              LEFT JOIN MS_DEPARTMENT M
                      ON M.COMPANY_CODE = E.COMPANY_CODE
                     AND M.DIV_CODE     = E.DIV_CODE
                     AND M.DEPT_CODE    = E.DEPT_CODE
