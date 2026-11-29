@@ -60,7 +60,7 @@ export class CompanyDeletionService {
   const record=records[0];
   if(!record)throw new PlatformError('Company no longer exists',404);
   if(records.length!==1)throw new PlatformError('Duplicate or padded company codes require database administrator review before deletion',409);
-  const inactive=stateFields.some(name=>['I','N','INACTIVE','DISABLED','0'].includes(String(record[name]||'').trim().toUpperCase()));
+  const inactive=stateFields.some(name=>['I','N','INACTIVE','DISABLED','0'].includes(String(record[name]??'').trim().toUpperCase()));
   if(!inactive)throw new PlatformError('Deactivate this company before previewing permanent deletion. If this legacy schema has no activation field, use a reviewed database cleanup.',409);
   const protectedUsers=await read(c,`SELECT 1 FROM CUSTOMERS.SEC_PLATFORM_ADMIN p WHERE EXISTS(SELECT 1 FROM ${ident(owner)}.SEC_LOGIN u WHERE UPPER(TRIM(u.LOGINID))=UPPER(TRIM(p.LOGINID)) AND TRIM(u.COMPANY_CODE)=:company) OR EXISTS(SELECT 1 FROM CUSTOMERS.SEC_LOGINTEST r JOIN CUSTOMERS.USER_TENANT_MAPPING m ON UPPER(TRIM(m.LOGINID))=UPPER(TRIM(r.LOGINID)) WHERE UPPER(TRIM(r.LOGINID))=UPPER(TRIM(p.LOGINID)) AND TRIM(r.COMPANY_CODE)=:company AND m.TENANT_ID=:tenant)`,{company,tenant});
   if(protectedUsers.length)throw new PlatformError('This company contains a protected platform administrator',409);
