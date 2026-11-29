@@ -37,7 +37,21 @@ import {
   saveAccidentFine,
   deleteAccidentFine,
   getTMSDashboardStats,
-  getTMSReport
+  getTMSReport,
+  getFuelTypes,
+  saveFuelType,
+  deleteFuelType,
+  getRoutes,
+  saveRoute,
+  deleteRoute,
+  getPolicyTypes,
+  savePolicyType,
+  deletePolicyType,
+  getFineTypes,
+  saveFineType,
+  deleteFineType,
+  getActivities,
+  getAssets
 } from "../../controllers/tms/tms.controller";
 
 const router = Router();
@@ -67,6 +81,26 @@ router.delete("/vehicle-types/:vtype_code", ...authChain, deleteVehicleType);
 router.get("/locations", ...authChain, getLocations);
 router.post("/locations", ...authChain, savePoint);
 router.delete("/locations/:point_code", ...authChain, deletePoint);
+
+// PowerBuilder Masters
+router.get("/fuel-types", ...authChain, getFuelTypes);
+router.post("/fuel-types", ...authChain, saveFuelType);
+router.delete("/fuel-types/:code", ...authChain, deleteFuelType);
+
+router.get("/routes", ...authChain, getRoutes);
+router.post("/routes", ...authChain, saveRoute);
+router.delete("/routes/:route_no/:seq_no", ...authChain, deleteRoute);
+
+router.get("/policy-types", ...authChain, getPolicyTypes);
+router.post("/policy-types", ...authChain, savePolicyType);
+router.delete("/policy-types/:code", ...authChain, deletePolicyType);
+
+router.get("/fine-types", ...authChain, getFineTypes);
+router.post("/fine-types", ...authChain, saveFineType);
+router.delete("/fine-types/:code", ...authChain, deleteFineType);
+
+router.get("/activities", ...authChain, getActivities);
+router.get("/assets", ...authChain, getAssets);
 router.get("/transporters", ...authChain, getTransporters);
 router.get("/trailers", ...authChain, getTrailers);
 router.get("/customers", ...authChain, getCustomers);
