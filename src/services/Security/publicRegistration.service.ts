@@ -137,7 +137,7 @@ export class PublicRegistrationService {
     });
     const link=new URL('/register/verify',appUrl);link.hash=token;
     await sendRegistrationMail(adminEmail,'Verify your Bayanat company registration',`Hello ${username},\n\nVerify your email and choose your admin password:\n${link}\n\nCompany: ${name} (${payload.publicCompanyCode})\nAdmin login: ${loginid}\nModules: ${quote.modules.join(', ')}\nBilling will be configured separately by Bayanat. No invoice is created at registration.\nYour seven-day trial starts only after administrator approval and company setup. Sign-in is blocked until approval. Payment is recorded by Bayanat billing; this email does not collect payments. This link expires in 24 hours.\n\nIf you did not request this registration, ignore this email.`);
-    return {publicCompanyCode:payload.publicCompanyCode,message:'Check your admin email to verify your company and set your password. The link expires in 24 hours.'};
+    return {publicCompanyCode:payload.publicCompanyCode,message:'Open the link in your admin email, choose your password and submit your registration for administrator approval. The link expires in 24 hours.'};
   }
   static async complete(input:any) {
     await installed();await Review.ready();if(!/^[a-f0-9]{64}$/.test(String(input.token||''))||!validRegistrationPassword(input.password))throw new PlatformError('Use a valid verification link and a password of 8 to 20 characters');

@@ -43,6 +43,7 @@ router.post('/:tenant/companies/:company/deletion-preview',handle(req=>CompanyDe
 router.delete('/:tenant/companies/:company',handle(req=>CompanyDeletionService.remove(req.user.loginid,req.params.tenant,req.params.company,req.body)));
 router.get('/:tenant/module-editor',handle(req=>PlatformAdminService.moduleEditorRows(req.user.loginid,req.params.tenant)));
 router.get('/registration/requests',handle(req=>RegistrationReviewService.overview(req.user.loginid,req.query)));
+router.post('/registration/requests/:id/admin-email/retry',handle(req=>RegistrationReviewService.retryAdminMail(req.user.loginid,Number(req.params.id))));
 router.post('/registration/requests/:id/review',handle(req=>RegistrationReviewService.decide(req.user.loginid,Number(req.params.id),req.body)));
 router.put('/registration/notification',handle(req=>PublicRegistrationService.saveReviewEmail(req.user.loginid,req.body)));
 router.get('/registration/settings',handle(req=>PublicRegistrationService.adminSettings(req.user.loginid)));
