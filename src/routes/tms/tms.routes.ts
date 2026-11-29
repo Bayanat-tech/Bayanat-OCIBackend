@@ -10,10 +10,16 @@ import {
   saveVehicle,
   deleteVehicle,
   getVehicleTypes,
+  getLocations,
+  getTransporters,
+  getTrailers,
+  getCustomers,
+  getJobs,
   getRequests,
   saveRequest,
   deleteRequest,
   getTripTickets,
+  getTripTicketById,
   saveTripTicket,
   confirmTripTicket,
   cancelTripTicket,
@@ -47,11 +53,16 @@ router.get("/drivers", ...authChain, getDrivers);
 router.post("/drivers", ...authChain, saveDriver);
 router.delete("/drivers/:emp_id", ...authChain, deleteDriver);
 
-// Vehicles
+// Vehicles & Lookups
 router.get("/vehicles", ...authChain, getVehicles);
 router.post("/vehicles", ...authChain, saveVehicle);
 router.delete("/vehicles/:vehicle_no", ...authChain, deleteVehicle);
 router.get("/vehicle-types", ...authChain, getVehicleTypes);
+router.get("/locations", ...authChain, getLocations);
+router.get("/transporters", ...authChain, getTransporters);
+router.get("/trailers", ...authChain, getTrailers);
+router.get("/customers", ...authChain, getCustomers);
+router.get("/jobs", ...authChain, getJobs);
 
 // Transport Requests
 router.get("/requests", ...authChain, getRequests);
@@ -60,6 +71,7 @@ router.delete("/requests/:doc_no", ...authChain, deleteRequest);
 
 // Trip Tickets
 router.get("/trip-tickets", ...authChain, getTripTickets);
+router.get("/trip-tickets/:doc_no", ...authChain, getTripTicketById);
 router.post("/trip-tickets", ...authChain, saveTripTicket);
 router.put("/trip-tickets/:doc_no/confirm", ...authChain, confirmTripTicket);
 router.put("/trip-tickets/:doc_no/cancel", ...authChain, cancelTripTicket);
