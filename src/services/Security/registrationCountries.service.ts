@@ -22,6 +22,7 @@ export async function registrationCountries(tenant:string):Promise<RegistrationC
 }
 export function registrationContact(input:any,countries:RegistrationCountry[]) {
   const code=String(input.country||'').trim();
+  if(!code)throw new PlatformError('Choose your company country before continuing');
   if(code&&!countries.some(country=>country.code===code))throw new PlatformError('Choose a country from the list');
   const raw=String(input.phone||'').trim();
   if(!raw)return {country:code,phone:''};
