@@ -178,28 +178,93 @@ export const getLocations = async (req: RequestWithUser, res: Response): Promise
     let rows: any[] = [];
     try {
       const result = await conn.execute(
-        `SELECT POINT_CODE, POINT_NAME, CITY_CODE, COUNTRY_CODE
+        `SELECT POINT_CODE, POINT_NAME, NVL(REGION_CODE, '') AS CITY_CODE, NULL AS COUNTRY_CODE, REGION_CODE
          FROM MS_POINT
-         WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
          ORDER BY POINT_NAME ASC`,
-        { comp: companyCode },
+        [],
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
       rows = (result.rows as any[]) || [];
     } catch {
       try {
         const result2 = await conn.execute(
-          `SELECT LOCATION_CODE AS POINT_CODE, LOCATION_NAME AS POINT_NAME, NULL AS CITY_CODE, NULL AS COUNTRY_CODE
-           FROM MS_LOCATION
-           WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
-           ORDER BY LOCATION_NAME ASC`,
-          { comp: companyCode },
+          `SELECT POINT_CODE, POINT_NAME, NVL(REGION_CODE, '') AS CITY_CODE, NULL AS COUNTRY_CODE, REGION_CODE
+           FROM MHDL.MS_POINT
+           ORDER BY POINT_NAME ASC`,
+          [],
           { outFormat: oracledb.OUT_FORMAT_OBJECT }
         );
         rows = (result2.rows as any[]) || [];
-      } catch {}
+      } catch {
+        try {
+          const result3 = await conn.execute(
+            `SELECT LOCATION_CODE AS POINT_CODE, LOCATION_NAME AS POINT_NAME, NULL AS CITY_CODE, NULL AS COUNTRY_CODE, NULL AS REGION_CODE
+             FROM MS_LOCATION
+             WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+             ORDER BY LOCATION_NAME ASC`,
+            { comp: companyCode },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+          );
+          rows = (result3.rows as any[]) || [];
+        } catch {}
+      }
     }
     res.status(constants.STATUS_CODES.OK).json({ success: true, data: rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const savePoint = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.user_id || 'MHDL_BTS';
+    const { point_code, point_name, region_code } = req.body;
+    if (!point_code || !point_name) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({ success: false, message: 'Point Code and Name are required' });
+      return;
+    }
+    await conn.execute(
+      `MERGE INTO MS_POINT P
+       USING (SELECT :pcode AS POINT_CODE, :pname AS POINT_NAME, :comp AS COMPANY_CODE, :rgn AS REGION_CODE, :uid AS USER_ID FROM DUAL) S
+       ON (P.POINT_CODE = S.POINT_CODE)
+       WHEN MATCHED THEN
+         UPDATE SET P.POINT_NAME = S.POINT_NAME, P.REGION_CODE = S.REGION_CODE, P.USER_ID = S.USER_ID, P.USER_DT = SYSDATE
+       WHEN NOT MATCHED THEN
+         INSERT (COMPANY_CODE, POINT_CODE, POINT_NAME, REGION_CODE, USER_ID, USER_DT)
+         VALUES (S.COMPANY_CODE, S.POINT_CODE, S.POINT_NAME, S.REGION_CODE, S.USER_ID, SYSDATE)`,
+      {
+        pcode: String(point_code).trim().toUpperCase(),
+        pname: String(point_name).trim(),
+        comp: companyCode,
+        rgn: region_code ? String(region_code).trim() : 'DXB',
+        uid: userId
+      },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Point saved successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deletePoint = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const { point_code } = req.params;
+    await conn.execute(
+      `DELETE FROM MS_POINT WHERE POINT_CODE = :pcode`,
+      { pcode: point_code },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Point deleted successfully' });
   } catch (error: any) {
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
@@ -377,6 +442,62 @@ export const getVehicleTypes = async (req: RequestWithUser, res: Response): Prom
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
     res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const saveVehicleType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const { vtype_code, vtype_name, axle_type, no_of_tyres, volumn, weight } = req.body;
+    if (!vtype_code || !vtype_name) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({ success: false, message: 'Vehicle Type Code and Name are required' });
+      return;
+    }
+    await conn.execute(
+      `MERGE INTO MS_VEHICLE_TYPE V
+       USING (SELECT :vcode AS VTYPE_CODE, :vname AS VTYPE_NAME, :comp AS COMPANY_CODE, :axle AS AXLE_TYPE, :tyres AS NO_OF_TYRES, :vol AS VOLUMN, :wt AS WEIGHT FROM DUAL) S
+       ON (V.VTYPE_CODE = S.VTYPE_CODE)
+       WHEN MATCHED THEN
+         UPDATE SET V.VTYPE_NAME = S.VTYPE_NAME, V.AXLE_TYPE = S.AXLE_TYPE, V.NO_OF_TYRES = S.NO_OF_TYRES, V.VOLUMN = S.VOLUMN, V.WEIGHT = S.WEIGHT
+       WHEN NOT MATCHED THEN
+         INSERT (COMPANY_CODE, VTYPE_CODE, VTYPE_NAME, AXLE_TYPE, NO_OF_TYRES, VOLUMN, WEIGHT)
+         VALUES (S.COMPANY_CODE, S.VTYPE_CODE, S.VTYPE_NAME, S.AXLE_TYPE, S.NO_OF_TYRES, S.VOLUMN, S.WEIGHT)`,
+      {
+        vcode: String(vtype_code).trim().toUpperCase(),
+        vname: String(vtype_name).trim(),
+        comp: companyCode,
+        axle: axle_type || null,
+        tyres: no_of_tyres ? Number(no_of_tyres) : null,
+        vol: volumn ? Number(volumn) : null,
+        wt: weight ? Number(weight) : null
+      },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Vehicle type saved successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deleteVehicleType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const { vtype_code } = req.params;
+    await conn.execute(
+      `DELETE FROM MS_VEHICLE_TYPE WHERE VTYPE_CODE = :vcode`,
+      { vcode: vtype_code },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Vehicle type deleted successfully' });
   } catch (error: any) {
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
