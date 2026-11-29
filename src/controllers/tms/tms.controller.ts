@@ -21,7 +21,13 @@ export const getDrivers = async (req: RequestWithUser, res: Response): Promise<v
     const result = await conn.execute(
       `SELECT EMP_ID, EMP_NAME, DEPT_CODE, GRADE_CODE, CATEGORY_CODE,
               MOBILE_NO, PHONE_NO, E_MAIL, PERMANENT_ADDRESS,
-              DRIVING_LIC_NO, ISSUE_PLACE, ISSUE_DATE, VALID_UPTO, EMPSTATUS_CODE
+              DRIVING_LIC_NO, ISSUE_PLACE,
+              TO_CHAR(ISSUE_DATE, 'YYYY-MM-DD') AS ISSUE_DATE,
+              TO_CHAR(VALID_UPTO, 'YYYY-MM-DD') AS VALID_UPTO,
+              PASSPORT_NO,
+              TO_CHAR(PASSPORT_EXPDT, 'YYYY-MM-DD') AS PASSPORT_EXPDT,
+              TO_CHAR(JOIN_DATE, 'YYYY-MM-DD') AS JOIN_DATE,
+              EMPSTATUS_CODE
        FROM VW_TMS_DRIVERS
        WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
        ORDER BY EMP_NAME ASC, EMP_ID ASC`,
@@ -45,7 +51,8 @@ export const saveDriver = async (req: RequestWithUser, res: Response): Promise<v
     const {
       emp_id, emp_name, dept_code, grade_code, category_code,
       mobile_no, phone_no, e_mail, permanent_address,
-      driving_lic_no, issue_place, issue_date, valid_upto, empstatus_code
+      driving_lic_no, issue_place, issue_date, valid_upto, empstatus_code,
+      passport_no, passport_expdt, join_date
     } = req.body;
 
     const binds = {
@@ -65,12 +72,15 @@ export const saveDriver = async (req: RequestWithUser, res: Response): Promise<v
       P_VALID_UPTO: valid_upto ? new Date(valid_upto) : null,
       P_EMPSTATUS_CODE: empstatus_code || 'ACTIVE',
       P_USER_ID: userId,
+      P_PASSPORT_NO: passport_no || null,
+      P_PASSPORT_EXPDT: passport_expdt ? new Date(passport_expdt) : null,
+      P_JOIN_DATE: join_date ? new Date(join_date) : null,
       P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
       P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
     };
 
     const result: any = await conn.execute(
-      `BEGIN PROC_TMS_DRIVER_SAVE(:P_COMPANY_CODE, :P_EMP_ID, :P_EMP_NAME, :P_DEPT_CODE, :P_GRADE_CODE, :P_CATEGORY_CODE, :P_MOBILE_NO, :P_PHONE_NO, :P_E_MAIL, :P_PERMANENT_ADDRESS, :P_DRIVING_LIC_NO, :P_ISSUE_PLACE, :P_ISSUE_DATE, :P_VALID_UPTO, :P_EMPSTATUS_CODE, :P_USER_ID, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      `BEGIN PROC_TMS_DRIVER_SAVE(:P_COMPANY_CODE, :P_EMP_ID, :P_EMP_NAME, :P_DEPT_CODE, :P_GRADE_CODE, :P_CATEGORY_CODE, :P_MOBILE_NO, :P_PHONE_NO, :P_E_MAIL, :P_PERMANENT_ADDRESS, :P_DRIVING_LIC_NO, :P_ISSUE_PLACE, :P_ISSUE_DATE, :P_VALID_UPTO, :P_EMPSTATUS_CODE, :P_USER_ID, :P_PASSPORT_NO, :P_PASSPORT_EXPDT, :P_JOIN_DATE, :P_OUT_STATUS, :P_OUT_MSG); END;`,
       binds,
       { autoCommit: true }
     );
@@ -131,7 +141,7 @@ export const getVehicles = async (req: RequestWithUser, res: Response): Promise<
     const result = await conn.execute(
       `SELECT VEHICLE_NO, VEHICLE_REGNO, VEHICLE_TYPE,
               VEHICLE_WEIGHT, VEHICLE_VOLUME, TRANSPORTER_CODE, VEHICLE_DESC,
-              CHASSIS_NO, ENGINE_NO, REG_EXP_DATE, DEFAULT_DRIVER_ID
+              ASSET_CODE, IS_ASSET, CHASSIS_NO, ENGINE_NO, REG_EXP_DATE, DEFAULT_DRIVER_ID
        FROM VW_TMS_VEHICLES
        WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
        ORDER BY VEHICLE_NO ASC`,
@@ -1230,33 +1240,71 @@ export const getTMSDashboardStats = async (req: RequestWithUser, res: Response):
     conn = await getTenantConn();
     const companyCode = req.user?.company_code || 'BSG';
 
+    const getNum = (result: any, colAlias: string, colIndex = 0) => {
+      if (!result?.rows || result.rows.length === 0) return 0;
+      const row = result.rows[0];
+      if (Array.isArray(row)) return Number(row[colIndex] ?? 0);
+      return Number(row[colAlias] ?? row[colAlias.toUpperCase()] ?? row[colAlias.toLowerCase()] ?? row[colIndex] ?? 0);
+    };
+
     const [vCount, dCount, tCount, fSum] = await Promise.all([
-      conn.execute(`SELECT COUNT(*) FROM MS_VEHICLE WHERE COMPANY_CODE = :comp`, { comp: companyCode }),
-      conn.execute(`SELECT COUNT(*) FROM MS_HR_EMP WHERE COMPANY_CODE = :comp AND (CATEGORY_CODE = 'DRIVER' OR EMP_ID LIKE 'DRV%')`, { comp: companyCode }),
-      conn.execute(`SELECT COUNT(*), SUM(CASE WHEN CONFIRMED = 'Y' THEN 1 ELSE 0 END), SUM(CASE WHEN NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y' THEN 1 ELSE 0 END) FROM TP_DOCUMENT_HDR WHERE COMPANY_CODE = :comp`, { comp: companyCode }),
-      conn.execute(`SELECT NVL(SUM(AMOUNT), 0), NVL(SUM(QTY_GALLON), 0) FROM TP_VEHICLE_FUELFILLING WHERE COMPANY_CODE = :comp`, { comp: companyCode })
+      conn.execute(
+        `SELECT COUNT(*) AS TOTAL_COUNT FROM MS_VEHICLE WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+      conn.execute(
+        `SELECT COUNT(*) AS TOTAL_COUNT FROM MS_HR_EMP WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL) AND (CATEGORY_CODE = 'DRIVER' OR EMP_ID LIKE 'DRV%')`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+      conn.execute(
+        `SELECT COUNT(*) AS TOTAL_TRIPS,
+                SUM(CASE WHEN CONFIRMED = 'Y' THEN 1 ELSE 0 END) AS COMPLETED_TRIPS,
+                SUM(CASE WHEN NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y' THEN 1 ELSE 0 END) AS ACTIVE_TRIPS
+         FROM TP_DOCUMENT_HDR
+         WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+      conn.execute(
+        `SELECT NVL(SUM(AMOUNT), 0) AS TOTAL_COST, NVL(SUM(QTY_GALLON), 0) AS TOTAL_QTY
+         FROM TP_VEHICLE_FUELFILLING
+         WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      )
     ]);
 
     const activeTripsRes = await conn.execute(
       `SELECT DOC_NO, DOC_DATE, VEHICLE_CODE, EMP_ID, START_POINT, END_POINT, START_DATE, BASE_AMOUNT
        FROM TP_DOCUMENT_HDR
-       WHERE COMPANY_CODE = :comp AND NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y'
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+         AND NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y'
        ORDER BY DOC_NO DESC
        FETCH FIRST 5 ROWS ONLY`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
+    const totalVehicles = getNum(vCount, 'TOTAL_COUNT', 0);
+    const totalDrivers = getNum(dCount, 'TOTAL_COUNT', 0);
+    const totalTrips = getNum(tCount, 'TOTAL_TRIPS', 0);
+    const completedTrips = getNum(tCount, 'COMPLETED_TRIPS', 1);
+    const activeTrips = getNum(tCount, 'ACTIVE_TRIPS', 2);
+    const totalFuelCost = getNum(fSum, 'TOTAL_COST', 0);
+    const totalFuelQty = getNum(fSum, 'TOTAL_QTY', 1);
+
     res.status(constants.STATUS_CODES.OK).json({
       success: true,
       data: {
-        totalVehicles: vCount.rows ? (vCount.rows[0] as any)[0] : 0,
-        totalDrivers: dCount.rows ? (dCount.rows[0] as any)[0] : 0,
-        totalTrips: tCount.rows ? (tCount.rows[0] as any)[0] : 0,
-        completedTrips: tCount.rows ? (tCount.rows[0] as any)[1] || 0 : 0,
-        activeTrips: tCount.rows ? (tCount.rows[0] as any)[2] || 0 : 0,
-        totalFuelCost: fSum.rows ? (fSum.rows[0] as any)[0] : 0,
-        totalFuelQty: fSum.rows ? (fSum.rows[0] as any)[1] : 0,
+        totalVehicles,
+        totalDrivers,
+        totalTrips,
+        completedTrips,
+        activeTrips,
+        totalFuelCost,
+        totalFuelQty,
         recentActiveTrips: activeTripsRes.rows
       }
     });
@@ -1651,6 +1699,39 @@ export const getAssets = async (req: RequestWithUser, res: Response): Promise<vo
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
     res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const registerVehicleAsset = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.user_id || 'ADMIN';
+    const { vehicle_no } = req.params;
+
+    const binds = {
+      P_COMPANY_CODE: companyCode,
+      P_VEHICLE_NO: vehicle_no,
+      P_USER_ID: userId,
+      P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
+      P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
+    };
+
+    const result: any = await conn.execute(
+      `BEGIN PROC_TMS_REGISTER_ASSET(:P_COMPANY_CODE, :P_VEHICLE_NO, :P_USER_ID, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      binds,
+      { autoCommit: true }
+    );
+
+    res.status(constants.STATUS_CODES.OK).json({
+      success: result.outBinds.P_OUT_STATUS === 'SUCCESS',
+      message: result.outBinds.P_OUT_MSG
+    });
   } catch (error: any) {
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
