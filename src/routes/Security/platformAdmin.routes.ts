@@ -1,3 +1,4 @@
+import {CompanyHistoryService} from '../../services/Security/companyHistory.service';
 import {RegistrationReviewService} from '../../services/Security/registrationReview.service';
 import {CompanyDeletionService} from '../../services/Security/companyDeletion.service';
 import { Router } from "express";
@@ -36,6 +37,8 @@ const handle =
       });
     }
   };
+router.get('/:tenant/company-history',handle(req=>CompanyHistoryService.list(req.user.loginid,req.params.tenant,req.query)));
+router.get('/:tenant/company-history/:id',handle(req=>CompanyHistoryService.detail(req.user.loginid,req.params.tenant,Number(req.params.id))));
 router.post('/:tenant/companies/:company/deletion-preview',handle(req=>CompanyDeletionService.preview(req.user.loginid,req.params.tenant,req.params.company)));
 router.delete('/:tenant/companies/:company',handle(req=>CompanyDeletionService.remove(req.user.loginid,req.params.tenant,req.params.company,req.body)));
 router.get('/:tenant/module-editor',handle(req=>PlatformAdminService.moduleEditorRows(req.user.loginid,req.params.tenant)));
@@ -94,7 +97,7 @@ router.get(
 router.get(
   "/:tenant/catalog",
   handle((req) =>
-    PlatformAdminService.catalog(req.params.tenant, req.user.loginid),
+    PlatformAdminService.catalog(req.params.tenant, req.user.loginid, req.query.includeInactive==='true'),
   ),
 );
 router.post(
@@ -139,6 +142,7 @@ router.get(
       Number(req.query.page) || 1,
       String(req.query.search || ""),
       req.user.loginid,
+      String(req.query.companyState || "ACTIVE"),
     ),
   ),
 );

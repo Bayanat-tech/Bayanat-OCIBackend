@@ -57,8 +57,12 @@ export async function ensureCompanyDeletionLocks(c:oracledb.Connection,tenant:st
   const version=await c.execute("SELECT 1 FROM ALL_SOURCE WHERE OWNER=:owner AND NAME=:name AND TYPE='PROCEDURE' AND INSTR(TEXT,:marker)>0",{owner,name:procedure,marker});
   if(existing.rows[0].STATUS!=='VALID'||!version.rows?.length)throw new PlatformError('The tenant deletion lock helper requires administrator review',503);
   const grant=await c.execute("SELECT 1 FROM ALL_TAB_PRIVS WHERE TABLE_SCHEMA=:owner AND TABLE_NAME=:name AND GRANTEE=:grantee AND PRIVILEGE='EXECUTE'",{owner,name:procedure,grantee:root.ROOT_USER});
-  const extra=await c.execute("SELECT 1 FROM ALL_OBJECTS o WHERE o.OWNER=:owner AND o.OBJECT_NAME=:name AND o.OBJECT_TYPE='PROCEDURE' AND o.STATUS='VALID' AND EXISTS(SELECT 1 FROM ALL_SOURCE s WHERE s.OWNER=o.OWNER AND s.NAME=o.OBJECT_NAME AND s.TYPE='PROCEDURE' AND INSTR(s.TEXT,:marker)>0) AND EXISTS(SELECT 1 FROM ALL_TAB_PRIVS p WHERE p.TABLE_SCHEMA=o.OWNER AND p.TABLE_NAME=o.OBJECT_NAME AND p.GRANTEE=:grantee AND p.PRIVILEGE='EXECUTE')",{owner,name:deleteProcedure,marker,grantee:root.ROOT_USER});
-  if(grant.rows?.length&&extra.rows?.length)return {lockProcedure:qualified,deleteProcedure:`${quote(owner)}.${quote(deleteProcedure)}`};
+  // Keep dictionary checks separate: the correlated source/privilege join can scan
+  // the entire Oracle source dictionary on large ERP schemas.
+  const extraObject=await c.execute<any>("SELECT STATUS FROM ALL_OBJECTS WHERE OWNER=:owner AND OBJECT_NAME=:name AND OBJECT_TYPE='PROCEDURE'",{owner,name:deleteProcedure},options);
+  const extraSource=await c.execute("SELECT 1 FROM ALL_SOURCE WHERE OWNER=:owner AND NAME=:name AND TYPE='PROCEDURE' AND INSTR(TEXT,:marker)>0",{owner,name:deleteProcedure,marker});
+  const extraGrant=await c.execute("SELECT 1 FROM ALL_TAB_PRIVS WHERE TABLE_SCHEMA=:owner AND TABLE_NAME=:name AND GRANTEE=:grantee AND PRIVILEGE='EXECUTE'",{owner,name:deleteProcedure,grantee:root.ROOT_USER});
+  if(grant.rows?.length&&extraObject.rows?.[0]?.STATUS==='VALID'&&extraSource.rows?.length&&extraGrant.rows?.length)return {lockProcedure:qualified,deleteProcedure:`${quote(owner)}.${quote(deleteProcedure)}`};
  }
  const [config]=((await c.execute<any>("SELECT DB_USER,DB_PASSWORD,DB_HOST,DB_PORT,DB_SERVICE,SCHEMA_NAME,CONNECTION_TYPE FROM CUSTOMERS.TENANT_REGISTRY WHERE TENANT_ID=:tenant AND IS_ACTIVE='Y'",{tenant},options)).rows||[]);
  if(!config||config.CONNECTION_TYPE?.trim().toUpperCase()!=='SCHEMA'||String(config.DB_USER).trim().toUpperCase()!==owner||String(config.SCHEMA_NAME).trim().toUpperCase()!==owner)
