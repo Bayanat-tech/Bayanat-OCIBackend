@@ -10,7 +10,11 @@ import {
   saveVehicle,
   deleteVehicle,
   getVehicleTypes,
+  saveVehicleType,
+  deleteVehicleType,
   getLocations,
+  savePoint,
+  deletePoint,
   getTransporters,
   getTrailers,
   getCustomers,
@@ -58,7 +62,11 @@ router.get("/vehicles", ...authChain, getVehicles);
 router.post("/vehicles", ...authChain, saveVehicle);
 router.delete("/vehicles/:vehicle_no", ...authChain, deleteVehicle);
 router.get("/vehicle-types", ...authChain, getVehicleTypes);
+router.post("/vehicle-types", ...authChain, saveVehicleType);
+router.delete("/vehicle-types/:vtype_code", ...authChain, deleteVehicleType);
 router.get("/locations", ...authChain, getLocations);
+router.post("/locations", ...authChain, savePoint);
+router.delete("/locations/:point_code", ...authChain, deletePoint);
 router.get("/transporters", ...authChain, getTransporters);
 router.get("/trailers", ...authChain, getTrailers);
 router.get("/customers", ...authChain, getCustomers);
