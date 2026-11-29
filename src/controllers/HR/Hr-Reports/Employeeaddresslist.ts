@@ -159,7 +159,7 @@ async function fetchAddressRows(body: any): Promise<{ rows: AddressRow[]; connec
         }
 
         // LEFT JOIN: master row ya LABOUR_DESG_CODE blank ho tab bhi employee report se gayab nahi hoga.
-        const sql = `
+                const sql = `
             SELECT E.EMPLOYEE_ID,
                    E.EMPLOYEE_CODE,
                    NVL(TRIM(E.RPT_NAME), TRIM(E.FIRST_NAME || ' ' || E.LAST_NAME)) EMPLOYEE_NAME,
@@ -186,7 +186,6 @@ async function fetchAddressRows(body: any): Promise<{ rows: AddressRow[]; connec
               LEFT JOIN MS_HR_DIVISION D
                      ON D.COMPANY_CODE = E.COMPANY_CODE
                     AND D.DIV_CODE     = E.DIV_CODE
-              LEFT JOIN MS_HR_DEPARTMENT M
                      ON M.COMPANY_CODE = E.COMPANY_CODE
                     AND M.DIV_CODE     = E.DIV_CODE
                     AND M.DEPT_CODE    = E.DEPT_CODE
