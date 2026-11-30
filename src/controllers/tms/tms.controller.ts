@@ -438,13 +438,19 @@ export const saveVehicleType = async (req: RequestWithUser, res: Response): Prom
       return;
     }
 
+    const isMovingVehicle = (() => {
+      const v = (vehicle || '').toString().trim().toUpperCase();
+      if (v === 'N' || v === 'NO' || v === 'FALSE' || v === '0') return 'N';
+      return 'Y';
+    })();
+
     const binds = {
       P_COMPANY_CODE: companyCode,
       P_VTYPE_CODE: String(vtype_code).trim().toUpperCase(),
       P_VTYPE_NAME: String(vtype_name).trim(),
       P_VEHICLE_WEIGHT: vehicle_weight ? Number(vehicle_weight) : 0,
       P_VEHICLE_VOLUME: vehicle_volume ? Number(vehicle_volume) : 0,
-      P_VEHICLE: vehicle ? String(vehicle).trim() : 'HEAVY',
+      P_VEHICLE: isMovingVehicle,
       P_USER_ID: userId,
       P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
       P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
@@ -532,6 +538,14 @@ export const saveRequest = async (req: RequestWithUser, res: Response): Promise<
       job_type, dept_code, priority, remarks, items
     } = req.body;
 
+    const mappedPriority = (() => {
+      const p = (priority || '').toString().trim().toUpperCase();
+      if (p.startsWith('U')) return 'U';
+      if (p.startsWith('H')) return 'H';
+      if (p.startsWith('L')) return 'L';
+      return 'N';
+    })();
+
     const binds = {
       P_COMPANY_CODE: companyCode,
       P_DOC_TYPE: doc_type || 'TR',
@@ -541,7 +555,7 @@ export const saveRequest = async (req: RequestWithUser, res: Response): Promise<
       P_REQUESTED_DATE: requested_date ? new Date(requested_date) : new Date(),
       P_JOB_TYPE: job_type || null,
       P_DEPT_CODE: dept_code || null,
-      P_PRIORITY: priority || 'N',
+      P_PRIORITY: mappedPriority,
       P_REMARKS: remarks || null,
       P_USER_ID: userId,
       P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
