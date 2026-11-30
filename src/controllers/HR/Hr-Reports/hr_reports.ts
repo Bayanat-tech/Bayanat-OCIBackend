@@ -15,6 +15,8 @@
  * `attendance` uses a custom layout (Division/Dept/Section -> Employee -> period lines -> total).
  * `listing` builds its columns per request (the column it is grouped by is hidden).
  * `payunit` builds its columns per request from the "Report Type" dropdown (pay_unit_type).
+ * `accrual` builds its title + columns per request from the "Accrual Type" dropdown (accrual_type:
+ *           LEAVE | GRATUITY).
  *
  * HTML layout: the table always fits the page width (no clipping, no horizontal scroll).
  * Font size shrinks with the column count (see densityCss).
@@ -100,6 +102,8 @@ interface ReportConfig {
   key: ReportKey;
   procedureParam: string;          // value for P_PARAMETER
   title: string;
+  /** build the title per request (e.g. accrual: Leave Days / Gratuity) */
+  titleFor?: (req: RequestWithUser) => string;
   orientation: "portrait" | "landscape";
   columns: ColumnDef[];
   /** build columns per request (e.g. hide the column the report is grouped by) */
@@ -333,6 +337,14 @@ const PAYUNIT_DETAIL_GROUP: GroupDef = {
       text(r.grade_short_name) || text(r.grade_name) || "—"
     }   |   Join Date: ${dateText(r.join_date)}`,
 };
+
+// ─── Accrual report types ─────────────────────────────────────────────────
+
+type AccrualType = "LEAVE" | "GRATUITY";
+
+/** "Accrual Type" dropdown: LEAVE (default) or GRATUITY */
+const accrualType = (req: RequestWithUser): AccrualType =>
+  pick(req, "accrual_type").toUpperCase() === "GRATUITY" ? "GRATUITY" : "LEAVE";
 
 function resolveGroup(req: RequestWithUser, cfg: ReportConfig): GroupDef | null {
   // no generic grouping for these
@@ -717,20 +729,41 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
     },
   },
 
-  // 6. Employee Accrual Balance (Leave Accruals)
+  // 6. Employee Accrual Balance (Leave Days / Gratuity – chosen from the "Accrual Type" dropdown)
   accrual: {
     key: "accrual",
     procedureParam: "Hr_Report_EMPLOYEE_ACCRUAL_BALANCE",
     title: "Accrual - Leave Days",
+    titleFor: (req) =>
+      accrualType(req) === "GRATUITY" ? "Accrual - Gratuity" : "Accrual - Leave Days",
     orientation: "portrait",
-    columns: [
-      { key: "employee_code", header: "Employee Code", width: 16 },
-      { key: "employee_name", header: "Employee Name", width: 34 },
-      { key: "leave_type", header: "Leave Type", width: 12, align: "center" },
-      { key: "lve_accrued", header: "Leave Accrued", width: 13, format: "amount", align: "right" },
-      { key: "lve_taken", header: "Leave Taken", width: 13, format: "amount", align: "right" },
-      { key: "lve_balance", header: "Leave Balance", width: 13, format: "amount", align: "right" },
-    ],
+    columns: [], // replaced per request by columnsFor
+    columnsFor(req) {
+      if (accrualType(req) === "GRATUITY") {
+        return [
+          {
+            key: "employee",
+            header: "Employee",
+            width: 40,
+            html: (r) =>
+              `<strong>${escapeHtml(r.employee_code)}</strong>&nbsp;&nbsp;${escapeHtml(r.rpt_name)}`,
+          },
+          { key: "join_date", header: "Join Date", width: 12, format: "date", align: "center" },
+          { key: "service_days", header: "Service Days", width: 12, format: "number", align: "right" },
+          { key: "days_per_year", header: "Days Per Year", width: 12, format: "number", align: "right" },
+          { key: "gr_units", header: "Gratuity Units", width: 12, format: "amount", align: "right" },
+          { key: "gr_amount", header: "Gratuity Amount (Local)", width: 12, format: "amount", align: "right" },
+        ];
+      }
+      return [
+        { key: "employee_code", header: "Employee Code", width: 16 },
+        { key: "employee_name", header: "Employee Name", width: 34 },
+        { key: "leave_type", header: "Leave Type", width: 12, align: "center" },
+        { key: "lve_accrued", header: "Leave Accrued", width: 13, format: "amount", align: "right" },
+        { key: "lve_taken", header: "Leave Taken", width: 13, format: "amount", align: "right" },
+        { key: "lve_balance", header: "Leave Balance", width: 13, format: "amount", align: "right" },
+      ];
+    },
     buildBinds(req, loginid) {
       const b = emptyBinds(loginid, "Hr_Report_EMPLOYEE_ACCRUAL_BALANCE");
       b.code1 = companyOf(req);
@@ -738,11 +771,13 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
       b.code3 = pick(req, "dept_code", "as_deptcode") || "All";
       b.code4 = pick(req, "section_code", "as_sectcode") || "All";
       b.code5 = pick(req, "employee_code", "as_empcode") || "All";
+      b.code6 = accrualType(req); // LEAVE | GRATUITY
       b.date1 = pickDate(req, "as_of_date", "date_to"); // blank -> procedure uses today
       return b;
     },
     buildFilters(req) {
       return [
+        { label: "Accrual Type", value: accrualType(req) === "GRATUITY" ? "Gratuity" : "Leave Accrual" },
         { label: "Division", value: pick(req, "div_code", "as_divcode") || "All" },
         { label: "Department", value: pick(req, "dept_code", "as_deptcode") || "All" },
         { label: "Section", value: pick(req, "section_code", "as_sectcode") || "All" },
@@ -2104,10 +2139,12 @@ export const getHrReport = async (req: RequestWithUser, res: Response): Promise<
       return;
     }
 
-    // Per-request columns (Employee Listing hides the grouped column, Pay Unit follows the report type)
-    const cfg: ReportConfig = baseCfg.columnsFor
-      ? { ...baseCfg, columns: baseCfg.columnsFor(req) }
-      : baseCfg;
+    // Per-request columns / title (Listing, Pay Unit and Accrual change with their dropdowns)
+    const cfg: ReportConfig = {
+      ...baseCfg,
+      columns: baseCfg.columnsFor ? baseCfg.columnsFor(req) : baseCfg.columns,
+      title: baseCfg.titleFor ? baseCfg.titleFor(req) : baseCfg.title,
+    };
 
     const group = resolveGroup(req, cfg);
     const rows = applyGrouping(await loadReportData(req, cfg), group);
