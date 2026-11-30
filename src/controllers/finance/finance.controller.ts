@@ -828,6 +828,9 @@ export const getFinanceListData = async (
         const isPayment = ["BP", "CP", "PJV", "DN"].includes(voucherType);
         const isInvoicePI = voucherType === "PI";
         const isInvoiceSI = ["SI", "SV"].includes(voucherType);
+        const isJv = ["JV", "UJV"].includes(voucherType);
+        const isVendorAc = String(code || "").startsWith("2");
+        const isCustomerAc = String(code || "").startsWith("1");
 
         const baseCurrResult = await connection.execute(
           `SELECT BASE_CURR_CODE
@@ -925,7 +928,7 @@ export const getFinanceListData = async (
                      OR (h.doc_type IN ('SI', 'SV', 'IV') AND pay_h.doc_type IN ('BR', 'CR', 'RJV', 'CN', 'JV', 'UJV', 'DN'))
                      OR (h.doc_type NOT IN ('PI', 'PO', 'SI', 'SV', 'IV'))
                    )
-                   AND (d.inv_no = h.doc_no OR (h.ref_no IS NOT NULL AND d.inv_no = h.ref_no))
+                   AND (TRIM(d.inv_no) = TRIM(h.doc_no) OR (h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(h.ref_no)))
                    AND NVL(d.indicator_origin, 'N') = 'N'
                    AND (TRIM(d.doc_type) || TRIM(TO_CHAR(d.doc_no)) || TRIM(TO_CHAR(d.serial_no)) <> :invrsno)
                ), 0) AS amount
@@ -948,7 +951,9 @@ export const getFinanceListData = async (
                  OR (:is_payment = 1 AND h.doc_type IN ('PI', 'PO'))
                  OR (:is_invoice_pi = 1 AND h.doc_type IN ('BP', 'CP', 'PJV', 'DN'))
                  OR (:is_invoice_si = 1 AND h.doc_type IN ('BR', 'CR', 'RJV', 'CN'))
-                 OR (:is_receipt = 0 AND :is_payment = 0 AND :is_invoice_pi = 0 AND :is_invoice_si = 0)
+                 OR (:is_jv_vendor = 1 AND h.doc_type IN ('PI', 'PO', 'DN'))
+                 OR (:is_jv_customer = 1 AND h.doc_type IN ('SI', 'SV', 'IV', 'CN'))
+                 OR (:is_receipt = 0 AND :is_payment = 0 AND :is_invoice_pi = 0 AND :is_invoice_si = 0 AND :is_jv_vendor = 0 AND :is_jv_customer = 0 AND h.doc_type NOT IN ('JV', 'RJV', 'PJV', 'UJV', 'BP', 'CP', 'BR', 'CR', 'EJV'))
                )`,
             {
               company_code: req.user.company_code,
@@ -959,6 +964,8 @@ export const getFinanceListData = async (
               is_payment: isPayment ? 1 : 0,
               is_invoice_pi: isInvoicePI ? 1 : 0,
               is_invoice_si: isInvoiceSI ? 1 : 0,
+              is_jv_vendor: (isJv && isVendorAc) ? 1 : 0,
+              is_jv_customer: (isJv && isCustomerAc) ? 1 : 0,
               base_curr: companyBaseCurr,
             },
             { outFormat: oracledb.OUT_FORMAT_OBJECT }
@@ -983,7 +990,7 @@ export const getFinanceListData = async (
             const paidAmt = isForeign ? (exRate > 0 ? Number((lcurPaid / exRate).toFixed(3)) : lcurPaid) : lcurPaid;
             const bal = Math.max(0, invAmt - paidAmt);
             const lcurBal = Math.max(0, lcurOrg - lcurPaid);
-            if (bal > 0.001) {
+            if (bal > 0.01 && lcurBal > 0.01) {
               const rowObj: any = {
                 inv_no: primaryInvNo,
                 doc_no: docNo,
