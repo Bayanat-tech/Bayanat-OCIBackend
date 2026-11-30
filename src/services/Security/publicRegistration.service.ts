@@ -2,6 +2,7 @@ import {PublicCompanyCodeService as CompanyCodes} from './publicCompanyCode.serv
 import {assertRegistrationCompanyAvailable} from './registrationDuplicates.service';
 import {RegistrationReviewService as Review,validReviewEmail} from './registrationReview.service';
 import {registrationCountries,registrationContact} from './registrationCountries.service';
+import {countryBaseCurrency,currencyDecimals} from './registrationCurrency';
 import crypto from 'crypto';
 import oracledb from 'oracledb';
 import { PlatformAdminService as Platform, PlatformError } from './platformAdmin.service';
@@ -111,7 +112,8 @@ export class PublicRegistrationService {
     const countries=await registrationCountries(config.tenant),contact=registrationContact(input,countries);
     const countryIso2=countries.find(country=>country.code===contact.country)?.iso2;
     if(!countryIso2)throw new PlatformError('Choose a country with a supported two-letter ISO code');
-    const payload={company,publicCompanyCode:'',name,loginid,username,adminEmail,copyEmails,quote,pricingDeferred:true,currency:config.currency,tenant:config.tenant,address:String(input.address||'').trim().slice(0,100),address2:String(input.address2||'').trim().slice(0,100),phone:contact.phone,country:contact.country};
+    const baseCurrency=countryBaseCurrency(countryIso2);
+    const payload={company,publicCompanyCode:'',name,loginid,username,adminEmail,copyEmails,quote,pricingDeferred:true,currency:config.currency,baseCurrency,tenant:config.tenant,address:String(input.address||'').trim().slice(0,100),address2:String(input.address2||'').trim().slice(0,100),phone:contact.phone,country:contact.country};
     if(await Platform.isAdmin(loginid))throw new PlatformError('Choose another login ID');
     // Never accept tenant, price, permissions or trial dates from the caller.
     const token=crypto.randomBytes(32).toString('hex');
@@ -164,7 +166,8 @@ export class PublicRegistrationService {
           if(!mapping.rows?.length)throw new PlatformError('Company-code mapping changed. Contact Bayanat before continuing.',409);
         }
         const columns=await Platform.columns(c,owner,'MS_COMPANY');
-        const values:Record<string,any>={COMPANY_CODE:p.company,COMPANY_NAME:p.name,ADDRESS1:p.address,ADDRESS2:p.address2||null,COUNTRY:p.country,PHONE:p.phone,CONTACT_NUMBER:p.phone,EMAIL:p.adminEmail,CURR_CODE:p.currency,STATUS:'A',ACTIVE_FLAG:'Y',IS_ACTIVE:'Y',USERID:p.loginid,CREATE_USER:p.loginid,CREATED_BY:p.loginid,CREATE_DATE:new Date()};
+        const baseCurrency=await this.baseCurrency(p);
+        const values:Record<string,any>={COMPANY_CODE:p.company,COMPANY_NAME:p.name,ADDRESS1:p.address,ADDRESS2:p.address2||null,COUNTRY:p.country,PHONE:p.phone,CONTACT_NUMBER:p.phone,EMAIL:p.adminEmail,CURR_CODE:baseCurrency,STATUS:'A',ACTIVE_FLAG:'Y',IS_ACTIVE:'Y',USERID:p.loginid,CREATE_USER:p.loginid,CREATED_BY:p.loginid,CREATE_DATE:new Date()};
         const keys=Object.keys(values).filter(k=>columns.some(col=>col.COLUMN_NAME===k));
         for(const key of keys){const column=columns.find(col=>col.COLUMN_NAME===key)!;if(typeof values[key]==='string'&&/CHAR/.test(column.DATA_TYPE)&&Buffer.byteLength(values[key],'utf8')>column.DATA_LENGTH)throw new PlatformError(`${key.replace(/_/g,' ').toLowerCase()} is too long for the registration tenant (maximum ${column.DATA_LENGTH} bytes).`);}
         await c.execute(`INSERT INTO ${owner}.MS_COMPANY (${keys.join(',')}) VALUES(${keys.map((_,i)=>':v'+i).join(',')})`,Object.fromEntries(keys.map((k,i)=>['v'+i,values[k]])));
@@ -191,15 +194,28 @@ export class PublicRegistrationService {
     void Review.processNotifications().catch(()=>console.error('Registration review notification will retry'));
     return {...result,setupReady:false,approvalPending:true,message:'Your registration is complete and awaiting administrator approval. We will email you when your company is ready. Your seven-day trial has not started yet.'};
   }
+  static async baseCurrency(p:any) {
+    // Legacy pending requests have only currency (the billing currency), so resolve
+    // their country too rather than treating that old field as accounting currency.
+    if(p.baseCurrency)return String(p.baseCurrency).trim().toUpperCase();
+    const country=(await registrationCountries(p.tenant)).find(row=>row.code===p.country);
+    if(!country?.iso2)throw new PlatformError('Choose a supported company country before finance setup');
+    return countryBaseCurrency(country.iso2);
+  }
   static async finishSetup(p:any) {
     await Review.assertApproved(p.tenant,p.company);
     await Platform.scope(p.tenant,async(c,owner)=>{
       const state=await c.execute<any>("SELECT SETUP_STATUS FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE EMAIL=:email AND STATE='COMPLETE'",{email:p.adminEmail},options);
       if(state.rows?.[0]?.SETUP_STATUS==='READY')return;
+      const baseCurrency=await this.baseCurrency(p);
+      await c.execute(`UPDATE ${owner}.MS_COMPANY SET CURR_CODE=:currency WHERE COMPANY_CODE=:company`,{company:p.company,currency:baseCurrency});
       if(p.quote.modules.some((m:string)=>['FINANCE','ACCOUNTS','AC'].includes(m))) {
-        const result=await c.execute<any>(`BEGIN ${owner}.PROC_INITIALIZE_COMPANY_FINANCE_SETUP(p_new_company=>:company,p_source_company=>NULL,p_currency=>:currency,p_loginid=>:actor,p_status=>:status,p_message=>:msg); END;`,{company:p.company,currency:p.currency||null,actor:p.loginid||'ADMIN',status:{dir:oracledb.BIND_OUT,type:oracledb.STRING,maxSize:100},msg:{dir:oracledb.BIND_OUT,type:oracledb.STRING,maxSize:4000}});
+        const result=await c.execute<any>(`BEGIN ${owner}.PROC_INITIALIZE_COMPANY_FINANCE_SETUP(p_new_company=>:company,p_source_company=>NULL,p_currency=>:currency,p_loginid=>:actor,p_status=>:status,p_message=>:msg); END;`,{company:p.company,currency:baseCurrency,actor:p.loginid||'ADMIN',status:{dir:oracledb.BIND_OUT,type:oracledb.STRING,maxSize:100},msg:{dir:oracledb.BIND_OUT,type:oracledb.STRING,maxSize:4000}});
         const status=String(result.outBinds?.status||'').toUpperCase();
         if(['E','ERROR','FAILED','FAILURE','N','0'].includes(status))throw new Error('Finance setup failed: '+(result.outBinds?.msg||status));
+        // The template procedure handles three-decimal Gulf currencies; use ISO
+        // minor units here as well for zero-decimal and other country defaults.
+        await c.execute(`UPDATE ${owner}.MS_AC_SETUP SET BASE_CURR_CODE=:currency,AMOUNT_DECIMAL_NOS=:decimals,LCUR_DECIMAL_NOS=:decimals,PRICE_DECIMAL_NOS=:decimals WHERE COMPANY_CODE=:company`,{company:p.company,currency:baseCurrency,decimals:currencyDecimals(baseCurrency)});
       }
       const start=billingToday(),next=periodStart(start,'MONTHLY',1),due=addDays(start,7);
       // Delayed setup must not consume the customer's trial or invoice period.

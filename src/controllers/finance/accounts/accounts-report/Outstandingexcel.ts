@@ -482,6 +482,14 @@ function buildOutstandingDetailRows(
 
     // ── Transaction rows — running balance per customer ────────────────────
     let runningBalance = 0;
+    // Sort chronologically ascending by inv_date, then doc_no
+    ac.rows.sort((a, b) => {
+      const da = a.inv_date ? new Date(a.inv_date).getTime() : 0;
+      const db = b.inv_date ? new Date(b.inv_date).getTime() : 0;
+      if (da !== db) return da - db;
+      return String(a.doc_no || "").localeCompare(String(b.doc_no || ""));
+    });
+
     ac.rows.forEach((r) => {
       const amount = num(r.amount);
       const debit  = amount > 0 ? amount : 0;
@@ -490,9 +498,9 @@ function buildOutstandingDetailRows(
 
       tableRows.push([
         xc(text(r.doc_type), "normal"),
-        xc(text(r.inv_no),   "normal"),
-        xc(formatDateStr(r.inv_date), "normal"),
         xc(text(r.doc_no),   "normal"),
+        xc(formatDateStr(r.inv_date), "normal"),
+        xc(text(r.inv_no),   "normal"),
         xc(text(r.remarks),  "normal"),
         xc(formatBalance(debit),  "numData"),
         xc(formatBalance(credit), "numData"),
