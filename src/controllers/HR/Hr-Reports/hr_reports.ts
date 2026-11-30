@@ -781,8 +781,8 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
     columns: [
       { key: "_sno", header: "SNo.", align: "center", width: 4, format: "sno" },
       { key: "employee_code", header: "Employee Code", width: 8 },
-      { key: "rpt_name", header: "Employee Name", width: 14 },
-      { key: "div_name", header: "Division", width: 9 },
+      { key: "rpt_name", header: "Employee Name", width: 13 },
+      { key: "div_name", header: "Division", width: 8 },
       { key: "dept_name", header: "Department", width: 9 },
       { key: "section_name", header: "Section", width: 8 },
       { key: "desg_name", header: "Designation", width: 9 },
@@ -1184,6 +1184,53 @@ const HR_EXTRA_CSS = `
     .doc-title-row .doc-sub { font-size: 9px; }
   }
 `;
+
+/** Keeps header, table and footer inside the A4 page (preview + print). */
+function fitPageCss(orientation: "portrait" | "landscape"): string {
+  return `
+  @page { size: A4 ${orientation}; margin: 8mm; }
+
+  *, *::before, *::after { box-sizing: border-box !important; }
+
+  html, body {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  body > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  table.data-table {
+    table-layout: fixed !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  table.data-table th,
+  table.data-table td {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    text-overflow: clip !important;
+    min-width: 0 !important;
+    font-size: 8.5px !important;
+    padding: 4px 3px !important;
+  }
+
+  @media print {
+    html, body {
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    body > * {
+      width: 100% !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+    }
+  }
+`;
+}
 
 /** Attendance: Division/Dept/Section strip -> employee -> period lines -> employee total */
 function renderAttendanceBody(cfg: ReportConfig, rows: ReportRow[], req: RequestWithUser): string {
@@ -1935,13 +1982,13 @@ export const getHrReport = async (req: RequestWithUser, res: Response): Promise<
       endLabel: "Powered by AWARE",
     });
     const bodyHtml = renderHtmlBody(cfg, rows, req, group);
-
     const html = buildReportDocument({
       title: cfg.title,
       headerHtml,
       bodyHtml,
       footerHtml,
-      extraCss: HR_EXTRA_CSS,
+   
+      extraCss: HR_EXTRA_CSS + fitPageCss(cfg.orientation),
       autoPrint: false,
       showPrintButton: true,
       orientation: cfg.orientation,
