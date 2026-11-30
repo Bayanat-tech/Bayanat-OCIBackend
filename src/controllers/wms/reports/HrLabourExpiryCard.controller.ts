@@ -903,7 +903,10 @@ export const getLabourCardExpiryReportHtml = async (
     });
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.send(html);
+    const landscapeCss = `<style>@page { size: A4 landscape; margin: 8mm; }</style>`;
+const finalHtml = html.replace("</body>", `${landscapeCss}</body>`);
+
+res.send(finalHtml);
   } catch (error: any) {
     console.error("Labour Card Expiry Report HTML error:", error);
 

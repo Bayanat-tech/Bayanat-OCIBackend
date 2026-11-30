@@ -51,7 +51,7 @@ export class RegistrationReviewService {
    const metrics=(await read(c,`SELECT COUNT(*) TOTAL,SUM(CASE WHEN v.STATUS='PENDING' THEN 1 ELSE 0 END) PENDING,
     SUM(CASE WHEN v.STATUS='REJECTED' THEN 1 ELSE 0 END) REJECTED,SUM(CASE WHEN v.STATUS='APPROVED' OR v.STATUS IS NULL THEN 1 ELSE 0 END) APPROVED
     FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE r.STATE='COMPLETE' AND (${scope})`,binds))[0];
-   const search=String(input.search||'').trim().slice(0,100),filter=`r.STATE='COMPLETE' AND (${scope})${status==='ALL'?'':status==='APPROVED'?" AND (v.STATUS='APPROVED' OR v.STATUS IS NULL)":' AND v.STATUS=:status'}${search?" AND (LOWER(r.COMPANY_CODE) LIKE :search OR LOWER(r.EMAIL) LIKE :search OR LOWER(JSON_VALUE(r.PAYLOAD,'$.name')) LIKE :search)":''}`;
+   const search=String(input.search||'').trim().slice(0,100),filter=`r.STATE='COMPLETE' AND (${scope})${status==='ALL'?'':status==='APPROVED'?" AND (v.STATUS='APPROVED' OR v.STATUS IS NULL)":' AND v.STATUS=:status'}${search?" AND (LOWER(r.COMPANY_CODE) LIKE :search OR LOWER(JSON_VALUE(r.PAYLOAD,'$.publicCompanyCode')) LIKE :search OR LOWER(r.EMAIL) LIKE :search OR LOWER(JSON_VALUE(r.PAYLOAD,'$.name')) LIKE :search)":''}`;
    const listBinds={...binds,...(status!=='ALL'&&status!=='APPROVED'?{status}:{}),...(search?{search:'%'+search.toLowerCase()+'%'}:{})};
    const count=Number((await read(c,`SELECT COUNT(*) CNT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE ${filter}`,listBinds))[0].CNT);
    const rows=await read(c,`SELECT r.SIGNUP_ID,r.EMAIL,r.PAYLOAD,r.TENANT_ID,r.COMPANY_CODE,r.SETUP_STATUS,r.WELCOME_STATUS,
@@ -59,7 +59,7 @@ export class RegistrationReviewService {
     NVL(v.STATUS,'EXISTING') REVIEW_STATUS,v.REVIEWED_BY,TO_CHAR(v.REVIEWED_AT,'YYYY-MM-DD HH24:MI') REVIEWED_AT,v.REASON,v.ADMIN_MAIL_STATUS
     FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE ${filter}
     ORDER BY r.CREATED_AT DESC,r.SIGNUP_ID DESC OFFSET :offset ROWS FETCH NEXT 20 ROWS ONLY`,{...listBinds,offset:(page-1)*20});
-   return {metrics:metrics||{},count,page,rows:rows.map(row=>{const p=JSON.parse(row.PAYLOAD);const {PAYLOAD,...safe}=row;return {...safe,companyName:p.name,adminName:p.username,loginid:p.loginid,address:p.address,phone:p.phone,country:p.country,modules:p.quote.modules,contacts:p.copyEmails||[]};})};
+   return {metrics:metrics||{},count,page,rows:rows.map(row=>{const p=JSON.parse(row.PAYLOAD);const {PAYLOAD,...safe}=row;return {...safe,publicCompanyCode:p.publicCompanyCode||row.COMPANY_CODE,companyName:p.name,adminName:p.username,loginid:p.loginid,address:p.address,address2:p.address2||'',phone:p.phone,country:p.country,modules:p.quote.modules,contacts:p.copyEmails||[]};})};
   });
  }
  static async decide(actor:string,id:number,input:any) {
@@ -104,7 +104,7 @@ export class RegistrationReviewService {
    const claimed=await Platform.root(async c=>{const r=await c.execute(`UPDATE CUSTOMERS.SEC_REGISTRATION_REVIEW SET ${column}='SENDING',${attempts}=${attempts}+1,UPDATED_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) WHERE SIGNUP_ID=:id AND STATUS=:status AND ${column} IN ('PENDING','FAILED')`,{id:row.SIGNUP_ID,status:row.STATUS});await c.commit();return r.rowsAffected;});
    if(!claimed)continue;
    let status='SENT';try{const p=JSON.parse(row.PAYLOAD);await send(admin?row.NOTIFY_EMAIL:p.adminEmail,admin?'New Bayanat registration awaiting approval':'Your Bayanat registration request',admin?
-    `A verified registration is awaiting review.\n\nCompany: ${p.name} (${p.company})\nAdministrator: ${p.username}\nEmail: ${p.adminEmail}\nLogin ID: ${p.loginid}\nModules: ${p.quote.modules.join(', ')}\n\nReview securely in the administration console:\n${new URL('/workspace/security/platform-admin',appUrl)}\n\nSign-in remains blocked until approval. No password or approval token is included in this email.`:
+    `A verified registration is awaiting review.\n\nCompany: ${p.name} (${p.publicCompanyCode||p.company})\nAdministrator: ${p.username}\nEmail: ${p.adminEmail}\nLogin ID: ${p.loginid}\nModules: ${p.quote.modules.join(', ')}\n\nReview securely in the administration console:\n${new URL('/workspace/security/platform-admin',appUrl)}\n\nSign-in remains blocked until approval. No password or approval token is included in this email.`:
     `Your registration for ${p.name} (${p.company}) was not approved.\n\nReason: ${row.REASON}\n\nContact Bayanat if you need help. Your company cannot sign in.`);
    }catch{status='FAILED';}
    await Platform.root(async c=>{await c.execute(`UPDATE CUSTOMERS.SEC_REGISTRATION_REVIEW SET ${column}=:status,UPDATED_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) WHERE SIGNUP_ID=:id AND ${column}='SENDING'`,{id:row.SIGNUP_ID,status});await c.commit();});

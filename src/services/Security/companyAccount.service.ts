@@ -1,7 +1,7 @@
 import { PlatformAdminService as Platform, PlatformError } from "./platformAdmin.service";
 import oracledb from "oracledb";
 import { assertRegistrationAccess } from './registrationAccess.service';
-const inactive = (value: any) => ["N","I","INACTIVE","DISABLED","0"].includes(String(value || "").trim().toUpperCase());
+const inactive = (value: any) => ["N","I","INACTIVE","DISABLED","0"].includes(String(value ?? "").trim().toUpperCase());
 export class CompanyAccountService {
   private static async stateProjection(c: oracledb.Connection, owner: string, table: string, candidates: string[]) {
     const columns = await Platform.columns(c, owner, table);
