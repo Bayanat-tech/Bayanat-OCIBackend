@@ -313,10 +313,10 @@ export const OutstandingDetailReport = async (
       }, {})
     );
 
-    // ── Currency = CURR_CODE of the first row ─────────────────────────
-    const rawCurrCode = text(rows[0]?.curr_code).trim(); // "" when no rows
-    const currCode = escapeHtml(rawCurrCode);
-    const { money, moneyBalance } = makeFormatters(currencyDecimals(rawCurrCode));
+    // ── Currency = CURR_CODE of the first row or code5 ─────────────────────────
+    const rawCurrCode = text(rows[0]?.curr_code || code5).trim(); // fallback to code5 when no rows
+    const currCode = escapeHtml(rawCurrCode || "OMR");
+    const { money, moneyBalance } = makeFormatters(currencyDecimals(rawCurrCode || "OMR"));
     const zero = money(0);
 
     // ── Group by ac_code ──────────────────────────────────────────────
