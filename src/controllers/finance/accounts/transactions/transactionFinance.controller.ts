@@ -1463,7 +1463,7 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
                  OR (h.doc_type IN ('SI', 'SV', 'IV') AND pay_h.doc_type IN ('BR', 'CR', 'RJV', 'CN', 'JV', 'UJV', 'DN', 'EJV'))
                  OR (h.doc_type NOT IN ('PI', 'PO', 'SI', 'SV', 'IV'))
                )
-               AND (d.inv_no = h.doc_no OR (h.ref_no IS NOT NULL AND d.inv_no = h.ref_no)) 
+               AND (TRIM(d.inv_no) = TRIM(h.doc_no) OR (h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(h.ref_no))) 
                AND NVL(d.indicator_origin, 'N') = 'N'
                AND (:exclude_doc_no IS NULL OR d.doc_no <> :exclude_doc_no)
            ), 0) AS lcur_paid_amount
@@ -1543,9 +1543,19 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
           lcur_paid_amount: lcurPd,
           lcur_outstanding: lcurOut,
           payment_percentage: org > 0 ? Math.round((pd / org) * 10000) / 100 : 0,
-          is_fully_paid: out <= 0.001 || lcurOut <= 0.001,
+          is_fully_paid: out <= 0.01 || lcurOut <= 0.01,
           is_cancelled: false,
         };
+        const cleanDoc = String(r.INV_NO || '').trim();
+        const cleanRef = String(r.REF_NO || '').trim();
+        if (cleanDoc) {
+          found[cleanDoc] = resObj;
+          found[cleanDoc.toUpperCase()] = resObj;
+        }
+        if (cleanRef) {
+          found[cleanRef] = resObj;
+          found[cleanRef.toUpperCase()] = resObj;
+        }
         if (r.INV_NO) {
           found[r.INV_NO] = resObj;
           found[String(r.INV_NO).toUpperCase()] = resObj;

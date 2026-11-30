@@ -7979,3 +7979,317 @@ Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credenti
     at addChunk (node:internal/streams/readable:605:12)
     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
     at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-25 17:16:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0015.AREP273.PROD.OUTLOOK.COM 2026-11-25T11:46:08.328Z 08DF4A9397F6D50A] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0015.AREP273.PROD.OUTLOOK.COM 2026-11-25T11:46:08.328Z 08DF4A9397F6D50A]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-25 17:16:21 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0021.AREP273.PROD.OUTLOOK.COM 2026-11-25T11:46:21.204Z 08DF4A51998AE449] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0021.AREP273.PROD.OUTLOOK.COM 2026-11-25T11:46:21.204Z 08DF4A51998AE449]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-26 09:24:14 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0005.AREP273.PROD.OUTLOOK.COM 2026-11-26T03:54:14.691Z 08DF4B11626675A5] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0005.AREP273.PROD.OUTLOOK.COM 2026-11-26T03:54:14.691Z 08DF4B11626675A5]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-26 09:24:40 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0002.AREP273.PROD.OUTLOOK.COM 2026-11-26T03:54:40.344Z 08DF4B162BC97B58] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0002.AREP273.PROD.OUTLOOK.COM 2026-11-26T03:54:40.344Z 08DF4B162BC97B58]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-29 10:34:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0004.QATP289.PROD.OUTLOOK.COM 2026-11-29T05:04:08.139Z 08DF4D8858827951] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0004.QATP289.PROD.OUTLOOK.COM 2026-11-29T05:04:08.139Z 08DF4D8858827951]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-29 10:48:07 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0011.QATP289.PROD.OUTLOOK.COM 2026-11-29T05:18:07.964Z 08DF4D8076EE4BA6] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0011.QATP289.PROD.OUTLOOK.COM 2026-11-29T05:18:07.964Z 08DF4D8076EE4BA6]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-29 10:58:13 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0053.AREP273.PROD.OUTLOOK.COM 2026-11-29T05:28:13.475Z 08DF4DA9AED66AA7] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0053.AREP273.PROD.OUTLOOK.COM 2026-11-29T05:28:13.475Z 08DF4DA9AED66AA7]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-29 12:58:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0013.QATP289.PROD.OUTLOOK.COM 2026-11-29T07:28:08.582Z 08DF4D9D0295A559] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0013.QATP289.PROD.OUTLOOK.COM 2026-11-29T07:28:08.582Z 08DF4D9D0295A559]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-29 12:58:16 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0007.QATP289.PROD.OUTLOOK.COM 2026-11-29T07:28:16.007Z 08DF4D80FCB84635] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0007.QATP289.PROD.OUTLOOK.COM 2026-11-29T07:28:16.007Z 08DF4D80FCB84635]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-29 17:36:52 [[31merror[39m]: uncaughtException: ⨯ Unable to compile TypeScript:
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m10[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'buildReportDocument' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m         ~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m30[0m:[93m3[0m
+    [7m30[0m   buildReportDocument,
+    [7m  [0m [96m  ~~~~~~~~~~~~~~~~~~~[0m
+    'buildReportDocument' is declared here.
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m31[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'reportFooter' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m                              ~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m31[0m:[93m3[0m
+    [7m31[0m   reportFooter,
+    [7m  [0m [96m  ~~~~~~~~~~~~[0m
+    'reportFooter' is declared here.
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m45[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'reportHeader' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m                                            ~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m32[0m:[93m3[0m
+    [7m32[0m   reportHeader,
+    [7m  [0m [96m  ~~~~~~~~~~~~[0m
+    'reportHeader' is declared here.
+
+TSError: ⨯ Unable to compile TypeScript:
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m10[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'buildReportDocument' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m         ~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m30[0m:[93m3[0m
+    [7m30[0m   buildReportDocument,
+    [7m  [0m [96m  ~~~~~~~~~~~~~~~~~~~[0m
+    'buildReportDocument' is declared here.
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m31[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'reportFooter' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m                              ~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m31[0m:[93m3[0m
+    [7m31[0m   reportFooter,
+    [7m  [0m [96m  ~~~~~~~~~~~~[0m
+    'reportFooter' is declared here.
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m45[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'reportHeader' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m                                            ~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m32[0m:[93m3[0m
+    [7m32[0m   reportHeader,
+    [7m  [0m [96m  ~~~~~~~~~~~~[0m
+    'reportHeader' is declared here.
+
+    at createTSError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:859:12)
+    at reportTSError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:863:19)
+    at getOutput (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1077:36)
+    at Object.compile (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1433:41)
+    at Module.m._compile (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1617:30)
+    at node:internal/modules/cjs/loader:2108:10
+    at Object.require.extensions.<computed> [as .ts] (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1621:12)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19) 
+TSError: ⨯ Unable to compile TypeScript:
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m10[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'buildReportDocument' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m         ~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m30[0m:[93m3[0m
+    [7m30[0m   buildReportDocument,
+    [7m  [0m [96m  ~~~~~~~~~~~~~~~~~~~[0m
+    'buildReportDocument' is declared here.
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m31[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'reportFooter' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m                              ~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m31[0m:[93m3[0m
+    [7m31[0m   reportFooter,
+    [7m  [0m [96m  ~~~~~~~~~~~~[0m
+    'reportFooter' is declared here.
+[96msrc/controllers/wms/reports/pendingPurchaseOrderReport.controller.ts[0m:[93m6[0m:[93m45[0m - [91merror[0m[90m TS2459: [0mModule '"../../../controllers/common/report_common"' declares 'reportHeader' locally, but it is not exported.
+
+[7m6[0m import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+[7m [0m [91m                                            ~~~~~~~~~~~~[0m
+
+  [96msrc/controllers/common/report_common.ts[0m:[93m32[0m:[93m3[0m
+    [7m32[0m   reportHeader,
+    [7m  [0m [96m  ~~~~~~~~~~~~[0m
+    'reportHeader' is declared here.
+
+    at createTSError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:859:12)
+    at reportTSError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:863:19)
+    at getOutput (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1077:36)
+    at Object.compile (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1433:41)
+    at Module.m._compile (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1617:30)
+    at node:internal/modules/cjs/loader:2108:10
+    at Object.require.extensions.<computed> [as .ts] (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1621:12)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+2026-11-30 09:47:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED read ECONNRESET 
+Error: read ECONNRESET
+    at TLSWrap.onStreamRead (node:internal/stream_base_commons:221:20)
+2026-11-30 10:38:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0002.QATP289.PROD.OUTLOOK.COM 2026-11-30T05:08:09.662Z 08DF4E84926C0626] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0002.QATP289.PROD.OUTLOOK.COM 2026-11-30T05:08:09.662Z 08DF4E84926C0626]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-30 11:58:10 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0003.QATP289.PROD.OUTLOOK.COM 2026-11-30T06:28:10.142Z 08DF4DA6CDEDA193] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0003.QATP289.PROD.OUTLOOK.COM 2026-11-30T06:28:10.142Z 08DF4DA6CDEDA193]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-30 12:28:32 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0100.AREP273.PROD.OUTLOOK.COM 2026-11-30T06:58:32.960Z 08DF4DA9AA23307B] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0100.AREP273.PROD.OUTLOOK.COM 2026-11-30T06:58:32.960Z 08DF4DA9AA23307B]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-30 13:24:27 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0020.AREP273.PROD.OUTLOOK.COM 2026-11-30T07:54:26.984Z 08DF4DA3F394DA25] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0020.AREP273.PROD.OUTLOOK.COM 2026-11-30T07:54:26.984Z 08DF4DA3F394DA25]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-30 13:28:26 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0003.AREP273.PROD.OUTLOOK.COM 2026-11-30T07:58:26.860Z 08DF4E87045276D7] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0003.AREP273.PROD.OUTLOOK.COM 2026-11-30T07:58:26.860Z 08DF4E87045276D7]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-30 13:28:34 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0026.AREP273.PROD.OUTLOOK.COM 2026-11-30T07:58:34.447Z 08DF4D8D13CFF5B0] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0026.AREP273.PROD.OUTLOOK.COM 2026-11-30T07:58:34.447Z 08DF4D8D13CFF5B0]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-30 13:40:33 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0042.AREP273.PROD.OUTLOOK.COM 2026-11-30T08:10:32.988Z 08DF4E8592A6AC7B] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0042.AREP273.PROD.OUTLOOK.COM 2026-11-30T08:10:32.988Z 08DF4E8592A6AC7B]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-11-30 13:40:39 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0026.AREP273.PROD.OUTLOOK.COM 2026-11-30T08:10:39.974Z 08DF4D8D13D00B6A] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0026.AREP273.PROD.OUTLOOK.COM 2026-11-30T08:10:39.974Z 08DF4D8D13D00B6A]
+    at SMTPConnection._formatError (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:809:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1588:34)
+    at SMTPConnection.<anonymous> (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1542:18)
+    at SMTPConnection._processResponse (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:993:20)
+    at SMTPConnection._onData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:774:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\KUSH.T\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
