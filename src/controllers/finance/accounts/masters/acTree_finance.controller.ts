@@ -1,5 +1,6 @@
 // Import required dependencies and interfaces
 import { Response } from "express";
+import { attachmentNames } from '../../../../helpers/attachmentNames';
 import constants from "../../../../helpers/constants";
 import {
   RequestWithUser,
@@ -1378,6 +1379,8 @@ export const saveFile = async (
         user_file_name,
       } = file;
 
+      const names = attachmentNames(file);
+
       const result: any = await connection.execute(
         `BEGIN 
            PROC_SAVE_ACCOUNTS_FILE(
@@ -1387,16 +1390,16 @@ export const saveFile = async (
            ); 
          END;`,
         {
-          company_code: company_code || req.user.company_code || null,
+          company_code: req.user.company_code || null,
           request_number,
-          file_name: file_name || null,
+          file_name: names.filename,
           extensions: extensions || null,
-          org_file_name: org_file_name || null,
+          org_file_name: names.original,
           aws_file_locn: aws_file_locn || null,
           flow_level: flow_level || null,
           modules: modules || null,
           loginid,
-          user_file_name: user_file_name || null,
+          user_file_name: names.display,
           sr_no: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
           is_duplicate: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
           status: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
@@ -1404,11 +1407,16 @@ export const saveFile = async (
         }
       );
 
-      const { is_duplicate, sr_no } = result.outBinds;
+      const { is_duplicate, sr_no, status, message } = result.outBinds;
+      if (String(status || '').toUpperCase() !== 'SUCCESS') {
+        throw new Error(`Unable to save attachment "${names.original}": ${message || 'Database did not confirm the attachment.'}`);
+      }
       if (is_duplicate === 1) {
         duplicateRecords.push(org_file_name);
       } else if (sr_no) {
         successfulRecords.push({ org_file_name, sr_no });
+      } else {
+        throw new Error(`Attachment "${names.original}" was not saved. Please retry.`);
       }
     }
 
@@ -1424,7 +1432,7 @@ export const saveFile = async (
     console.error("Error storing file data:", error);
     res.status(500).json({
       success: false,
-      message: "An error occurred while storing file data.",
+      message: error instanceof Error ? error.message : "An error occurred while storing file data.",
       error: error instanceof Error ? error.message : "Unknown error",
     });
   } finally {

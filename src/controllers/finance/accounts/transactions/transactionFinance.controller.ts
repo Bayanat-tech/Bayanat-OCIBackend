@@ -830,7 +830,7 @@ export const getCompanyInfo = async (req: RequestWithUser, res: Response): Promi
       console.warn("[getCompanyInfo] Currency/Decimal enrichment warning:", e);
     }
 
-    const effectiveCurr = companyCurrency || companyBaseCurr || normalizedData.currency || normalizedData.base_curr_code || "INR";
+    const effectiveCurr = companyBaseCurr || companyCurrency || normalizedData.base_curr_code || normalizedData.currency || "INR";
     let effectiveDecimals = amountDecimalNos ?? lcurDecimalNos ?? normalizedData.amount_decimal_nos ?? normalizedData.lcur_decimal_nos ?? normalizedData.priceDecimalNos;
     if (effectiveDecimals == null || isNaN(effectiveDecimals)) {
       if (["OMR", "BHD", "KWD"].includes(effectiveCurr)) {
@@ -3452,8 +3452,8 @@ export const saveCompanyFinanceSetup = async (req: RequestWithUser, res: Respons
     if (body.base_curr_code) {
       const currCode = String(body.base_curr_code).trim().toUpperCase();
       const currCheck = await conn.execute(
-        `SELECT COUNT(*) AS CNT FROM MS_CURRENCY WHERE UPPER(CURR_CODE) = :curr_code`,
-        { curr_code: currCode },
+        `SELECT COUNT(*) AS CNT FROM MS_CURRENCY WHERE TRIM(UPPER(CURR_CODE)) = :curr_code AND COMPANY_CODE = :company`,
+        { curr_code: currCode, company: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
       const cnt = (currCheck.rows as any[])?.[0]?.CNT || 0;
@@ -3564,6 +3564,13 @@ export const saveCompanyFinanceSetup = async (req: RequestWithUser, res: Respons
       return;
     }
 
+    // Keep onboarding and new-document defaults aligned with Finance Setup.
+    // Never rewrite currency on existing vouchers or account balances.
+    if (body.base_curr_code) {
+      const currency = String(body.base_curr_code).trim().toUpperCase();
+      await conn.execute(`UPDATE MS_COMPANY SET CURR_CODE=:currency WHERE COMPANY_CODE=:company`, {currency, company:companyCode});
+      await conn.execute(`UPDATE MS_AC_SETUP_DOC SET CURR_CODE=:currency WHERE COMPANY_CODE=:company`, {currency, company:companyCode});
+    }
     // Save Standard Tax rates to MS_TAX_COMPNTCATEGORY and MS_AC_SETUP
     if (body.std_sales_tax_perc != null || body.std_purchase_tax_perc != null) {
       if (body.std_sales_tax_perc != null) {
@@ -3587,6 +3594,7 @@ export const saveCompanyFinanceSetup = async (req: RequestWithUser, res: Respons
       await conn.commit();
     }
 
+    await conn.commit();
     res.json({
       success: true,
       message: message || 'Company finance setup updated successfully'
