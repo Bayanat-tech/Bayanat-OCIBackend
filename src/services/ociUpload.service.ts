@@ -92,20 +92,32 @@ export const uploadAFToS3 = async (req: any, res: any) => {
   const requestNumber = req.body.request_number;
   const requestType = req.body.type;
 
+  if (!file || !requestNumber || !requestType) {
+    return res.status(400).json({success:false,message:'Choose a file and a saved document before uploading.'});
+  }
+  if (Buffer.byteLength(file.originalname, 'utf8') > 400) {
+    return res.status(400).json({success:false,message:'Attachment filename is too long. Shorten it to 400 bytes or fewer and upload again.'});
+  }
+  const extension = /\.[A-Za-z0-9]{1,10}$/.exec(file.originalname)?.[0].toLowerCase() || '';
+  const emailFile = extension === '.msg' || extension === '.eml';
+
   const fileName: string = `Accounts/${requestType}/${new Date().getFullYear()}/${
     new Date().getMonth() + 1
-  }/${requestNumber}/${file.originalname}`;
+  }/${requestNumber}/${randomUUID()}${extension}`;
   
 
   const objectParams: UploadToS3ObjectInterface = {
     Bucket: constants.OCI_S3_COMPATIBILITY.BUCKET_NAME,
     Key: fileName,
     Body: file.buffer,
-    ContentType: file.mimetype,
+    ContentType: extension === '.msg' ? 'application/vnd.ms-outlook' : extension === '.eml' ? 'message/rfc822' : file.mimetype || 'application/octet-stream',
   };
 
   try {
-    await s3Client.send(new PutObjectCommand(objectParams));
+    await s3Client.send(new PutObjectCommand({
+      ...objectParams,
+      ContentDisposition: `${emailFile ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.originalname).replace(/['()*]/g, (character: string) => '%' + character.charCodeAt(0).toString(16).toUpperCase())}`,
+    }));
 
     const URL: string = constants.OCI_S3_COMPATIBILITY.getObjectUrl(fileName);
 
