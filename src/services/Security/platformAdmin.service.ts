@@ -1,3 +1,4 @@
+import {inactiveCompanySql} from './companyStatusFilter';
 import oracledb from "oracledb";
 import bcrypt from "bcrypt";
 import { oracleDb } from "../../database/connection";
@@ -661,6 +662,7 @@ export class PlatformAdminService {
         if (!columns?.has(key)) return [];
         const description = names.find((n) => columns.has(n));
         const clauses: string[] = [];
+
         const binds: any = {};
         if (company && filterCompany && columns.has("COMPANY_CODE")) {
           clauses.push("COMPANY_CODE=:company");
@@ -854,7 +856,7 @@ export class PlatformAdminService {
     );
   }
 
-  static async catalog(tenantId: string, actor?: string) {
+  static async catalog(tenantId: string, actor?: string, includeInactive=false) {
     const access = actor ? await this.assertTenant(actor, tenantId) : null;
     return this.scope(tenantId, async (c, owner, allowed) => {
       const found = await c.execute<any>(
@@ -863,16 +865,22 @@ export class PlatformAdminService {
         options,
       );
       const available = new Set((found.rows || []).map((r) => r.TABLE_NAME));
+      const inactive=inactiveCompanySql(await this.columns(c,owner,'MS_COMPANY'));
       const companies =
         tenantId === "root"
           ? []
           : (
               await c.execute(
-                `SELECT COMPANY_CODE,MIN(COMPANY_NAME) AS COMPANY_NAME FROM ${owner}.MS_COMPANY GROUP BY COMPANY_CODE ORDER BY COMPANY_CODE`,
+                `SELECT COMPANY_CODE,MIN(COMPANY_NAME) AS COMPANY_NAME,MIN(CASE WHEN (${inactive}) THEN 'N' ELSE 'Y' END) COMPANY_ACTIVE FROM ${owner}.MS_COMPANY ${includeInactive?'':`WHERE NOT (${inactive})`} GROUP BY COMPANY_CODE ORDER BY COMPANY_CODE`,
                 {},
                 options,
               )
             ).rows || [];
+      const mappingReady=await c.execute("SELECT 1 FROM ALL_TABLES WHERE OWNER='CUSTOMERS' AND TABLE_NAME='SEC_REG_COMPANY_CODE'");
+      if(tenantId!=='root'&&mappingReady.rows?.length){
+        const mappings=await c.execute<any>('SELECT COMPANY_CODE,PUBLIC_CODE FROM CUSTOMERS.SEC_REG_COMPANY_CODE WHERE TENANT_ID=:tenant',{tenant:tenantId},options);
+        for(const company of companies as any[]){company.PUBLIC_CODE=mappings.rows?.find(row=>row.COMPANY_CODE===company.COMPANY_CODE)?.PUBLIC_CODE||null;}
+      }
       return {
         owner,
         companies,
@@ -914,6 +922,7 @@ export class PlatformAdminService {
     page = 1,
     search = "",
     actor?: string,
+    companyState = "ALL",
   ) {
     const access = actor ? await this.assertTenant(actor, tenantId) : null;
     return this.scope(tenantId, async (c, owner, allowed) => {
@@ -928,6 +937,11 @@ export class PlatformAdminService {
       const visible = cols.filter((x) => !SECRETS.test(x.COLUMN_NAME));
       const binds: any = {};
       const clauses: string[] = [];
+      if(table==='MS_COMPANY'){
+        if(!['ACTIVE','INACTIVE','ALL'].includes(companyState))throw new PlatformError('Choose a valid company status');
+        const inactive=inactiveCompanySql(cols);
+        if(companyState!=='ALL')clauses.push(companyState==='INACTIVE'?`(${inactive})`:`NOT (${inactive})`);
+      }
       if (tenantId === "root") {
         const filter = this.centralFilter(table, access);
         if (filter.sql) {

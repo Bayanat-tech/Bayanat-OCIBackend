@@ -21,10 +21,16 @@ export const getDrivers = async (req: RequestWithUser, res: Response): Promise<v
     const result = await conn.execute(
       `SELECT EMP_ID, EMP_NAME, DEPT_CODE, GRADE_CODE, CATEGORY_CODE,
               MOBILE_NO, PHONE_NO, E_MAIL, PERMANENT_ADDRESS,
-              DRIVING_LIC_NO, ISSUE_PLACE, ISSUE_DATE, VALID_UPTO, EMPSTATUS_CODE
-       FROM MS_HR_EMP
-       WHERE COMPANY_CODE = :comp AND (CATEGORY_CODE = 'DRIVER' OR CATEGORY_CODE IS NULL OR EMP_ID LIKE 'DRV%')
-       ORDER BY EMP_ID DESC`,
+              DRIVING_LIC_NO, ISSUE_PLACE,
+              TO_CHAR(ISSUE_DATE, 'YYYY-MM-DD') AS ISSUE_DATE,
+              TO_CHAR(VALID_UPTO, 'YYYY-MM-DD') AS VALID_UPTO,
+              PASSPORT_NO,
+              TO_CHAR(PASSPORT_EXPDT, 'YYYY-MM-DD') AS PASSPORT_EXPDT,
+              TO_CHAR(JOIN_DATE, 'YYYY-MM-DD') AS JOIN_DATE,
+              EMPSTATUS_CODE
+       FROM VW_TMS_DRIVERS
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+       ORDER BY EMP_NAME ASC, EMP_ID ASC`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
@@ -45,7 +51,8 @@ export const saveDriver = async (req: RequestWithUser, res: Response): Promise<v
     const {
       emp_id, emp_name, dept_code, grade_code, category_code,
       mobile_no, phone_no, e_mail, permanent_address,
-      driving_lic_no, issue_place, issue_date, valid_upto, empstatus_code
+      driving_lic_no, issue_place, issue_date, valid_upto, empstatus_code,
+      passport_no, passport_expdt, join_date
     } = req.body;
 
     const binds = {
@@ -65,12 +72,15 @@ export const saveDriver = async (req: RequestWithUser, res: Response): Promise<v
       P_VALID_UPTO: valid_upto ? new Date(valid_upto) : null,
       P_EMPSTATUS_CODE: empstatus_code || 'ACTIVE',
       P_USER_ID: userId,
+      P_PASSPORT_NO: passport_no || null,
+      P_PASSPORT_EXPDT: passport_expdt ? new Date(passport_expdt) : null,
+      P_JOIN_DATE: join_date ? new Date(join_date) : null,
       P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
       P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
     };
 
     const result: any = await conn.execute(
-      `BEGIN PROC_TMS_DRIVER_SAVE(:P_COMPANY_CODE, :P_EMP_ID, :P_EMP_NAME, :P_DEPT_CODE, :P_GRADE_CODE, :P_CATEGORY_CODE, :P_MOBILE_NO, :P_PHONE_NO, :P_E_MAIL, :P_PERMANENT_ADDRESS, :P_DRIVING_LIC_NO, :P_ISSUE_PLACE, :P_ISSUE_DATE, :P_VALID_UPTO, :P_EMPSTATUS_CODE, :P_USER_ID, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      `BEGIN PROC_TMS_DRIVER_SAVE(:P_COMPANY_CODE, :P_EMP_ID, :P_EMP_NAME, :P_DEPT_CODE, :P_GRADE_CODE, :P_CATEGORY_CODE, :P_MOBILE_NO, :P_PHONE_NO, :P_E_MAIL, :P_PERMANENT_ADDRESS, :P_DRIVING_LIC_NO, :P_ISSUE_PLACE, :P_ISSUE_DATE, :P_VALID_UPTO, :P_EMPSTATUS_CODE, :P_USER_ID, :P_PASSPORT_NO, :P_PASSPORT_EXPDT, :P_JOIN_DATE, :P_OUT_STATUS, :P_OUT_MSG); END;`,
       binds,
       { autoCommit: true }
     );
@@ -122,23 +132,199 @@ export const deleteDriver = async (req: RequestWithUser, res: Response): Promise
   }
 };
 
-// ======================== VEHICLES ========================
+// ======================== VEHICLES & MASTERS ========================
 export const getVehicles = async (req: RequestWithUser, res: Response): Promise<void> => {
   let conn;
   try {
     conn = await getTenantConn();
     const companyCode = req.user?.company_code || 'BSG';
     const result = await conn.execute(
-      `SELECT V.VEHICLE_NO, V.VEHICLE_REGNO, V.VEHICLE_TYPE, T.VTYPE_NAME,
-              V.VEHICLE_WEIGHT, V.VEHICLE_VOLUME, V.TRANSPORTER_CODE, V.VEHICLE_DESC
-       FROM MS_VEHICLE V
-       LEFT JOIN MS_VEHICLE_TYPE T ON V.VEHICLE_TYPE = T.VTYPE_CODE
-       WHERE V.COMPANY_CODE = :comp
-       ORDER BY V.VEHICLE_NO ASC`,
+      `SELECT VEHICLE_NO, VEHICLE_REGNO, VEHICLE_TYPE,
+              VEHICLE_WEIGHT, VEHICLE_VOLUME, TRANSPORTER_CODE, VEHICLE_DESC,
+              ASSET_CODE, IS_ASSET, CHASSIS_NO, ENGINE_NO, REG_EXP_DATE, DEFAULT_DRIVER_ID
+       FROM VW_TMS_VEHICLES
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+       ORDER BY VEHICLE_NO ASC`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
-    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows || [] });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const getLocations = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const result = await conn.execute(
+      `SELECT POINT_CODE, POINT_NAME, CITY_CODE
+       FROM VW_TMS_POINTS
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+       ORDER BY POINT_NAME ASC`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows || [] });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const savePoint = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.user_id || 'MHDL_BTS';
+    const { point_code, point_name, region_code } = req.body;
+    if (!point_code || !point_name) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({ success: false, message: 'Point Code and Name are required' });
+      return;
+    }
+
+    const binds = {
+      P_COMPANY_CODE: companyCode,
+      P_POINT_CODE: String(point_code).trim().toUpperCase(),
+      P_POINT_NAME: String(point_name).trim(),
+      P_CITY_CODE: region_code ? String(region_code).trim() : null,
+      P_USER_ID: userId,
+      P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
+      P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
+    };
+
+    const result: any = await conn.execute(
+      `BEGIN PROC_TMS_POINT_SAVE(:P_COMPANY_CODE, :P_POINT_CODE, :P_POINT_NAME, :P_CITY_CODE, :P_USER_ID, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      binds,
+      { autoCommit: true }
+    );
+
+    res.status(constants.STATUS_CODES.OK).json({
+      success: result.outBinds.P_OUT_STATUS === 'SUCCESS',
+      message: result.outBinds.P_OUT_MSG
+    });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deletePoint = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const { point_code } = req.params;
+
+    const binds = {
+      P_COMPANY_CODE: companyCode,
+      P_POINT_CODE: point_code,
+      P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
+      P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
+    };
+
+    const result: any = await conn.execute(
+      `BEGIN PROC_TMS_POINT_DELETE(:P_COMPANY_CODE, :P_POINT_CODE, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      binds,
+      { autoCommit: true }
+    );
+
+    res.status(constants.STATUS_CODES.OK).json({
+      success: result.outBinds.P_OUT_STATUS === 'SUCCESS',
+      message: result.outBinds.P_OUT_MSG
+    });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const getTransporters = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const result = await conn.execute(
+      `SELECT TRANSPORTER_CODE, TRANSPORTER_NAME, TRANSPORTER_TYPE, CONTACT_PERSON, TEL_NO
+       FROM MS_TRANSPORTER
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+       ORDER BY TRANSPORTER_NAME ASC, TRANSPORTER_CODE ASC`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows || [] });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const getTrailers = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const result = await conn.execute(
+      `SELECT VEHICLE_NO AS TRAILER_CODE, NVL(VEHICLE_REGNO, VEHICLE_NO) AS TRAILER_REGNO, VEHICLE_DESC AS TRAILER_DESC
+       FROM MS_VEHICLE
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+         AND (UPPER(VEHICLE_TYPE) LIKE '%TRAILER%' OR UPPER(VEHICLE_DESC) LIKE '%TRAILER%' OR UPPER(VEHICLE_NO) LIKE '%TRL%')
+       ORDER BY VEHICLE_NO ASC`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows || [] });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const getCustomers = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const result = await conn.execute(
+      `SELECT CUST_CODE, CUST_NAME
+       FROM MS_CUSTOMER
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+       ORDER BY CUST_NAME ASC`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows || [] });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const getJobs = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const result = await conn.execute(
+      `SELECT DOC_NO AS JOB_NO, DOC_DATE, REQUESTED_BY, REMARKS
+       FROM TP_REQUEST_HDR
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+       ORDER BY DOC_NO DESC`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows || [] });
   } catch (error: any) {
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
@@ -223,14 +409,94 @@ export const getVehicleTypes = async (req: RequestWithUser, res: Response): Prom
   let conn;
   try {
     conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
     const result = await conn.execute(
-      `SELECT VTYPE_CODE, VTYPE_NAME, AXLE_TYPE, NO_OF_TYRES, VOLUMN, WEIGHT
-       FROM MS_VEHICLE_TYPE
+      `SELECT VTYPE_CODE, VTYPE_NAME, VEHICLE_WEIGHT, VEHICLE_VOLUME, VEHICLE
+       FROM VW_TMS_VEHICLE_TYPES
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
        ORDER BY VTYPE_CODE ASC`,
-      [],
+      { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
     res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const saveVehicleType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.user_id || 'MHDL_BTS';
+    const { vtype_code, vtype_name, vehicle_weight, vehicle_volume, vehicle } = req.body;
+    if (!vtype_code || !vtype_name) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({ success: false, message: 'Vehicle Type Code and Name are required' });
+      return;
+    }
+
+    const isMovingVehicle = (() => {
+      const v = (vehicle || '').toString().trim().toUpperCase();
+      if (v === 'N' || v === 'NO' || v === 'FALSE' || v === '0') return 'N';
+      return 'Y';
+    })();
+
+    const binds = {
+      P_COMPANY_CODE: companyCode,
+      P_VTYPE_CODE: String(vtype_code).trim().toUpperCase(),
+      P_VTYPE_NAME: String(vtype_name).trim(),
+      P_VEHICLE_WEIGHT: vehicle_weight ? Number(vehicle_weight) : 0,
+      P_VEHICLE_VOLUME: vehicle_volume ? Number(vehicle_volume) : 0,
+      P_VEHICLE: isMovingVehicle,
+      P_USER_ID: userId,
+      P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
+      P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
+    };
+
+    const result: any = await conn.execute(
+      `BEGIN PROC_TMS_VEHICLE_TYPE_SAVE(:P_COMPANY_CODE, :P_VTYPE_CODE, :P_VTYPE_NAME, :P_VEHICLE_WEIGHT, :P_VEHICLE_VOLUME, :P_VEHICLE, :P_USER_ID, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      binds,
+      { autoCommit: true }
+    );
+
+    res.status(constants.STATUS_CODES.OK).json({
+      success: result.outBinds.P_OUT_STATUS === 'SUCCESS',
+      message: result.outBinds.P_OUT_MSG
+    });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deleteVehicleType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const { vtype_code } = req.params;
+
+    const binds = {
+      P_COMPANY_CODE: companyCode,
+      P_VTYPE_CODE: vtype_code,
+      P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
+      P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
+    };
+
+    const result: any = await conn.execute(
+      `BEGIN PROC_TMS_VEHICLE_TYPE_DELETE(:P_COMPANY_CODE, :P_VTYPE_CODE, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      binds,
+      { autoCommit: true }
+    );
+
+    res.status(constants.STATUS_CODES.OK).json({
+      success: result.outBinds.P_OUT_STATUS === 'SUCCESS',
+      message: result.outBinds.P_OUT_MSG
+    });
   } catch (error: any) {
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
@@ -272,6 +538,14 @@ export const saveRequest = async (req: RequestWithUser, res: Response): Promise<
       job_type, dept_code, priority, remarks, items
     } = req.body;
 
+    const mappedPriority = (() => {
+      const p = (priority || '').toString().trim().toUpperCase();
+      if (p.startsWith('U')) return 'U';
+      if (p.startsWith('H')) return 'H';
+      if (p.startsWith('L')) return 'L';
+      return 'N';
+    })();
+
     const binds = {
       P_COMPANY_CODE: companyCode,
       P_DOC_TYPE: doc_type || 'TR',
@@ -281,7 +555,7 @@ export const saveRequest = async (req: RequestWithUser, res: Response): Promise<
       P_REQUESTED_DATE: requested_date ? new Date(requested_date) : new Date(),
       P_JOB_TYPE: job_type || null,
       P_DEPT_CODE: dept_code || null,
-      P_PRIORITY: priority || 'N',
+      P_PRIORITY: mappedPriority,
       P_REMARKS: remarks || null,
       P_USER_ID: userId,
       P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
@@ -388,22 +662,68 @@ export const getTripTickets = async (req: RequestWithUser, res: Response): Promi
     conn = await getTenantConn();
     const companyCode = req.user?.company_code || 'BSG';
     const result = await conn.execute(
-      `SELECT H.DOC_TYPE, H.DOC_NO, H.DOC_DATE, H.CLASSIFICATION,
-              H.START_POINT, H.END_POINT, H.START_DATE, H.CONFIRM_DATE,
-              H.START_METER_READING, H.END_METER_READING,
-              (NVL(H.END_METER_READING, 0) - NVL(H.START_METER_READING, 0)) AS TOTAL_KM,
-              H.EMP_ID, E.EMP_NAME AS DRIVER_NAME,
-              H.VEHICLE_CODE, H.JOB_NO, H.CUST_CODE,
-              H.BASE_AMOUNT, H.ADVANCE_AMOUNT, H.CONTAINER_NO,
-              H.CONFIRMED, H.CANCELLED, H.REMARKS
-       FROM TP_DOCUMENT_HDR H
-       LEFT JOIN MS_HR_EMP E ON H.EMP_ID = E.EMP_ID AND H.COMPANY_CODE = E.COMPANY_CODE
-       WHERE H.COMPANY_CODE = :comp
-       ORDER BY H.DOC_NO DESC`,
+      `SELECT DOC_TYPE, DOC_NO, DOC_DATE, CLASSIFICATION,
+              START_POINT, END_POINT, START_DATE, CONFIRM_DATE,
+              START_METER_READING, END_METER_READING, TOTAL_KM,
+              EMP_ID, DRIVER_NAME, VEHICLE_CODE, PRIN_CODE, JOB_NO, REQ_DOC_NO, CUST_CODE,
+              BASE_AMOUNT, ADVANCE_AMOUNT, CONTAINER_NO,
+              CONFIRMED, CONFIRM_REMARKS, CANCELLED, CANCELED_REMARKS, REMARKS
+       FROM VW_TMS_TRIP_TICKETS
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+       ORDER BY DOC_NO DESC`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
     res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const getTripTicketById = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const { doc_no } = req.params;
+    const docType = (req.query.doc_type as string) || 'TT';
+
+    const hdrRes = await conn.execute(
+      `SELECT H.*, E.EMP_NAME AS DRIVER_NAME, V.VEHICLE_REGNO
+       FROM TP_DOCUMENT_HDR H
+       LEFT JOIN MS_HR_EMP E ON H.EMP_ID = E.EMP_ID AND (H.COMPANY_CODE = E.COMPANY_CODE OR E.COMPANY_CODE = 'BSG' OR E.COMPANY_CODE = '*')
+       LEFT JOIN MS_VEHICLE V ON H.VEHICLE_CODE = V.VEHICLE_NO AND (H.COMPANY_CODE = V.COMPANY_CODE OR V.COMPANY_CODE = 'BSG' OR V.COMPANY_CODE = '*')
+       WHERE (H.COMPANY_CODE = :comp OR H.COMPANY_CODE = 'BSG' OR H.COMPANY_CODE = '*' OR :comp IS NULL)
+         AND H.DOC_NO = :doc_no AND H.DOC_TYPE = :doc_type`,
+      { comp: companyCode, doc_no: Number(doc_no), doc_type: docType },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+
+    if (!hdrRes.rows || hdrRes.rows.length === 0) {
+      res.status(constants.STATUS_CODES.NOT_FOUND).json({ success: false, message: 'Trip ticket not found' });
+      return;
+    }
+
+    const detRes = await conn.execute(
+      `SELECT SERIAL_NO, CONTAINER_NO, CONTAINER_SIZE, CONTAINER_TYPE, SEAL_NO,
+              START_POINT, END_POINT, CUST_CODE, ORDER_NO, REMARKS, TIME_IN, TIME_OUT
+       FROM TP_DOCUMENT_DET
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+         AND DOC_NO = :doc_no AND DOC_TYPE = :doc_type
+       ORDER BY SERIAL_NO ASC`,
+      { comp: companyCode, doc_no: Number(doc_no), doc_type: docType },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+
+    res.status(constants.STATUS_CODES.OK).json({
+      success: true,
+      data: {
+        header: hdrRes.rows[0],
+        details: detRes.rows || []
+      }
+    });
   } catch (error: any) {
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
@@ -420,8 +740,8 @@ export const saveTripTicket = async (req: RequestWithUser, res: Response): Promi
     const {
       doc_type, doc_no, doc_date, classification,
       start_point, end_point, start_date, start_meter_reading,
-      emp_id, vehicle_code, prin_code, job_no, req_doc_no,
-      cust_code, base_amount, advance_amount, container_no, remarks
+      emp_id, vehicle_code, trailer_code, transporter, prin_code, job_no, req_doc_no,
+      cust_code, base_amount, advance_amount, container_no, remarks, items
     } = req.body;
 
     const binds = {
@@ -452,15 +772,80 @@ export const saveTripTicket = async (req: RequestWithUser, res: Response): Promi
     const result: any = await conn.execute(
       `BEGIN PROC_TMS_TRIPTICKET_SAVE(:P_COMPANY_CODE, :P_DOC_TYPE, :P_DOC_NO, :P_DOC_DATE, :P_CLASSIFICATION, :P_START_POINT, :P_END_POINT, :P_START_DATE, :P_START_METER_READING, :P_EMP_ID, :P_VEHICLE_CODE, :P_PRIN_CODE, :P_JOB_NO, :P_REQ_DOC_NO, :P_CUST_CODE, :P_BASE_AMOUNT, :P_ADVANCE_AMOUNT, :P_CONTAINER_NO, :P_REMARKS, :P_USER_ID, :P_OUT_STATUS, :P_OUT_MSG); END;`,
       binds,
-      { autoCommit: true }
+      { autoCommit: false }
     );
+
+    const savedDocNo = result.outBinds.P_DOC_NO;
+
+    // Update trailer and transporter if provided
+    if (trailer_code || transporter) {
+      try {
+        await conn.execute(
+          `UPDATE TP_DOCUMENT_HDR SET TRAILER_CODE = :trl, TRANSPORTER = :trnsp
+           WHERE COMPANY_CODE = :comp AND DOC_TYPE = :dtype AND DOC_NO = :dno`,
+          {
+            trl: trailer_code || null,
+            trnsp: transporter || null,
+            comp: companyCode,
+            dtype: doc_type || 'TT',
+            dno: savedDocNo
+          }
+        );
+      } catch (updErr) {
+        // Continue if column not found
+      }
+    }
+
+    // Save line items (containers / stops)
+    if (Array.isArray(items) && items.length > 0) {
+      await conn.execute(
+        `DELETE FROM TP_DOCUMENT_DET WHERE COMPANY_CODE = :comp AND DOC_TYPE = :dtype AND DOC_NO = :dno`,
+        { comp: companyCode, dtype: doc_type || 'TT', dno: savedDocNo }
+      );
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        await conn.execute(
+          `INSERT INTO TP_DOCUMENT_DET (
+            COMPANY_CODE, DOC_TYPE, DOC_NO, SERIAL_NO,
+            CONTAINER_NO, CONTAINER_SIZE, CONTAINER_TYPE, SEAL_NO,
+            START_POINT, END_POINT, CUST_CODE, ORDER_NO, REMARKS,
+            USER_ID, USER_DT
+          ) VALUES (
+            :comp, :dtype, :dno, :sno,
+            :cno, :csize, :ctype, :seal,
+            :spoint, :epoint, :cust, :ordno, :rem,
+            :usr_id, SYSDATE
+          )`,
+          {
+            comp: companyCode,
+            dtype: doc_type || 'TT',
+            dno: savedDocNo,
+            sno: i + 1,
+            cno: item.container_no || null,
+            csize: item.container_size || null,
+            ctype: item.container_type || null,
+            seal: item.seal_no || null,
+            spoint: item.start_point || null,
+            epoint: item.end_point || null,
+            cust: item.cust_code || null,
+            ordno: item.order_no || item.job_no || null,
+            rem: item.remarks || null,
+            usr_id: userId
+          }
+        );
+      }
+    }
+
+    await conn.commit();
 
     res.status(constants.STATUS_CODES.OK).json({
       success: result.outBinds.P_OUT_STATUS === 'SUCCESS',
       message: result.outBinds.P_OUT_MSG,
-      doc_no: result.outBinds.P_DOC_NO
+      doc_no: savedDocNo
     });
   } catch (error: any) {
+    if (conn) await conn.rollback();
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
     if (conn) await conn.close();
@@ -869,33 +1254,71 @@ export const getTMSDashboardStats = async (req: RequestWithUser, res: Response):
     conn = await getTenantConn();
     const companyCode = req.user?.company_code || 'BSG';
 
+    const getNum = (result: any, colAlias: string, colIndex = 0) => {
+      if (!result?.rows || result.rows.length === 0) return 0;
+      const row = result.rows[0];
+      if (Array.isArray(row)) return Number(row[colIndex] ?? 0);
+      return Number(row[colAlias] ?? row[colAlias.toUpperCase()] ?? row[colAlias.toLowerCase()] ?? row[colIndex] ?? 0);
+    };
+
     const [vCount, dCount, tCount, fSum] = await Promise.all([
-      conn.execute(`SELECT COUNT(*) FROM MS_VEHICLE WHERE COMPANY_CODE = :comp`, { comp: companyCode }),
-      conn.execute(`SELECT COUNT(*) FROM MS_HR_EMP WHERE COMPANY_CODE = :comp AND (CATEGORY_CODE = 'DRIVER' OR EMP_ID LIKE 'DRV%')`, { comp: companyCode }),
-      conn.execute(`SELECT COUNT(*), SUM(CASE WHEN CONFIRMED = 'Y' THEN 1 ELSE 0 END), SUM(CASE WHEN NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y' THEN 1 ELSE 0 END) FROM TP_DOCUMENT_HDR WHERE COMPANY_CODE = :comp`, { comp: companyCode }),
-      conn.execute(`SELECT NVL(SUM(AMOUNT), 0), NVL(SUM(QTY_GALLON), 0) FROM TP_VEHICLE_FUELFILLING WHERE COMPANY_CODE = :comp`, { comp: companyCode })
+      conn.execute(
+        `SELECT COUNT(*) AS TOTAL_COUNT FROM MS_VEHICLE WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+      conn.execute(
+        `SELECT COUNT(*) AS TOTAL_COUNT FROM MS_HR_EMP WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL) AND (CATEGORY_CODE = 'DRIVER' OR EMP_ID LIKE 'DRV%')`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+      conn.execute(
+        `SELECT COUNT(*) AS TOTAL_TRIPS,
+                SUM(CASE WHEN CONFIRMED = 'Y' THEN 1 ELSE 0 END) AS COMPLETED_TRIPS,
+                SUM(CASE WHEN NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y' THEN 1 ELSE 0 END) AS ACTIVE_TRIPS
+         FROM TP_DOCUMENT_HDR
+         WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+      conn.execute(
+        `SELECT NVL(SUM(AMOUNT), 0) AS TOTAL_COST, NVL(SUM(QTY_GALLON), 0) AS TOTAL_QTY
+         FROM TP_VEHICLE_FUELFILLING
+         WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      )
     ]);
 
     const activeTripsRes = await conn.execute(
       `SELECT DOC_NO, DOC_DATE, VEHICLE_CODE, EMP_ID, START_POINT, END_POINT, START_DATE, BASE_AMOUNT
        FROM TP_DOCUMENT_HDR
-       WHERE COMPANY_CODE = :comp AND NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y'
+       WHERE (COMPANY_CODE = :comp OR COMPANY_CODE = 'BSG' OR COMPANY_CODE = '*' OR :comp IS NULL)
+         AND NVL(CONFIRMED, 'N') <> 'Y' AND NVL(CANCELLED, 'N') <> 'Y'
        ORDER BY DOC_NO DESC
        FETCH FIRST 5 ROWS ONLY`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
+    const totalVehicles = getNum(vCount, 'TOTAL_COUNT', 0);
+    const totalDrivers = getNum(dCount, 'TOTAL_COUNT', 0);
+    const totalTrips = getNum(tCount, 'TOTAL_TRIPS', 0);
+    const completedTrips = getNum(tCount, 'COMPLETED_TRIPS', 1);
+    const activeTrips = getNum(tCount, 'ACTIVE_TRIPS', 2);
+    const totalFuelCost = getNum(fSum, 'TOTAL_COST', 0);
+    const totalFuelQty = getNum(fSum, 'TOTAL_QTY', 1);
+
     res.status(constants.STATUS_CODES.OK).json({
       success: true,
       data: {
-        totalVehicles: vCount.rows ? (vCount.rows[0] as any)[0] : 0,
-        totalDrivers: dCount.rows ? (dCount.rows[0] as any)[0] : 0,
-        totalTrips: tCount.rows ? (tCount.rows[0] as any)[0] : 0,
-        completedTrips: tCount.rows ? (tCount.rows[0] as any)[1] || 0 : 0,
-        activeTrips: tCount.rows ? (tCount.rows[0] as any)[2] || 0 : 0,
-        totalFuelCost: fSum.rows ? (fSum.rows[0] as any)[0] : 0,
-        totalFuelQty: fSum.rows ? (fSum.rows[0] as any)[1] : 0,
+        totalVehicles,
+        totalDrivers,
+        totalTrips,
+        completedTrips,
+        activeTrips,
+        totalFuelCost,
+        totalFuelQty,
         recentActiveTrips: activeTripsRes.rows
       }
     });
@@ -985,6 +1408,344 @@ export const getTMSReport = async (req: RequestWithUser, res: Response): Promise
 
     const result = await conn.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
     res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+// ======================== POWERBUILDER MASTERS ========================
+
+// Fuel Types Master
+export const getFuelTypes = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const result = await conn.execute(
+      `SELECT COMPANY_CODE, FUELTYPE_CODE, FUELTYPE_NAME, CURR_CODE, EX_RATE, UOM_CODE, FUEL_RATE
+       FROM VW_TMS_FUEL_TYPES
+       ORDER BY FUELTYPE_CODE`,
+      [],
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const saveFuelType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.loginid || req.user?.username || 'ADMIN';
+    const { fueltype_code, fueltype_name, fuel_rate, uom_code, curr_code } = req.body;
+
+    await conn.execute(
+      `BEGIN PROC_TMS_FUEL_TYPE_SAVE(:P_COMP, :P_CODE, :P_NAME, :P_RATE, :P_UOM, :P_CURR, :P_USER); END;`,
+      {
+        P_COMP: companyCode,
+        P_CODE: fueltype_code,
+        P_NAME: fueltype_name,
+        P_RATE: Number(fuel_rate || 0),
+        P_UOM: uom_code || 'LTR',
+        P_CURR: curr_code || 'OMR',
+        P_USER: userId
+      },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Fuel type saved successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deleteFuelType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const { code } = req.params;
+    await conn.execute(
+      `DELETE FROM MHDL.MS_FUELTYPE WHERE FUELTYPE_CODE = :code`,
+      { code },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Fuel type deleted successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+// Routes Master
+export const getRoutes = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const result = await conn.execute(
+      `SELECT COMPANY_CODE, ROUTE_NO, SEQ_NO, FROM_POINT, TO_POINT, ROUTE_NAME, KILOMETER
+       FROM VW_TMS_ROUTES
+       ORDER BY ROUTE_NO, SEQ_NO`,
+      [],
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const saveRoute = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.loginid || req.user?.username || 'ADMIN';
+    const { route_no, seq_no, from_point, to_point, route_name, kilometer } = req.body;
+
+    await conn.execute(
+      `BEGIN PROC_TMS_ROUTE_SAVE(:P_COMP, :P_RNO, :P_SNO, :P_FROM, :P_TO, :P_NAME, :P_KM, :P_USER); END;`,
+      {
+        P_COMP: companyCode,
+        P_RNO: Number(route_no || 1),
+        P_SNO: Number(seq_no || 1),
+        P_FROM: from_point,
+        P_TO: to_point,
+        P_NAME: route_name,
+        P_KM: Number(kilometer || 0),
+        P_USER: userId
+      },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Route saved successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deleteRoute = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const { route_no, seq_no } = req.params;
+    await conn.execute(
+      `DELETE FROM MHDL.MS_ROUTE WHERE ROUTE_NO = :rno AND SEQ_NO = :sno`,
+      { rno: Number(route_no), sno: Number(seq_no) },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Route deleted successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+// Insurance Policy Types
+export const getPolicyTypes = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const result = await conn.execute(
+      `SELECT COMPANY_CODE, POLICY_TYPE, POLICY_TYPE_NAME
+       FROM VW_TMS_POLICY_TYPES
+       ORDER BY POLICY_TYPE`,
+      [],
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const savePolicyType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.loginid || req.user?.username || 'ADMIN';
+    const { policy_type, policy_type_name } = req.body;
+
+    await conn.execute(
+      `BEGIN PROC_TMS_POLICY_TYPE_SAVE(:P_COMP, :P_TYPE, :P_NAME, :P_USER); END;`,
+      {
+        P_COMP: companyCode,
+        P_TYPE: policy_type,
+        P_NAME: policy_type_name,
+        P_USER: userId
+      },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Policy type saved successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deletePolicyType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const { code } = req.params;
+    await conn.execute(
+      `DELETE FROM MHDL.MS_INSPOLICY_TYPE WHERE POLICY_TYPE = :code`,
+      { code },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Policy type deleted successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+// Traffic Fine Types
+export const getFineTypes = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const result = await conn.execute(
+      `SELECT COMPANY_CODE, FINE_CODE, FINE_NAME
+       FROM VW_TMS_FINE_TYPES
+       ORDER BY FINE_CODE`,
+      [],
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const saveFineType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.loginid || req.user?.username || 'ADMIN';
+    const { fine_code, fine_name } = req.body;
+
+    await conn.execute(
+      `BEGIN PROC_TMS_FINE_TYPE_SAVE(:P_COMP, :P_CODE, :P_NAME, :P_USER); END;`,
+      {
+        P_COMP: companyCode,
+        P_CODE: fine_code,
+        P_NAME: fine_name,
+        P_USER: userId
+      },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Fine type saved successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const deleteFineType = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const { code } = req.params;
+    await conn.execute(
+      `DELETE FROM BTSCMPRD.MS_VEHICLE_FINE WHERE FINE_CODE = :code`,
+      { code },
+      { autoCommit: true }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, message: 'Fine type deleted successfully' });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+// Transport Activities
+export const getActivities = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const result = await conn.execute(
+      `SELECT COMPANY_CODE, ACTIVITY_CODE, ACTIVITY, ACTIVITY_GROUP_CODE, INCOME_CODE, EXP_CODE, EXP_SUB_TYPE, COST, BILL
+       FROM VW_TMS_ACTIVITIES
+       ORDER BY ACTIVITY_CODE`,
+      [],
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+// Transport Asset Register
+export const getAssets = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const result = await conn.execute(
+      `SELECT COMPANY_CODE, ASSET_ID, ASSET_NAME, ASSET_GROUP_CODE, ASSET_SUBGROUP_CODE, REG_NO, CHASSIS_NO, ENGINE_NO, PURCHASE_DATE, PRICE, DIV_CODE
+       FROM VW_TMS_ASSETS
+       ORDER BY ASSET_ID`,
+      [],
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    res.status(constants.STATUS_CODES.OK).json({ success: true, data: result.rows });
+  } catch (error: any) {
+    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
+  } finally {
+    if (conn) await conn.close();
+  }
+};
+
+export const registerVehicleAsset = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn;
+  try {
+    conn = await getTenantConn();
+    const companyCode = req.user?.company_code || 'BSG';
+    const userId = req.user?.user_id || 'ADMIN';
+    const { vehicle_no } = req.params;
+
+    const binds = {
+      P_COMPANY_CODE: companyCode,
+      P_VEHICLE_NO: vehicle_no,
+      P_USER_ID: userId,
+      P_OUT_STATUS: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
+      P_OUT_MSG: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
+    };
+
+    const result: any = await conn.execute(
+      `BEGIN PROC_TMS_REGISTER_ASSET(:P_COMPANY_CODE, :P_VEHICLE_NO, :P_USER_ID, :P_OUT_STATUS, :P_OUT_MSG); END;`,
+      binds,
+      { autoCommit: true }
+    );
+
+    res.status(constants.STATUS_CODES.OK).json({
+      success: result.outBinds.P_OUT_STATUS === 'SUCCESS',
+      message: result.outBinds.P_OUT_MSG
+    });
   } catch (error: any) {
     res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: error.message });
   } finally {
