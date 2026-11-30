@@ -115,6 +115,14 @@ router.post(
   insUpdAccrualAcctSetup
 );
 
+router.post(
+  "/insUpdAbsentMemo",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  insUpdAbsentMemo
+);
+
 // Define a POST API endpoint to create HR master data
 router.post(
   "/:master",
@@ -158,10 +166,6 @@ router.post(
 router.post("/absentmemo", passport.authenticate("jwt", { session: false }),
   tenantContextMiddleware,
   checkUserAuthorization, generateAbsentMemoDaily);
-
-router.post("/insUpdAbsentMemo", passport.authenticate("jwt", { session: false }),
-  tenantContextMiddleware,
-  checkUserAuthorization, insUpdAbsentMemo);
 
 // Export the router as the default module
 export default router;

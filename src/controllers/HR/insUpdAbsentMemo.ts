@@ -7,21 +7,30 @@ export const insUpdAbsentMemo = async (
   req: Request,
   res: Response
 ): Promise<void> => {
-
   let connection: oracledb.Connection | undefined;
 
   try {
-    const { company_code, user_id, header, details } = req.body ?? {};
+    const { company_code, user_id, header } = req.body ?? {};
 
-    if (!company_code || !user_id || !header || !Array.isArray(details)) {
+    // ================= VALIDATION =================
+    if (!company_code || !user_id || !header) {
       res.status(400).json({
         success: false,
-        message: "company_code, user_id, header and details are required"
+        message: "company_code, user_id and header are required"
       });
       return;
     }
 
-       const tenantId = getCurrentTenantId();
+    if (!header.doc_no) {
+      res.status(400).json({
+        success: false,
+        message: "doc_no is required"
+      });
+      return;
+    }
+console.log("Api is called");
+    // ================= TENANT =================
+    const tenantId = getCurrentTenantId();
 
     if (!tenantId) {
       res.status(400).json({
@@ -32,13 +41,12 @@ export const insUpdAbsentMemo = async (
     }
 
     connection = await TenantManager.getConnection(tenantId);
-    
 
     // ================= HEADER =================
     const headerRow = {
       COMPANY_CODE: company_code,
       DOC_TYPE: header.doc_type ?? "ABM",
-      DOC_NO: Number(header.doc_no) || 0,
+      DOC_NO: Number(header.doc_no),
       DOC_DATE: header.doc_date ? new Date(header.doc_date) : null,
       REF_NO: header.ref_no ?? null,
       NAME_FROM: header.name_from ?? null,
@@ -49,50 +57,59 @@ export const insUpdAbsentMemo = async (
       SIGNATORY_POSITION: header.signatory_position ?? null,
       REMARKS_1: header.remarks_1 ?? null,
       REMARKS_2: header.remarks_2 ?? null,
-      USER_ID: user_id
+      LAST_ACTION: header.last_action ?? null,
+      USER_ID: user_id,
+      FLOW_LEVEL_RUNNING: header.flow_level_running ?? 0,
+      NEXT_ACTION_BY: header.next_action_by ?? null,
+      SENTBACK_REASON:
+        header.sentback_reason ?? null,
+      REJECT_REASON:
+        header.reject_reason ?? null,
     };
 
-    // ================= DETAILS =================
-    const detailRows = details.map((d: any) => ({
-      EMPLOYEE_CODE: d.employee_code ?? null,
-      SYS_GEN: d.sys_gen ?? "N",
-      RECOVER_FROM_DT: d.recover_from_dt ? new Date(d.recover_from_dt) : null,
-      PAY_UNIT: d.pay_unit ?? null,
-      AMOUNT: d.amount ?? 0,
-      ALLOCATED_AMT: d.allocated_amt ?? 0,
-      BALANCE_AMT: d.balance_amt ?? 0,
-      DEDUCT_FROM_LEAVE: d.deduct_from_leave ?? "N",
-      DEDUCT_NOOF_LEAVEDAYS: d.deduct_noof_leavedays ?? 0,
-      REF_LEAVE_DOC_NO: d.ref_leave_doc_no ?? null,
-      CANCEL_STATUS: d.cancel_status ?? null
-    }));
-
-    // ================= EXECUTE =================
-    const result = await connection.execute<{ p_doc_no: number }>(
+    // ================= EXECUTE PROCEDURE =================
+    const result = await connection.execute(
       `BEGIN
-         WMSTST.PROC_INS_UPD_ABSENT_MEMO(:p_header, :p_details, :p_doc_no);
+         WMSTST.PROC_INS_UPD_ABSENT_MEMO(
+           :p_header,
+           :p_doc_no
+         );
        END;`,
       {
-        p_header: { type: "ABSENT_MEMO_HDR_TAB", val: [headerRow] },
-        p_details: { type: "ABSENT_MEMO_DET_TAB", val: detailRows },
-        p_doc_no: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER }
+        p_header: {
+          type: "WMSTST.ABSENT_MEMO_HDR_TAB",
+          val: [headerRow]
+        },
+
+        p_doc_no: {
+          dir: oracledb.BIND_OUT,
+          type: oracledb.NUMBER
+        }
       },
-      { autoCommit: false }
+      {
+        autoCommit: false
+      }
     );
 
     await connection.commit();
 
-    const docNo = (result.outBinds as { p_doc_no: number }).p_doc_no;
+    const outBinds = result.outBinds as {
+      p_doc_no: number | null;
+    };
 
+    const docNo = outBinds?.p_doc_no ?? Number(header.doc_no);
+
+    // ================= RESPONSE =================
     res.json({
       success: true,
-      message: `Document ${docNo} saved successfully`,
+      message: `Document ${docNo} updated successfully`,
       doc_no: docNo
     });
 
   } catch (err: any) {
-
-    if (connection) await connection.rollback();
+    if (connection) {
+      await connection.rollback();
+    }
 
     res.status(500).json({
       success: false,
@@ -100,6 +117,8 @@ export const insUpdAbsentMemo = async (
     });
 
   } finally {
-    if (connection) await connection.close();
+    if (connection) {
+      await connection.close();
+    }
   }
 };
