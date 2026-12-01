@@ -148,7 +148,8 @@ async function loadReportData(
 
     const headerSql = `
       SELECT h.*,
-             a.ac_name
+             a.ac_name,
+             a.trn_no AS party_trn_no
       FROM ${headerTable} h
       LEFT JOIN MS_ACCODES a
              ON a.company_code = h.company_code
@@ -219,7 +220,7 @@ async function loadReportData(
 
       company = normalize(companyResult.rows as any[])[0] || company;
       company.address = [company.address1, company.address2, company.address3].filter(Boolean).join(', ');
-      company.trn_no = company.tax_num || company.trn_no;
+      company.trn_no = company.trn_no || company.tax_num;
     } catch (companyError) {
       console.warn(
         "Company information lookup failed for finance report:",
@@ -494,6 +495,10 @@ function renderFinanceBody(
   const partyAddress = text(header.party_address);
   const partyPhone = text(header.party_phone);
   const partyFax = text(header.party_fax);
+  const partyTrn = text(header.party_trn_no || header.trn_no).trim();
+  const partyVatLine = partyTrn
+    ? (/^(vat|trn|gst)/i.test(partyTrn) ? escapeHtml(partyTrn) : `VAT No: ${escapeHtml(partyTrn)}`)
+    : "";
   const documentNo = text(
     header.invoice_no || header.inv_no || header.ref_no || header.doc_no
   );
@@ -550,6 +555,7 @@ function renderFinanceBody(
             ${partyAddress ? `<div class="party-line">${escapeHtml(partyAddress)}</div>` : ""}
             <div class="party-line">${partyPhone ? `Tel: ${escapeHtml(partyPhone)}` : "Tel: —"}</div>
             ${partyFax ? `<div class="party-line">Fax: ${escapeHtml(partyFax)}</div>` : ""}
+            ${partyVatLine ? `<div class="party-line">${partyVatLine}</div>` : ""}
           </div>
         </div>
         <div class="box">
@@ -797,6 +803,10 @@ function buildReportSheet(
   const partyAddress = text(header.party_address);
   const partyPhone = text(header.party_phone);
   const partyFax = text(header.party_fax);
+  const partyTrn = text(header.party_trn_no || header.trn_no).trim();
+  const partyVatLine = partyTrn
+    ? (/^(vat|trn|gst)/i.test(partyTrn) ? escapeHtml(partyTrn) : `VAT No: ${escapeHtml(partyTrn)}`)
+    : "";
   const documentNo = text(
     header.invoice_no || header.inv_no || header.ref_no || header.doc_no
   );
@@ -1144,9 +1154,13 @@ export const getFinanceDocumentReportHtml = async (
     const userName = text(
       req.user?.loginid || (req.user as any)?.username || ""
     );
-    const registration = text(data.company.tax_num || data.company.trn_no);
-    const registrationLabel = String(data.company.country || '').toUpperCase() === 'INDIA' ? 'GSTIN' : 'TRN';
-    const bodyHtml = (registration ? `<p>${registrationLabel}: ${escapeHtml(registration)}</p>` : '')
+    const trnVal = text(data.company.trn_no).trim();
+    const crVal = text(data.company.tax_num).trim();
+    const registrationLabel = String(data.company.country || '').toUpperCase() === 'INDIA' ? 'GSTIN' : 'VAT / TRN';
+    const regParts: string[] = [];
+    if (trnVal) regParts.push(`${registrationLabel}: ${escapeHtml(trnVal)}`);
+    if (crVal && crVal !== trnVal) regParts.push(`CR / Unified No: ${escapeHtml(crVal)}`);
+    const bodyHtml = (regParts.length ? `<p>${regParts.join(' &nbsp;|&nbsp; ')}</p>` : '')
       + renderFinanceBody(data, docType, userName);
 
     const html = buildReportDocument({
