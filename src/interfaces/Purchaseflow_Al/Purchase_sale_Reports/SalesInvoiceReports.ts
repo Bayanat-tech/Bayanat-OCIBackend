@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -366,6 +366,23 @@ const SALES_INVOICE_TAX_EXTRA_CSS = `${SALES_INVOICE_EXTRA_CSS}
   .data-table th:nth-child(11), .data-table td:nth-child(11) { width: 5%; }
   .data-table th:nth-child(12), .data-table td:nth-child(12) { width: 7%; }
   .data-table th:nth-child(13), .data-table td:nth-child(13) { width: 7%; }
+
+.tax-cell {
+  text-align: right !important;
+  white-space: normal !important;
+}
+
+.tax-cell .tax-amount {
+  display: block !important;
+  line-height: 1.3;
+}
+
+.tax-cell .tax-percent {
+  display: block !important;
+  font-size: 8px;
+  font-style: italic;
+  line-height: 1.3;
+}
 `;
 
 // Sales Invoice (Tax) — portrait
@@ -560,45 +577,53 @@ function renderSalesInvoiceBody(rows: ReportRow[], _loginId: string): string {
   const header = buildSalesInvoiceHeader(rows);
   const t = computeInvoiceTotals(rows, header);
   const bodyRows = rows.map((r, i) => {
-    const pQty = r.qty_puom ?? r.quantity;
-    const lQty = r.qty_luom ?? r.quantity;
-    const lineValue = lineGrossOf(r);
-    const net = lineNetOf(r);
-    return `
-      <tr>
-        <td class="center">${i + 1}</td>
-        <td>${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-        <td class="right">${qtyBlank(pQty)}</td>
-<td class="center">${escapeHtml(r.p_uom || "")}</td>
-<td class="right">${qtyBlank(lQty)}</td>
-<td class="center">${escapeHtml(r.l_uom || r.p_uom || "")}</td>
-<td class="right">${amtBlank(r.unit_price)}</td>
-<td class="right">${amtBlank(lineValue)}</td>
-<td class="right">${amtBlank(lineDiscOf(r))}</td>
-<td class="right">${amtBlank(net)}</td>
-<td class="right amount">${amtBlank(net)}</td>
-      </tr>`;
-  }).join("");
+  const qty = r.qty_puom ?? r.quantity;
+  const uom = text(r.p_uom || r.l_uom || "");
+  const qtyCell = qtyBlank(qty)
+    ? `${qtyBlank(qty)}${uom ? " " + escapeHtml(uom) : ""}`
+    : "";
+  const lineValue = lineGrossOf(r);
+  const disc = lineDiscOf(r);
+  const net = lineNetOf(r);
+
+  return `
+    <tr>
+      <td class="center">${i + 1}</td>
+      <td>${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
+      <td class="right nowrap">${qtyCell}</td>
+      <td class="right">${amtBlank(r.unit_price)}</td>
+      <td class="right">${amtBlank(lineValue)}</td>
+      <td class="right">${amtBlank(disc)}</td>
+      <td class="right">${amtBlank(net)}</td>
+      <td class="right amount">${amtBlank(net)}</td>
+    </tr>`;
+}).join("");
+
   return `
     ${reportTitleHtml("Sales Invoice", header.cancelled)}
     ${kvTwoBoxesHtml("To", partyPairs(header), "Invoice Details", invoiceDetailPairs(header))}
     ${invoiceTermsStripHtml(header)}
-    <table class="data-table si-items po-items">
-      <thead><tr>
-        <th class="center">S.No</th><th>Product / Description</th>
-        <th class="right">P.Qty</th><th class="center">P.UOM</th>
-        <th class="right">L.Qty</th><th class="center">L.UOM</th>
-        <th class="right">Unit Price</th><th class="right">Line Value</th>
-        <th class="right">Disc Amt</th><th class="right">Net Amt</th>
-        <th class="right">Grand Total</th>
-      </tr></thead>
-      <tbody>${bodyRows}</tbody>
-    </table>
+    <table class="data-table si-items-9 po-items">
+  <thead>
+    <tr>
+      <th class="center">S.No</th>
+      <th>Product / Description</th>
+      <th class="right">QTY</th>
+      <th class="right">Unit Price</th>
+      <th class="right">Line Value</th>
+      <th class="right">Disc Amt</th>
+      <th class="right">Net Amt</th>
+      <th class="right">Grand Total</th>
+    </tr>
+  </thead>
+  <tbody>${bodyRows}</tbody>
+</table>
     <div class="totals-box">
       <div class="row"><span>Total Quantity</span><span>${qtyFmt(t.totalQty)}</span></div>
       <div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>
       <div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
       <div class="row grand"><span>Grand Total</span><span>${amtFmt(t.grandTotal)}</span></div>
+      ${amountInWordsHtml(t.grandTotal)}
     </div>
     ${invoiceSignHtml(header)}`;
 }
@@ -614,46 +639,59 @@ function renderSalesInvoiceTaxBody(
   const header = buildSalesInvoiceHeader(rows);
   const t = computeInvoiceTotals(rows, header);
   const netTotal = round2(t.grandTotal + t.totalTax);
-  const bodyRows = rows.map((r, i) => {
-    const pQty = r.qty_puom ?? r.quantity;
-    const lQty = r.qty_luom ?? r.quantity;
-    const lineValue = lineGrossOf(r);
-    const net = lineNetOf(r);
-    const tax = num(r.tx_compnt_amt_1);
-    return `
-      <tr>
-        <td class="center">${i + 1}</td>
-        <td>${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-       <td class="right">${qtyBlank(pQty)}</td>
-<td class="center">${escapeHtml(r.p_uom || "")}</td>
-<td class="right">${qtyBlank(lQty)}</td>
-<td class="center">${escapeHtml(r.l_uom || r.p_uom || "")}</td>
-<td class="right">${amtBlank(r.unit_price)}</td>
-<td class="right">${amtBlank(lineValue)}</td>
-<td class="right">${amtBlank(lineDiscOf(r))}</td>
-<td class="right">${amtBlank(net)}</td>
-<td class="right">${amtBlank(r.tx_compnt_perc_1)}${num(r.tx_compnt_perc_1) === 0 ? "" : "%"}</td>
-<td class="right">${amtBlank(tax)}</td>
-<td class="right amount">${amtBlank(round2(net + tax))}</td>
-      </tr>`;
-  }).join("");
+ const bodyRows = rows.map((r, i) => {
+  const qty = r.qty_puom ?? r.quantity;
+  const uom = text(r.p_uom || r.l_uom || "");
+  const qtyCell = qtyBlank(qty)
+    ? `${qtyBlank(qty)}${uom ? " " + escapeHtml(uom) : ""}`
+    : "";
+  const lineValue = lineGrossOf(r);
+  const disc = lineDiscOf(r);
+  const net = lineNetOf(r);
+  const tax = num(r.tx_compnt_amt_1);
+  const grand = round2(net + tax);
+
+  return `
+    <tr>
+      <td class="center">${i + 1}</td>
+      <td>${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
+      <td class="right nowrap">${qtyCell}</td>
+      <td class="right">${amtBlank(r.unit_price)}</td>
+      <td class="right">${amtBlank(lineValue)}</td>
+      <td class="right">${amtBlank(disc)}</td>
+     <td class="right tax-cell">
+  <span class="tax-amount">${amtBlank(tax)}</span>
+  ${
+    num(r.tx_compnt_perc_1)
+      ? `<span class="tax-percent muted">${amtBlank(r.tx_compnt_perc_1)}%</span>`
+      : ""
+  }
+</td>
+      <td class="right">${amtBlank(net)}</td>
+      <td class="right amount">${amtBlank(grand)}</td>
+    </tr>`;
+}).join("");
   return `
     ${isPortrait ? "" : TAX_TABLE_FIX_HTML}
     ${reportTitleHtml("Sales Invoice (Tax)", header.cancelled)}
     ${kvTwoBoxesHtml("To", partyPairs(header), "Invoice Details", invoiceTaxDetailPairs(header))}
     ${invoiceTermsStripHtml(header)}
-    <table class="data-table pi-portrait si-items-tax po-items po-items-ext" style="${isPortrait ? "" : "width:100%;table-layout:fixed;"}">
-      <colgroup>${[5,21,6,6,6,6,8,8,7,8,5,7,7].map(w => `<col style="width:${w}%">`).join("")}</colgroup>
-      <thead><tr>
-        <th class="center">S.No</th><th>Product / Description</th>
-        <th class="right">P.Qty</th><th class="center">P.UOM</th>
-        <th class="right">L.Qty</th><th class="center">L.UOM</th>
-        <th class="right">Unit Price</th><th class="right">Line Value</th>
-        <th class="right">Disc Amt</th><th class="right">Net Amt</th>
-        <th class="right">TAX%</th><th class="right">TAX Amt</th><th class="right">Grand Total</th>
-      </tr></thead>
-      <tbody>${bodyRows}</tbody>
-    </table>
+    <table class="data-table si-items-tax-9 po-items">
+  <thead>
+    <tr>
+      <th class="center">S.No</th>
+      <th>Product / Description</th>
+      <th class="right">QTY</th>
+      <th class="right">Unit Price</th>
+      <th class="right">Line Value</th>
+      <th class="right">Disc Amt</th>
+      <th class="right">TAX</th>
+      <th class="right">Net Amt</th>
+      <th class="right">Grand Total</th>
+    </tr>
+  </thead>
+  <tbody>${bodyRows}</tbody>
+</table>
     <div class="totals-box">
       <div class="row"><span>Total Quantity</span><span>${qtyFmt(t.totalQty)}</span></div>
       <div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>

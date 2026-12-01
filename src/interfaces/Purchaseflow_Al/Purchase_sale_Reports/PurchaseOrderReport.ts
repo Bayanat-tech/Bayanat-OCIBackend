@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -136,7 +136,7 @@ function amountToWords(value: number, currCode: string): string {
   const frac = total % factor;
   let words = numberToWords(whole);
   if (frac > 0) words += ` and ${numberToWords(frac)} ${sub}`.trimEnd();
-  return `${name} - ${value < 0 ? "Minus " : ""}${words} Only`;
+  return `${name} - ${value < 0 ? "Minus " : ""}${words} `;
 }
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -554,7 +554,8 @@ function renderPoBody(rows: ReportRow[]): string {
         <div class="row"><span>Total Quantity</span><span>${qtyFmt(totals.totalQty)}</span></div>
         <div class="row"><span>Total Amount</span><span>${amtFmt(totals.totalAmount)}</span></div>
         <div class="row"><span>Overall Discount</span><span>${amtFmt(totals.discount)}</span></div>
-        <div class="row grand"><span>Net Amount</span><span>${amtFmt(totals.exclusiveVat)}</span></div>
+        <div class="row grand"><span>Net Amount1</span><span>${amtFmt(totals.exclusiveVat)}</span></div>
+        ${amountInWordsHtml(totals.exclusiveVat)}
       </div>`
     }
 
@@ -1326,66 +1327,66 @@ export const getPurchaseOrderReportExcel = async (req: RequestWithUser, res: Res
 };
 
 /** Purchase Order Tax – HTML */
-export const getPurchaseOrderTaxReportHtml = async (req: RequestWithUser, res: Response): Promise<void> => {
-  try {
-    const params = extractParams(req);
-    const rows = await loadPurchaseOrderData(req, params);
-    if (!rows.length) {
-      res.status(200).json({ success: false, message: "No data found for this PO." });
-      return;
-    }
+// export const getPurchaseOrderTaxReportHtml = async (req: RequestWithUser, res: Response): Promise<void> => {
+//   try {
+//     const params = extractParams(req);
+//     const rows = await loadPurchaseOrderData(req, params);
+//     if (!rows.length) {
+//       res.status(200).json({ success: false, message: "No data found for this PO." });
+//       return;
+//     }
 
-    const companyCode = resolveCompanyCode(req, params);
-    const headerHtml = await reportHeader({ company_code: companyCode, req });
-    const footerHtml = reportFooter({
-      reportName: "Purchase Order Tax",
-      userName: params.loginid,
-      endLabel: "Powered by Bayanat Technology",
-    });
-    const bodyHtml = renderPoTaxBody(rows).replace(/>\s+</g, "><");
+//     const companyCode = resolveCompanyCode(req, params);
+//     const headerHtml = await reportHeader({ company_code: companyCode, req });
+//     const footerHtml = reportFooter({
+//       reportName: "Purchase Order Tax",
+//       userName: params.loginid,
+//       endLabel: "Powered by Bayanat Technology",
+//     });
+//     const bodyHtml = renderPoTaxBody(rows).replace(/>\s+</g, "><");
 
-    const html = buildReportDocument({
-  title: `Purchase Order ${buildHeader(rows).doc_no}`,
-  headerHtml,
-  bodyHtml,
-  footerHtml,
-  extraCss: PO_EXTRA_CSS,
-  autoPrint: false,
-  showPrintButton: true,
-  orientation: "landscape",
-});
+//     const html = buildReportDocument({
+//   title: `Purchase Order ${buildHeader(rows).doc_no}`,
+//   headerHtml,
+//   bodyHtml,
+//   footerHtml,
+//   extraCss: PO_EXTRA_CSS,
+//   autoPrint: false,
+//   showPrintButton: true,
+//   orientation: "landscape",
+// });
 
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.send(html);
-  } catch (error: any) {
-    console.error("Purchase Order Tax Report HTML error:", error);
-    res.status(error.status || 500).json({
-      success: false,
-      message: error.message || "Unable to generate report",
-    });
-  }
+//     res.setHeader("Content-Type", "text/html; charset=utf-8");
+//     res.send(html);
+//   } catch (error: any) {
+//     console.error("Purchase Order Tax Report HTML error:", error);
+//     res.status(error.status || 500).json({
+//       success: false,
+//       message: error.message || "Unable to generate report",
+//     });
+//   }
 
-};
+// };
 
 /** Purchase Order Tax – Excel */
-export const getPurchaseOrderTaxReportExcel = async (req: RequestWithUser, res: Response): Promise<void> => {
-  try {
-    const params = extractParams(req);
-    const rows = await loadPurchaseOrderData(req, params);
-    if (!rows.length) {
-      res.status(200).json({ success: false, message: "No data found for this PO." });
-      return;
-    }
-    const buffer = buildPoTaxExcelBuffer(rows, params.loginid);
+// export const getPurchaseOrderTaxReportExcel = async (req: RequestWithUser, res: Response): Promise<void> => {
+//   try {
+//     const params = extractParams(req);
+//     const rows = await loadPurchaseOrderData(req, params);
+//     if (!rows.length) {
+//       res.status(200).json({ success: false, message: "No data found for this PO." });
+//       return;
+//     }
+//     const buffer = buildPoTaxExcelBuffer(rows, params.loginid);
 
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", 'attachment; filename="Purchase_Order_Tax.xlsx"');
-    res.end(buffer);
-  } catch (error: any) {
-    console.error("Purchase Order Tax Report Excel error:", error);
-    res.status(error.status || 500).json({
-      success: false,
-      message: error.message || "Unable to generate Excel",
-    });
-  }
-};
+//     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+//     res.setHeader("Content-Disposition", 'attachment; filename="Purchase_Order_Tax.xlsx"');
+//     res.end(buffer);
+//   } catch (error: any) {
+//     console.error("Purchase Order Tax Report Excel error:", error);
+//     res.status(error.status || 500).json({
+//       success: false,
+//       message: error.message || "Unable to generate Excel",
+//     });
+//   }
+// };

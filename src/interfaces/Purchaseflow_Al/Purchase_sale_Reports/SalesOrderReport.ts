@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -91,6 +91,41 @@ function amtFmt(value: unknown): string {
 /** Table cells: show nothing instead of 0 / 0.00 */
 const qtyBlank = (value: unknown): string => (num(value) === 0 ? "" : qtyFmt(value));
 const amtBlank = (value: unknown): string => (num(value) === 0 ? "" : amtFmt(value));
+
+/** Combine purchase and lowest UOM quantities; never show a UOM when its quantity is zero. */
+function combinedQtyText(r: ReportRow, separator = " / "): string {
+  const parts: string[] = [];
+  const pQty = num(r.qty_puom);
+  const lQty = num(r.qty_luom);
+
+  if (pQty !== 0) {
+    parts.push(`${qtyFmt(pQty)}${text(r.p_uom).trim() ? ` ${text(r.p_uom).trim()}` : ""}`);
+  }
+  if (lQty !== 0) {
+    parts.push(`${qtyFmt(lQty)}${text(r.l_uom).trim() ? ` ${text(r.l_uom).trim()}` : ""}`);
+  }
+  return parts.join(separator);
+}
+
+/** Combine tax percentage and tax amount in one report column. */
+function combinedTaxHtml(r: ReportRow): string {
+  const percentage = num(r.tx_compnt_perc_1);
+  const amount = vatOf(r);
+
+  const parts: string[] = [];
+
+  // First line: Tax Amount
+  if (amount !== 0) {
+    parts.push(escapeHtml(amtFmt(amount)));
+  }
+
+  // Second line: Tax Percentage
+  if (percentage !== 0) {
+    parts.push(`${escapeHtml(qtyFmt(percentage))}%`);
+  }
+
+  return parts.join("<br/>");
+}
 
 function numberToWords(n: number): string {
   if (!Number.isFinite(n) || n === 0) return "Zero";
@@ -351,12 +386,20 @@ function computeTotals(rows: ReportRow[], header: PoHeader) {
   return { totalQty, totalAmount, discount, exclusiveVat, vat, inclusiveVat };
 }
 
-// ─── HTML renderer (13 columns, portrait) ───────────────────────────────────
+// ─── HTML renderer (9 columns, portrait) ───────────────────────────────────
 
 const PO_EXTRA_CSS = `
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  .so-items { font-size: 7.5px; }
-  .so-items th, .so-items td { padding: 3px 2px !important; }
+  .so-items { font-size: 8px; }
+  .so-items th, .so-items td { padding: 4px 3px !important; }
+ .so-items .qty-cell {
+  white-space: nowrap;
+}
+
+.so-items .tax-cell {
+  white-space: normal;
+  line-height: 1.4;
+}
 `;
 
 function renderPoBody(rows: ReportRow[]): string {
@@ -383,16 +426,12 @@ function renderPoBody(rows: ReportRow[]): string {
         <tr>
           <td class="center">${i + 1}</td>
           <td>${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-          <td class="num">${qtyBlank(r.qty_puom)}</td>
-          <td class="center">${escapeHtml(r.p_uom)}</td>
-          <td class="num">${qtyBlank(r.qty_luom)}</td>
-          <td class="center">${escapeHtml(r.l_uom)}</td>
+          <td class="center qty-cell">${escapeHtml(combinedQtyText(r))}</td>
           <td class="num">${amtBlank(r.unit_price)}</td>
           <td class="num">${amtBlank(line)}</td>
           <td class="num">${amtBlank(disc)}</td>
           <td class="num">${amtBlank(net)}</td>
-          <td class="num">${amtBlank(r.tx_compnt_perc_1)}</td>
-          <td class="num">${amtBlank(vatAmt)}</td>
+          <td class="num tax-cell">${combinedTaxHtml(r)}</td>
           <td class="num">${amtBlank(grand)}</td>
         </tr>`;
     })
@@ -442,34 +481,29 @@ function renderPoBody(rows: ReportRow[]): string {
       rows.length === 0
         ? `<div class="empty">No line items found for this order.</div>`
         : `
-      <!-- 13-column items table -->
+      <!-- 9-column items table: quantity and tax details are combined -->
       <table class="data-table so-items po-items">
         <thead>
           <tr>
             <th class="center">S.No</th>
-            <th>Product / Description</th>
-            <th class="right">P.Qty</th>
-            <th class="center">P.UOM</th>
-            <th class="right">L.Qty</th>
-            <th class="center">L.UOM</th>
+            <th>Product/Desc</th>
+            <th class="center">QTY</th>
             <th class="right">Unit Price</th>
             <th class="right">Line Value</th>
             <th class="right">Disc Amt</th>
             <th class="right">Net Amt</th>
-            <th class="right">TAX%</th>
-            <th class="right">TAX Amt</th>
+            <th class="right">TAX</th>
             <th class="right">Grand Total</th>
           </tr>
         </thead>
         <tbody>
-          ${header.scope ? `<tr><td colspan="13"><b>Scope of Work:- ${escapeHtml(header.scope)}</b></td></tr>` : ""}
+          ${header.scope ? `<tr><td colspan="9"><b>Scope of Work:- ${escapeHtml(header.scope)}</b></td></tr>` : ""}
           ${bodyRows}
           <tr class="subtotal-row">
-            <td colspan="7" class="right"><b>Total</b></td>
+            <td colspan="4" class="right"><b>Total</b></td>
             <td class="num"><b>${amtBlank(sumLine)}</b></td>
             <td class="num"><b>${amtBlank(sumDisc)}</b></td>
             <td class="num"><b>${amtBlank(sumNet)}</b></td>
-            <td></td>
             <td class="num"><b>${amtBlank(sumVat)}</b></td>
             <td class="num"><b>${amtBlank(sumGrand)}</b></td>
           </tr>
@@ -483,6 +517,7 @@ function renderPoBody(rows: ReportRow[]): string {
         <div class="row"><span>Net Amount</span><span>${amtFmt(totals.exclusiveVat)}</span></div>
         ${totals.vat ? `<div class="row"><span>VAT Amount</span><span>${amtFmt(totals.vat)}</span></div>
         <div class="row grand"><span>Total (Inclusive VAT)</span><span>${amtFmt(totals.inclusiveVat)}</span></div>` : ""}
+        ${amountInWordsHtml(totals.inclusiveVat)}
       </div>`
     }
 
@@ -504,7 +539,7 @@ function renderPoBody(rows: ReportRow[]): string {
   `;
 }
 
-// ─── Excel builder (13 columns) ─────────────────────────────────────────────
+// ─── Excel builder (9 columns) ─────────────────────────────────────────────
 
 function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const printDateTime = new Date().toLocaleString("en-GB", {
@@ -519,7 +554,7 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const header = buildHeader(rows);
   const totals = computeTotals(rows, header);
 
-  const COL_COUNT = 13;
+  const COL_COUNT = 9;
 
   interface XlCell { v: unknown; styleKey: string }
   type Row = (XlCell | null)[];
@@ -562,10 +597,15 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   rows_.push(blank());
 
   rows_.push([
-    cell("S.No", "header"), cell("Product / Description", "header"),
-    cell("P.Qty", "header"), cell("P.UOM", "header"), cell("L.Qty", "header"), cell("L.UOM", "header"),
-    cell("Unit Price", "header"), cell("Line Value", "header"), cell("Disc Amt", "header"),
-    cell("Net Amt", "header"), cell("TAX%", "header"), cell("TAX Amt", "header"), cell("Grand Total", "header"),
+    cell("S.No", "header"),
+    cell("Product/Desc", "header"),
+    cell("QTY", "header"),
+    cell("Unit Price", "header"),
+    cell("Line Value", "header"),
+    cell("Disc Amt", "header"),
+    cell("Net Amt", "header"),
+    cell("TAX", "header"),
+    cell("Grand Total", "header"),
   ]);
 
   let sumLine = 0, sumDisc = 0, sumNet = 0, sumVat = 0, sumGrand = 0;
@@ -580,16 +620,12 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
     rows_.push([
       cell(i + 1, "data"),
       cell(`${text(r.prod_name)}${r.det_remarks ? ` — ${text(r.det_remarks)}` : ""}`, "data"),
-      cell(num(r.qty_puom), "dataNum"),
-      cell(text(r.p_uom), "data"),
-      cell(num(r.qty_luom), "dataNum"),
-      cell(text(r.l_uom), "data"),
+      cell(combinedQtyText(r, " | "), "data"),
       cell(num(r.unit_price), "dataNum"),
       cell(line, "dataNum"),
       cell(disc, "dataNum"),
       cell(net, "dataNum"),
-      cell(num(r.tx_compnt_perc_1), "dataNum"),
-      cell(vatAmt, "dataNum"),
+      cell(combinedTaxHtml(r), "data"),
       cell(grand, "dataNum"),
     ]);
   });
@@ -597,13 +633,13 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const tRow = rows_.length;
   const totalLine: Row = blank();
   totalLine[0] = cell(`Total: ${amountToWords(totals.inclusiveVat, header.curr_code)}`, "groupTotal");
-  totalLine[7] = cell(round2(sumLine), "groupTotalNum");
-  totalLine[8] = cell(round2(sumDisc), "groupTotalNum");
-  totalLine[9] = cell(round2(sumNet), "groupTotalNum");
-  totalLine[11] = cell(round2(sumVat), "groupTotalNum");
-  totalLine[12] = cell(round2(sumGrand), "groupTotalNum");
+  totalLine[4] = cell(round2(sumLine), "groupTotalNum");
+  totalLine[5] = cell(round2(sumDisc), "groupTotalNum");
+  totalLine[6] = cell(round2(sumNet), "groupTotalNum");
+  totalLine[7] = cell(round2(sumVat), "groupTotalNum");
+  totalLine[8] = cell(round2(sumGrand), "groupTotalNum");
   rows_.push(totalLine);
-  merges.push({ s: { r: tRow, c: 0 }, e: { r: tRow, c: 6 } });
+  merges.push({ s: { r: tRow, c: 0 }, e: { r: tRow, c: 3 } });
 
   rows_.push(blank());
 
@@ -663,7 +699,7 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
       alignment: { horizontal: "center", vertical: "center", wrapText: true },
       border: { top: { color: { rgb: BLUE } }, bottom: { color: { rgb: BLUE } }, left: { color: { rgb: BLUE } }, right: { color: { rgb: BLUE } } },
     },
-    data: { font: { sz: 10 }, alignment: { vertical: "center" }, border: { bottom: { color: { rgb: "FFF3F4F6" } } } },
+    data: { font: { sz: 10 }, alignment: { vertical: "center", wrapText: true }, border: { bottom: { color: { rgb: "FFF3F4F6" } } } },
     dataNum: {
       font: { sz: 10 }, alignment: { horizontal: "right", vertical: "center" },
       numFmt: "#,##0.00", border: { bottom: { color: { rgb: "FFF3F4F6" } } },
@@ -764,8 +800,9 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
 
   const styleIndexFor = (styleKey: string): number => registerXf(styleDefs[styleKey]);
 
+  const colWidths = [8, 36, 24, 14, 15, 13, 14, 18, 16];
   const colXml = Array.from({ length: COL_COUNT }, (_, i) =>
-    `<col min="${i + 1}" max="${i + 1}" width="${i === 1 ? 36 : 14}" customWidth="1"/>`
+    `<col min="${i + 1}" max="${i + 1}" width="${colWidths[i]}" customWidth="1"/>`
   ).join("");
 
   let sheetDataXml = "";

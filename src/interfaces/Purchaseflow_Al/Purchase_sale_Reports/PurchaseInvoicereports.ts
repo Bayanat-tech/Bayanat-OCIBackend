@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, numberToWords, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -17,7 +17,7 @@ interface ReqParams {
   doc_no: string;
 }
 
-// ─── DB helpers (same as PoOrderRegisterReport.ts) ─────────────────────────
+
 
 async function getConn(req: RequestWithUser): Promise<oracledb.Connection> {
   let tenantId = getCurrentTenantId();
@@ -95,52 +95,14 @@ function kvBoxHtml(title: string, pairs: KvPair[], cls = ""): string {
   );
 }
 
-/** Two boxes side by side (To wider, Invoice Details narrower). */
 function kvTwoBoxesHtml(leftTitle: string, left: KvPair[], rightTitle: string, right: KvPair[]): string {
-  const maxRows = Math.max(left.length, right.length);
-
-  const padRows = (pairs: KvPair[]) => {
-    const padded = [...pairs];
-    while (padded.length < maxRows) {
-      padded.push(["", ""]);
-    }
-    return padded;
-  };
-
-  const leftPairs = padRows(left);
-  const rightPairs = padRows(right);
-
-  const renderBox = (title: string, pairs: KvPair[], cls: string) => {
-    const rows = pairs
-      .map(([k, v]) => {
-        if (!k && !v) return `<tr><td colspan="3" style="border-bottom: none;">&nbsp;</td></tr>`;
-        return "<tr><td>" + escapeHtml(k) + "</td><td>:</td><td><b>" + escapeHtml(v || "-") + "</b></td></tr>";
-      })
-      .join("");
-    return (
-      '<table class="pr-kv-box ' + cls + '">' +
-      '<thead><tr><th colspan="3">' + escapeHtml(title) + "</th></tr></thead>" +
-      "<tbody>" + rows + "</tbody>" +
-      "</table>"
-    );
-  };
-
-  return `
-    <table class="grn-two-col po-two-col po-two-wide po-pi-exact" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
-      <tbody>
-        <tr>
-          <td style="width: 70%; vertical-align: top;">
-            ${renderBox(leftTitle, leftPairs, "po-kv-to")}
-          </td>
-          <td style="width: 30%; vertical-align: top;">
-            ${renderBox(rightTitle, rightPairs, "po-kv-details po-kv-wide")}
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  `;
+  return (
+    '<table class="grn-two-col po-two-col"><tbody><tr>' +
+      "<td>" + kvBoxHtml(leftTitle, left, "po-kv-to") + "</td>" +
+      "<td>" + kvBoxHtml(rightTitle, right, "po-kv-details") + "</td>" +
+    "</tr></tbody></table>"
+  );
 }
-
 /** First `required` pairs are always shown; the rest only when filled. */
 const keepFilled = (pairs: KvPair[], required: number): KvPair[] =>
   pairs.filter(([, v], i) => i < required || !!text(v).trim());
@@ -302,12 +264,12 @@ const PI_BOX_CSS = `
   .center { text-align: center; }
   h1.center { margin: 4px 0 12px; font-size: 18px; font-weight: 800; color: #0b4ca1; letter-spacing: 1px; }
 
-  /* ── 2-BOX LAYOUT (SIDE BY SIDE) ── */
-  table.grn-two-col {
+   table.grn-two-col {
     width: 100%;
     table-layout: fixed;
-    border-collapse: collapse;
-    margin: 0 0 10px 0;
+    border-collapse: separate;
+    border-spacing: 10px 0;
+    margin: 0 -10px 14px;
   }
   
   .grn-two-col > tbody > tr > td {
@@ -327,7 +289,13 @@ const PI_BOX_CSS = `
   /* ── INNER BOX STYLING ── */
   table.pr-kv-box { width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1; background: #fff; font-size: 11px; }
   .pr-kv-box thead th { text-align: left; padding: 4px 10px; color: #0b4ca1; background: #eff6ff; font-size: 11px; font-weight: 700; border-bottom: 2px solid #0b4ca1; }
-  .pr-kv-box tbody td { padding: 6px 10px; border-bottom: 1px solid #e2e8f0; color: #334155; vertical-align: top; overflow-wrap: anywhere; }
+  .pr-kv-box tbody td { 
+    padding: 4px 10px; 
+    border-bottom: 1px solid #e2e8f0; 
+    color: #334155; 
+    vertical-align: top; 
+    overflow-wrap: anywhere; 
+  }
   .pr-kv-box tbody tr:last-child td { border-bottom: none; }
   .pr-kv-box tbody td:nth-child(2) { width: 12px; text-align: center; }
   .pr-kv-box.po-kv-to tbody td:first-child { width: 18%; }
@@ -635,8 +603,8 @@ function renderPurchaseInvoiceBody(rows: ReportRow[], _loginId: string): string 
       <tr>
         <td>${i + 1}</td>
         <td>${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-        <td>${escapeHtml(r.p_uom)}</td>
-        <td class="right">${qtyFmt(r.quantity)}</td>
+               <td>${num(r.quantity) > 0 ? escapeHtml(r.p_uom) : ""}</td>
+        <td class="right">${num(r.quantity) > 0 ? qtyFmt(r.quantity) : ""}</td>
         <td class="right">${amtFmt(r.unit_price)}</td>
         
    
@@ -671,7 +639,9 @@ function renderPurchaseInvoiceBody(rows: ReportRow[], _loginId: string): string 
       <div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>
       <div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
       <div class="row grand"><span>Grand Total</span><span>${amtFmt(t.grandTotal)}</span></div>
+        ${amountInWordsHtml(t.grandTotal)} 
     </div>
+     
 
     ${invoiceSignHtml(header)}`;
 }
@@ -705,12 +675,9 @@ function renderPurchaseInvoiceTaxBody(
 
 
 
-      const qtyHtml = `
-        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.4;">
-          <div>${pQty > 0 ? qtyFmt(pQty) : ""} ${escapeHtml(pUom)}</div>
-          ${(lQty > 0 || lUom) ? `<div>${lQty > 0 ? qtyFmt(lQty) : ""} ${escapeHtml(lUom)}</div>` : ""}
-        </div>
-      `;
+           const pLine = pQty > 0 ? `${qtyFmt(pQty)} ${escapeHtml(pUom)}` : "";
+      const lLine = lQty > 0 ? `${qtyFmt(lQty)} ${escapeHtml(lUom)}` : "";
+      const qtyHtml = [pLine, lLine].filter(Boolean).map((l) => `<div>${l}</div>`).join("");
 
 
       const taxHtml = `
@@ -750,7 +717,7 @@ function renderPurchaseInvoiceTaxBody(
              <col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:5%">`}
       </colgroup>
       <thead>
-        <!-- 🔥 सर्व हेडिंग्स एका ओळीत (Single Line) -->
+     
         <tr>
           <th class="center">S.No</th>
           <th>Product / Description</th>
@@ -765,14 +732,25 @@ function renderPurchaseInvoiceTaxBody(
       </thead>
       <tbody>${bodyRows}</tbody>
     </table>
-
     <div class="totals-box">
       <div class="row"><span>Total Quantity</span><span>${qtyFmt(t.totalQty)}</span></div>
       <div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>
       <div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
       <div class="row"><span>TAX Amount</span><span>${amtFmt(t.totalTax)}</span></div>
-      <div class="row grand"><span>Net Total</span><span>${amtFmt(netTotal)}</span></div>
+      
+      <div class="row grand" style="background-color: #0b4ca1; color: #ffffff; border-bottom: none;">
+        <span>Net Total</span>
+        <span>${amtFmt(netTotal)}</span>
+      </div>
+      
+    
+      <div class="row" style="padding: 6px 14px; font-size: 10px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-weight: bold; color: #475569; white-space: nowrap;">Amount in Words:</span>
+        <span style="font-weight: bold; color: #0b4ca1; text-align: right;">${numberToWords(netTotal)}</span>
+      </div>
     </div>
+
+    
 
     ${invoiceSignHtml(header)}`;
 }
@@ -1252,8 +1230,8 @@ function buildPurchaseInvoiceExcelBuffer(rows: ReportRow[]): Buffer {
     rows_.push([
       xlCell(i + 1, "data"),
       xlCell(text(r.full_prod_name || r.prod_name), "data"),
-      xlCell(text(r.p_uom), "data"),
-      xlCell(num(r.quantity), "dataNum"),
+          xlCell(num(r.quantity) > 0 ? text(r.p_uom) : "", "data"),
+      xlCell(num(r.quantity) > 0 ? num(r.quantity) : "", "dataNum"),
       xlCell(num(r.unit_price), "dataNum"),
       xlCell(lineDiscOf(r), "dataNum"),
       xlCell(num(r.amount), "dataNum"),
@@ -1317,7 +1295,7 @@ function buildPurchaseInvoiceTaxExcelBuffer(rows: ReportRow[]): Buffer {
 
   rows.forEach((r, i) => {
     const pQty = num(r.quantity);
-    const lQty = 0;
+      const lQty = num(r.qty_luom);
     const unitPrice = num(r.unit_price);
     const lineValue = pQty * unitPrice;
     const discAmt = lineDiscOf(r);
@@ -1329,10 +1307,10 @@ function buildPurchaseInvoiceTaxExcelBuffer(rows: ReportRow[]): Buffer {
     rows_.push([
       xlCell(i + 1, "data"),
       xlCell(text(r.full_prod_name || r.prod_name), "data"),
-      xlCell(pQty, "dataNum"),
-      xlCell(text(r.p_uom), "data"),
-      xlCell(lQty, "dataNum"),
-      xlCell(text(r.l_uom || r.p_uom), "data"),
+           xlCell(pQty > 0 ? pQty : "", "dataNum"),
+      xlCell(pQty > 0 ? text(r.p_uom) : "", "data"),
+      xlCell(lQty > 0 ? lQty : "", "dataNum"),
+      xlCell(lQty > 0 ? text(r.l_uom) : "", "data"),
       xlCell(unitPrice, "dataNum"),
       xlCell(lineValue, "dataNum"),
       xlCell(discAmt, "dataNum"),

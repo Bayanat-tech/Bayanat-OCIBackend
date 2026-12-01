@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -235,7 +235,7 @@ const PO_NOTES: string[] = [
 
 const PO_APPROVAL_TEXT = "This Document Is Electronically Approved";
 
-/** PO-only layout CSS (shared header/footer/table CSS comes from report_common) */
+
 const PO_EXTRA_CSS = `
   /* Two separate boxes */
  table.grn-two-col {
@@ -499,13 +499,12 @@ function poDetailPairs(header: PoHeader): KvPair[] {
   );
 }
 
-/** Body only – no full HTML document */
-/** Body only – no full HTML document */
+
 function renderPoBody(rows: ReportRow[], _loginId: string): string {
   const header = buildHeader(rows);
   const totals = computeTotals(rows, header);
 
-  // 🔥 QTY स्टॅक आणि ० (Zero) चे ब्लँक करण्यासाठी नवीन लॉजिक
+ 
   const bodyRows = rows
     .map((r, i) => {
       const pQty = num(r.qty_puom);
@@ -521,15 +520,14 @@ function renderPoBody(rows: ReportRow[], _loginId: string): string {
       const taxAmt = vatOf(r, totals.fallbackPct);
       const grandTotal = grandOf(r, totals.fallbackPct);
 
-      // QTY मध्ये P.Qty आणि L.Qty एकाखाली एक
-      const qtyHtml = `
-        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.4;">
-          <div>${pQty > 0 ? qtyFmt(pQty) : ""} ${escapeHtml(pUom)}</div>
-          ${(lQty > 0 || lUom) ? `<div>${lQty > 0 ? qtyFmt(lQty) : ""} ${escapeHtml(lUom)}</div>` : ""}
-        </div>
-      `;
+      
+          
+            // P.Qty and L.Qty one below the other; a line is shown only when its qty is above 0
+      const pLine = pQty > 0 ? `${qtyFmt(pQty)} ${escapeHtml(pUom)}` : "";
+      const lLine = lQty > 0 ? `${qtyFmt(lQty)} ${escapeHtml(lUom)}` : "";
+      const qtyHtml = [pLine, lLine].filter(Boolean).map((l) => `<div>${l}</div>`).join("");
 
-      // TAX मध्ये Amount आणि % एकाच ओळीत
+   
       const taxHtml = `
         <div style="white-space: nowrap;">
           ${taxAmt > 0 ? amtFmt(taxAmt) : ""} 
@@ -581,6 +579,7 @@ function renderPoBody(rows: ReportRow[], _loginId: string): string {
 
       <div class="totals-box">
         <div class="row"><span>Total Amount</span><span>${amtFmt(totals.totalAmount)}</span></div>
+           ${amountInWordsHtml(totals.totalAmount)} 
       </div>`
     }
 
@@ -930,10 +929,10 @@ function buildPoTaxExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
     rows_.push([
       cell(i + 1, "data"),
       cell(`${text(r.prod_name)}${r.det_remarks ? ` — ${text(r.det_remarks)}` : ""}`, "data"),
-      cell(num(r.qty_puom), "dataNum"),
-      cell(text(r.p_uom), "data"),
-      cell(num(r.qty_luom), "dataNum"),
-      cell(text(r.l_uom), "data"),
+           cell(num(r.qty_puom) > 0 ? num(r.qty_puom) : "", "dataNum"),
+      cell(num(r.qty_puom) > 0 ? text(r.p_uom) : "", "data"),
+      cell(num(r.qty_luom) > 0 ? num(r.qty_luom) : "", "dataNum"),
+      cell(num(r.qty_luom) > 0 ? text(r.l_uom) : "", "data"),
       cell(num(r.unit_price), "dataNum"),
       cell(round2(grossValue(r)), "dataNum"),
       cell(lineDiscOf(r), "dataNum"),

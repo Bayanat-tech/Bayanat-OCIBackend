@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 
 type ReportRow = Record<string, any>;
@@ -76,6 +76,9 @@ function amtFmt(value: unknown): string {
   if (!Number.isFinite(n)) return "0.00";
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+
+
 
 // Matches the original DataWindow computed field: doc_type + '-' + doc_no.
 function formatDocNo(docType: string, docNo: string): string {
@@ -457,6 +460,7 @@ async function renderHtml(data: GrnData, loginId: string, p: ReqParams, req: Req
         <div class="row"><span>Total P. Qty</span><span>${qtyFmt(totals.totalPQty)}</span></div>
         <div class="row"><span>Total L. Qty</span><span>${qtyFmt(totals.totalLQty)}</span></div>
         <div class="row grand"><span>Net Qty</span><span>${qtyFmt(totals.totalQty)}</span></div>
+        ${amountInWordsHtml(totals.totalQty)}
       </div>`;
   }
 
