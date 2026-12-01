@@ -49,9 +49,42 @@ export const getUnallocatedBills = async (req: RequestWithUser, res: Response): 
       outFormat: oracledb.OUT_FORMAT_OBJECT,
     });
 
-    // 2. Open unpaid invoices for this account (grouped by inv_no, net balance != 0)
-    // Matches dw_tr_ac_bill_allocation_forunallocated
+    // 2. Open unpaid invoices for this account (canonical bill matching via ref_no / inv_no)
+    // Resolves receipts and invoices so fully settled bills do not show up as open
     const openInvoicesQuery = `
+      WITH V_INV AS (
+        SELECT 
+          d.COMPANY_CODE,
+          d.DIV_CODE,
+          d.AC_CODE,
+          d.DOC_TYPE,
+          d.DOC_NO,
+          d.INV_DATE,
+          d.LCUR_AMOUNT,
+          d.SIGN_IND,
+          d.AMOUNT_ORIGIN,
+          d.AMOUNT,
+          d.CURR_CODE,
+          d.CURR_CODE_ORIGIN,
+          d.EX_RATE,
+          d.EX_RATE_ORIGIN,
+          NVL(h_inv.REF_NO, d.INV_NO) AS INV_NO
+        FROM TR_AC_INVDETAIL d
+        LEFT JOIN TR_AC_HEADER h_inv
+          ON h_inv.COMPANY_CODE = d.COMPANY_CODE
+         AND h_inv.DOC_NO = d.INV_NO
+         AND NVL(h_inv.CANCELED, 'N') <> 'Y'
+        WHERE (d.COMPANY_CODE = :cc OR :cc IS NULL)
+          AND d.AC_CODE = :ac
+          ${divCode ? "AND d.DIV_CODE = :dc" : ""}
+          AND NOT EXISTS (
+              SELECT 1 FROM TR_AC_HEADER h_canc
+              WHERE h_canc.COMPANY_CODE = d.COMPANY_CODE
+                AND h_canc.DOC_TYPE     = d.DOC_TYPE
+                AND h_canc.DOC_NO       = d.DOC_NO
+                AND NVL(h_canc.CANCELED, 'N') = 'Y'
+          )
+      )
       SELECT 
         INV_NO,
         TO_CHAR(MAX(INV_DATE), 'YYYY-MM-DD') AS INV_DATE,
@@ -62,12 +95,10 @@ export const getUnallocatedBills = async (req: RequestWithUser, res: Response): 
         MAX(EX_RATE) AS EX_RATE,
         MAX(NVL(EX_RATE_ORIGIN, EX_RATE)) AS EX_RATE_ORIGIN,
         MAX(DIV_CODE) AS DIV_CODE
-      FROM TR_AC_INVDETAIL
-      WHERE (COMPANY_CODE = :cc OR :cc IS NULL)
-        AND AC_CODE = :ac
-        ${divCode ? "AND DIV_CODE = :dc" : ""}
+      FROM V_INV
       GROUP BY INV_NO
-      HAVING SUM(LCUR_AMOUNT * SIGN_IND) <> 0
+      HAVING ROUND(SUM(LCUR_AMOUNT * SIGN_IND), 2) <> 0
+      ORDER BY 2 ASC, 1 ASC
     `;
     const openBinds: Record<string, any> = { cc: companyCode, ac: acCode };
     if (divCode) openBinds.dc = divCode;

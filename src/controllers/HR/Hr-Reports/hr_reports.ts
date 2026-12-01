@@ -2,7 +2,7 @@
  * Dynamic HR Reports Controller
  * Route:  GET|POST  /hr-reports/:type/:report
  *   type   = html | excel
- *   report = joiner | register | leavers | tenure | attendance | accrual | payunit | passport | airticket | listing | airfare
+ *   report = joiner | register | leavers | tenure | attendance | accrual | payunit | passport | airticket | listing | airfare | advance_deduction
  *
  * Uses PROC_BUILD_DYNAMIC_SQL_HR_REPORT + report_common (header/footer/CSS).
  * Config-driven so adding another report is mostly a new entry in REPORT_CONFIG.
@@ -14,6 +14,12 @@
  *
  * `attendance` uses a custom layout (Division/Dept/Section -> Employee -> period lines -> total).
  * `listing` builds its columns per request (the column it is grouped by is hidden).
+ * `payunit` builds its columns per request from the "Report Type" dropdown (pay_unit_type).
+ * `accrual` builds its title + columns per request from the "Accrual Type" dropdown (accrual_type:
+ *           LEAVE | GRATUITY).
+ *
+ * HTML layout: the table always fits the page width (no clipping, no horizontal scroll).
+ * Font size shrinks with the column count (see densityCss).
  */
 
 import { Response } from "express";
@@ -46,7 +52,8 @@ type ReportKey =
   | "passport"
   | "airticket"
   | "listing"
-  | "airfare";
+  | "airfare"
+  | "advance_deduction";
 
 interface HrBinds {
   parameter: string;
@@ -86,7 +93,7 @@ interface ColumnDef {
   key: string;           // row field (lowercase)
   header: string;        // column title
   align?: "left" | "right" | "center";
-  width?: number;        // excel col width
+  width?: number;        // HTML column width in % (Excel auto-fits instead)
   format?: "text" | "date" | "number" | "amount" | "sno";
   /** optional custom cell renderer for HTML */
   html?: (row: ReportRow, index: number) => string;
@@ -96,6 +103,8 @@ interface ReportConfig {
   key: ReportKey;
   procedureParam: string;          // value for P_PARAMETER
   title: string;
+  /** build the title per request (e.g. accrual: Leave Days / Gratuity) */
+  titleFor?: (req: RequestWithUser) => string;
   orientation: "portrait" | "landscape";
   columns: ColumnDef[];
   /** build columns per request (e.g. hide the column the report is grouped by) */
@@ -269,6 +278,7 @@ const GROUP_DEFS: Record<string, GroupDef> = {
   DEPT:        { label: "Department",         labelFn: codeName("dept_code", "dept_name") },
   SECT:        { label: "Section",            labelFn: codeName("section_code", "section_name") },
   DESG:        { label: "Designation",        labelFn: codeName("desg_code", "desg_name") },
+  FORMAL_DESG: { label: "Formal Designation", labelFn: codeName("labour_desg_code", "labour_desg_name") },
   LABOUR_DESG: { label: "Formal Designation", labelFn: codeName("labour_desg_code", "labour_desg_name") },
   SEP_REASON:  { label: "Separation Reason",  labelFn: codeName("sep_reason_code", "sep_reason_name") },
   REASON_SUB:  { label: "Reason SubCategory", labelFn: codeName("reason_sub_code", "reason_sub_name") },
@@ -303,6 +313,41 @@ const LISTING_GROUP_DEFS: Record<string, GroupDef> = {
   CATEGORY:    { label: "Category",           labelFn: nameOnly("category_code", "category_name") },
 };
 
+// ─── Pay Unit report types ────────────────────────────────────────────────
+
+type PayUnitType = "LIST" | "DETAIL" | "GROSS" | "BASIC_DOB" | "EMP_DET" | "GROSS_TENURE";
+
+const PAYUNIT_LABELS: Record<PayUnitType, string> = {
+  LIST: "Master Pay Unit List",
+  DETAIL: "Master Pay Unit Detail",
+  GROSS: "Master Pay Unit Gross",
+  GROSS_TENURE: "Master Pay Unit Gross With Tenure",
+  BASIC_DOB: "Employee Master Basic With DOB",
+  EMP_DET: "Employee Pay Unit List",
+};
+
+function payUnitType(req: RequestWithUser): PayUnitType {
+  const k = pick(req, "pay_unit_type").toUpperCase();
+  return (k in PAYUNIT_LABELS ? k : "LIST") as PayUnitType;
+}
+
+/** Detail report: one block per employee, one line per pay component */
+const PAYUNIT_DETAIL_GROUP: GroupDef = {
+  label: "",
+  labelFn: (r) =>
+    `${codeName("employee_code", "rpt_name")(r)}   |   Grade: ${
+      text(r.grade_short_name) || text(r.grade_name) || "—"
+    }   |   Join Date: ${dateText(r.join_date)}`,
+};
+
+// ─── Accrual report types ─────────────────────────────────────────────────
+
+type AccrualType = "LEAVE" | "GRATUITY";
+
+/** "Accrual Type" dropdown: LEAVE (default) or GRATUITY */
+const accrualType = (req: RequestWithUser): AccrualType =>
+  pick(req, "accrual_type").toUpperCase() === "GRATUITY" ? "GRATUITY" : "LEAVE";
+
 function resolveGroup(req: RequestWithUser, cfg: ReportConfig): GroupDef | null {
   // no generic grouping for these
   if (
@@ -318,12 +363,16 @@ function resolveGroup(req: RequestWithUser, cfg: ReportConfig): GroupDef | null 
   if (cfg.key === "airticket") return k === "AGENT" ? GROUP_DEFS.AGENT : GROUP_DEFS.STATUS;
   // Employee Listing: name-only labels, Designation by default
   if (cfg.key === "listing") return LISTING_GROUP_DEFS[k] || LISTING_GROUP_DEFS.DESG;
+  // Pay Unit: Detail is always grouped per employee, others follow "Group Criteria"
+  if (cfg.key === "payunit") {
+    if (payUnitType(req) === "DETAIL") return PAYUNIT_DETAIL_GROUP;
+    return (k && GROUP_DEFS[k]) || GROUP_DEFS.DESG;
+  }
   if (k && GROUP_DEFS[k]) return GROUP_DEFS[k];
   if (cfg.key === "register") {
     // No group_by sent from the UI: keep Division | Dept | Section path
     return { label: "", labelFn: (r) => r._org_path || "—" };
   }
-  if (cfg.key === "payunit") return GROUP_DEFS.DESG;
   return GROUP_DEFS.DIV;
 }
 
@@ -443,6 +492,69 @@ function buildAttendanceBlocks(rows: ReportRow[]): AttOrg[] {
 }
 
 const dayFmt = (n: number): string => (n ? String(Math.round(n * 1000) / 1000) : "");
+
+const ADVANCE_DEDUCTION_MEMO_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 5, format: "sno" },
+  { key: "doc_no", header: "Doc No.", width: 11 },
+  { key: "doc_type", header: "Doc Type", width: 8, align: "center" },
+  { key: "doc_date", header: "Doc Date", width: 11, format: "date", align: "center" },
+  { key: "employee_code", header: "Employee Code", width: 12 },
+  { key: "emp_name", header: "Employee Name", width: 22 },
+  { key: "lettr_subject", header: "Letter Subject", width: 18 },
+  { key: "pay_comp_desc", header: "Pay Unit", width: 16 },
+  { key: "amount", header: "Add/Ded Amount", width: 12, format: "amount", align: "right" },
+  { key: "recover_from_dt", header: "Recover From", width: 11, format: "date", align: "center" },
+];
+
+const ADVANCE_DEDUCTION_RECOVERY_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 5, format: "sno" },
+  { key: "doc_type", header: "Doc Type", width: 7, align: "center" },
+  { key: "doc_no", header: "Doc No.", width: 10 },
+  { key: "doc_date", header: "Doc Date", width: 10, format: "date", align: "center" },
+  { key: "employee_code", header: "Employee Code", width: 11 },
+  { key: "emp_name", header: "Employee Name", width: 18 },
+  { key: "lettr_subject", header: "Letter Subject", width: 16 },
+  { key: "pay_comp_desc", header: "Pay Unit", width: 14 },
+  { key: "amount", header: "Add/Ded Amount", width: 10, format: "amount", align: "right" },
+  { key: "recover_mth_amt", header: "Monthly Amount", width: 10, format: "amount", align: "right" },
+  { key: "recover_from_dt", header: "Recover From", width: 10, format: "date", align: "center" },
+  { key: "allocated_amt", header: "Recovered Amount", width: 10, format: "amount", align: "right" },
+  { key: "balance_amt", header: "Balance Amount", width: 10, format: "amount", align: "right" },
+];
+
+const ADVANCE_DEDUCTION_PAY_UNIT_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 5, format: "sno" },
+  { key: "doc_type", header: "Doc Type", width: 7, align: "center" },
+  { key: "doc_no", header: "Doc No.", width: 10 },
+  { key: "doc_date", header: "Doc Date", width: 10, format: "date", align: "center" },
+  { key: "employee_code", header: "Employee Code", width: 11 },
+  { key: "emp_name", header: "Employee Name", width: 18 },
+  { key: "lettr_subject", header: "Letter Subject", width: 16 },
+  { key: "pay_comp_id", header: "Pay Unit Code", width: 10 },
+  { key: "pay_comp_desc", header: "Pay Unit", width: 14 },
+  { key: "amount", header: "Amount", width: 10, format: "amount", align: "right" },
+  { key: "deduct_from_leave", header: "Deduct From Leave", width: 10 },
+  { key: "ref_leave_doc_no", header: "Ref. Leave Doc.", width: 10 },
+  { key: "recover_from_dt", header: "Recover From", width: 10, format: "date", align: "center" },
+];
+
+const ADVANCE_DEDUCTION_WARNING_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 6, format: "sno" },
+  { key: "doc_type", header: "Doc Type", width: 10, align: "center" },
+  { key: "doc_no", header: "Doc No.", width: 14 },
+  { key: "doc_date", header: "Doc Date", width: 14, format: "date", align: "center" },
+  { key: "lettr_subject", header: "Letter Subject", width: 56 },
+];
+
+function advanceDeductionColumns(req: RequestWithUser): ColumnDef[] {
+  const variant = pick(req, "report_variant").toUpperCase();
+  if (variant === "ADVANCE_DEDUCTION_PAY_UNIT_LIST") return ADVANCE_DEDUCTION_PAY_UNIT_COLUMNS;
+  if (variant === "WARNING_LETTER") return ADVANCE_DEDUCTION_WARNING_COLUMNS;
+  if (variant === "MONTH_RECOVERY" || variant === "ADVANCE_DEDUCTION_LIST") {
+    return ADVANCE_DEDUCTION_RECOVERY_COLUMNS;
+  }
+  return ADVANCE_DEDUCTION_MEMO_COLUMNS;
+}
 
 // ─── REPORT CONFIG (HTML + Excel share the same config) ───────────────────
 
@@ -682,20 +794,41 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
     },
   },
 
-  // 6. Employee Accrual Balance (Leave Accruals)
+  // 6. Employee Accrual Balance (Leave Days / Gratuity – chosen from the "Accrual Type" dropdown)
   accrual: {
     key: "accrual",
     procedureParam: "Hr_Report_EMPLOYEE_ACCRUAL_BALANCE",
     title: "Accrual - Leave Days",
+    titleFor: (req) =>
+      accrualType(req) === "GRATUITY" ? "Accrual - Gratuity" : "Accrual - Leave Days",
     orientation: "portrait",
-    columns: [
-      { key: "employee_code", header: "Employee Code", width: 16 },
-      { key: "employee_name", header: "Employee Name", width: 34 },
-      { key: "leave_type", header: "Leave Type", width: 12, align: "center" },
-      { key: "lve_accrued", header: "Leave Accrued", width: 13, format: "amount", align: "right" },
-      { key: "lve_taken", header: "Leave Taken", width: 13, format: "amount", align: "right" },
-      { key: "lve_balance", header: "Leave Balance", width: 13, format: "amount", align: "right" },
-    ],
+    columns: [], // replaced per request by columnsFor
+    columnsFor(req) {
+      if (accrualType(req) === "GRATUITY") {
+        return [
+          {
+            key: "employee",
+            header: "Employee",
+            width: 40,
+            html: (r) =>
+              `<strong>${escapeHtml(r.employee_code)}</strong>&nbsp;&nbsp;${escapeHtml(r.rpt_name)}`,
+          },
+          { key: "join_date", header: "Join Date", width: 12, format: "date", align: "center" },
+          { key: "service_days", header: "Service Days", width: 12, format: "number", align: "right" },
+          { key: "days_per_year", header: "Days Per Year", width: 12, format: "number", align: "right" },
+          { key: "gr_units", header: "Gratuity Units", width: 12, format: "amount", align: "right" },
+          { key: "gr_amount", header: "Gratuity Amount (Local)", width: 12, format: "amount", align: "right" },
+        ];
+      }
+      return [
+        { key: "employee_code", header: "Employee Code", width: 16 },
+        { key: "employee_name", header: "Employee Name", width: 34 },
+        { key: "leave_type", header: "Leave Type", width: 12, align: "center" },
+        { key: "lve_accrued", header: "Leave Accrued", width: 13, format: "amount", align: "right" },
+        { key: "lve_taken", header: "Leave Taken", width: 13, format: "amount", align: "right" },
+        { key: "lve_balance", header: "Leave Balance", width: 13, format: "amount", align: "right" },
+      ];
+    },
     buildBinds(req, loginid) {
       const b = emptyBinds(loginid, "Hr_Report_EMPLOYEE_ACCRUAL_BALANCE");
       b.code1 = companyOf(req);
@@ -703,11 +836,13 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
       b.code3 = pick(req, "dept_code", "as_deptcode") || "All";
       b.code4 = pick(req, "section_code", "as_sectcode") || "All";
       b.code5 = pick(req, "employee_code", "as_empcode") || "All";
+      b.code6 = accrualType(req); // LEAVE | GRATUITY
       b.date1 = pickDate(req, "as_of_date", "date_to"); // blank -> procedure uses today
       return b;
     },
     buildFilters(req) {
       return [
+        { label: "Accrual Type", value: accrualType(req) === "GRATUITY" ? "Gratuity" : "Leave Accrual" },
         { label: "Division", value: pick(req, "div_code", "as_divcode") || "All" },
         { label: "Department", value: pick(req, "dept_code", "as_deptcode") || "All" },
         { label: "Section", value: pick(req, "section_code", "as_sectcode") || "All" },
@@ -721,25 +856,96 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
     },
   },
 
-  // 7. Employee Pay Unit List
+  // 7. Employee Pay Unit List (type chosen from the "Report Type" dropdown)
   payunit: {
     key: "payunit",
     procedureParam: "Hr_Report_EMPLOYEE_PAYUNIT_LIST",
     title: "Employee Listing (Pay Units)",
     orientation: "landscape",
     showCount: false,
-    totalLabel: (g) => `Total for ${g}`,
-    columns: [
-      { key: "_sno", header: "SNo.", align: "center", width: 5, format: "sno" },
-      { key: "employee_code", header: "Employee Code", width: 13 },
-      { key: "rpt_name", header: "Employee Name", width: 28 },
-      { key: "grade_short_name", header: "Grade", width: 8, align: "center" },
-      { key: "join_date", header: "Join Date", width: 11, format: "date", align: "center" },
-      { key: "basic", header: "Basic", width: 12, format: "amount", align: "right" },
-      { key: "hra", header: "HRA", width: 12, format: "amount", align: "right" },
-      { key: "oth_earn", header: "Other Allowance", width: 14, format: "amount", align: "right" },
-      { key: "total_earn", header: "Total Earnings", width: 14, format: "amount", align: "right" },
-    ],
+    // "Designation : X   |   ..." -> only the first part is used in the total label
+    totalLabel: (g) => `Total for ${g.split("   |   ")[0]}`,
+    columns: [], // replaced per request by columnsFor
+    columnsFor(req) {
+      const sno: ColumnDef = { key: "_sno", header: "SNo.", align: "center", format: "sno" };
+      const code: ColumnDef = { key: "employee_code", header: "Employee Code" };
+      const name: ColumnDef = { key: "rpt_name", header: "Employee Name" };
+      const grade: ColumnDef = { key: "grade_short_name", header: "Grade", align: "center" };
+      const desg: ColumnDef = { key: "desg_name", header: "Designation" };
+      const join: ColumnDef = { key: "join_date", header: "Join Date", format: "date", align: "center" };
+      const amt = (key: string, header: string, width: number): ColumnDef => ({
+        key, header, width, format: "amount", align: "right",
+      });
+      const w = (c: ColumnDef, width: number): ColumnDef => ({ ...c, width });
+
+      switch (payUnitType(req)) {
+        case "DETAIL":
+          return [
+            { key: "pay_comp_id", header: "Code", width: 12 },
+            { key: "pay_comp_desc", header: "Pay Component", width: 48 },
+            amt("earn", "Earnings", 20),
+            amt("ded", "Deductions", 20),
+          ];
+
+        case "EMP_DET":
+          return [
+            w(sno, 6), w(code, 16), w(name, 38),
+            amt("earn", "Earnings", 13),
+            amt("ded", "Deductions", 13),
+            amt("net_amt", "Earn/Ded", 14),
+          ];
+
+        case "GROSS":
+          return [
+            w(sno, 3), w(code, 9), w(name, 15), w(desg, 11), w(grade, 5), w(join, 7),
+            amt("basic", "Basic", 6),
+            amt("hra", "HRA", 6),
+            amt("trp_alw", "Transport Allowance", 6),
+            amt("costlv_alw", "Cost of Living Allowance", 6),
+            amt("ph_alw", "Telephone Allowance", 6),
+            amt("food_alw", "Food Allowance", 6),
+            amt("other_alw", "Other Allowance", 6),
+            amt("gross_sal", "Gross Salary", 6),
+          ];
+
+        case "GROSS_TENURE":
+          // widths add up to 99.5% – amounts get 6% each because they can have 3 decimals
+          return [
+            w(sno, 3), w(code, 7), w(name, 13), w(desg, 10), w(grade, 4), w(join, 6.5),
+            { key: "tenure", header: "Tenure (Yrs/Mths/Days)", width: 8, align: "center" },
+            amt("basic", "Basic", 6),
+            amt("hra", "HRA", 6),
+            amt("trp_alw", "Transport Allowance", 6),
+            amt("costlv_alw", "Cost of Living Allowance", 6),
+            amt("ph_alw", "Telephone Allowance", 6),
+            amt("food_alw", "Food Allowance", 6),
+            amt("other_alw", "Other Allowance", 6),
+            amt("gross_sal", "Gross Salary", 6),
+          ];
+
+        case "BASIC_DOB":
+          return [
+            w(sno, 4), w(code, 10), w(name, 20), w(grade, 6),
+            { key: "nationality", header: "Nationality", width: 8, align: "center" },
+            { key: "dob", header: "DOB", width: 8, format: "date", align: "center" },
+            w(join, 8), w(desg, 14),
+            amt("basic", "Basic", 7),
+            amt("hra", "HRA", 7),
+            amt("oth_earn", "Other Allowance", 7),
+            amt("total_earn", "Total Earnings", 7),
+          ];
+
+        case "LIST":
+        default:
+          return [
+            w(sno, 5), w(code, 13), w(name, 28), w(grade, 8), w(join, 11),
+            amt("basic", "Basic", 12),
+            amt("hra", "HRA", 12),
+            amt("oth_earn", "Other Allowance", 14),
+            amt("total_earn", "Total Earnings", 14),
+          ];
+      }
+    },
     buildBinds(req, loginid) {
       const b = emptyBinds(loginid, "Hr_Report_EMPLOYEE_PAYUNIT_LIST");
       b.code1 = companyOf(req);
@@ -750,25 +956,33 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
       b.code6 = pick(req, "desg_code", "as_desgcode") || "All";
       b.code7 = pick(req, "employee_code", "as_empcode") || "All";
       b.code8 = pick(req, "emp_status", "as_empstatus") || "All";
+      b.code9 = pick(req, "pay_comp_id", "as_pay_comp_id") || "All";
+      b.code10 = payUnitType(req); // report type
+      b.code11 = pick(req, "category_code", "as_category") || "All";
       b.date1 = pickDate(req, "join_from", "adt_join_from", "date_from");
       b.date2 = pickDate(req, "join_to", "adt_join_to", "date_to");
       return b;
     },
     buildFilters(req) {
       return [
+        { label: "Report Type", value: PAYUNIT_LABELS[payUnitType(req)] },
         { label: "Division", value: pick(req, "div_code", "as_divcode") || "All" },
         { label: "Department", value: pick(req, "dept_code", "as_deptcode") || "All" },
         { label: "Section", value: pick(req, "section_code", "as_sectcode") || "All" },
         { label: "Employee", value: pick(req, "employee_code", "as_empcode") || "All" },
+        { label: "Category", value: pick(req, "category_code", "as_category") || "All" },
+        { label: "Pay Component", value: pick(req, "pay_comp_id", "as_pay_comp_id") || "All" },
         { label: "From", value: pick(req, "join_from", "adt_join_from", "date_from") },
         { label: "To", value: pick(req, "join_to", "adt_join_to", "date_to") },
         { label: "Status", value: pick(req, "emp_status", "as_empstatus") || "All" },
       ];
     },
     subtitle(req) {
+      const t = payUnitType(req);
+      if (t === "DETAIL") return `(${PAYUNIT_LABELS[t]})`;
       const k = pick(req, "group_by").toUpperCase();
       const g = k && GROUP_DEFS[k] ? GROUP_DEFS[k] : GROUP_DEFS.DESG;
-      return `(By ${g.label})`;
+      return `(${PAYUNIT_LABELS[t]} – By ${g.label})`;
     },
   },
 
@@ -1011,6 +1225,69 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
       return `for the month ${period}`;
     },
   },
+
+  // 12. Employee Advance / Deduction List
+  advance_deduction: {
+    key: "advance_deduction",
+    procedureParam: "Hr_Report_EMPLOYEE_ADVANCE_DEDUCTION_LIST",
+    title: "Employee Advance/Deduction List",
+    orientation: "landscape",
+    showCount: false,
+    totalLabel: (groupText) => `Total for ${groupText}`,
+    columns: ADVANCE_DEDUCTION_MEMO_COLUMNS,
+    columnsFor: advanceDeductionColumns,
+    buildBinds(req, loginid) {
+      const b = emptyBinds(loginid, "Hr_Report_EMPLOYEE_ADVANCE_DEDUCTION_LIST");
+      b.code1 = companyOf(req);
+      b.code2 = pick(req, "div_code", "as_divcode") || "All";
+      b.code3 = pick(req, "dept_code", "as_deptcode") || "All";
+      b.code4 = pick(req, "section_code", "as_sectcode") || "All";
+      b.code5 = pick(req, "grade_code", "as_gradecode") || "All";
+      b.code6 = pick(req, "employee_id", "as_employee_id") || "All";
+      b.code7 = pick(req, "desg_code", "as_desgcode") || "All";
+      b.code8 = pick(req, "labour_desg_code", "as_labour_desg_code") || "All";
+      b.code9 = pick(req, "emp_status", "as_empstatus") || "All";
+      b.code10 = pick(req, "memo_type", "as_memo_type") || "All";
+      b.code11 = pick(req, "pay_units", "as_pay_units") || "All";
+      b.code12 = pick(req, "group_by") || "DESG";
+      b.code13 = pick(req, "report_variant").toUpperCase() || "CURRENT_MONTH_MEMOS";
+      b.code14 = pick(req, "description_required").toUpperCase() || "N";
+
+      const month = Number.parseInt(pick(req, "pay_month"), 10);
+      b.number1 = Number.isFinite(month) && month >= 1 && month <= 12 ? month : null;
+      const year = Number.parseInt(pick(req, "pay_year"), 10);
+      b.number2 = Number.isFinite(year) && year >= 1900 ? year : null;
+
+      b.date1 = pickDate(req, "adt_join_from", "doc_from");
+      b.date2 = pickDate(req, "adt_join_to", "doc_to");
+      b.date3 = pickDate(req, "adt_recover_from", "recover_from");
+      b.date4 = pickDate(req, "adt_recover_to", "recover_to");
+      return b;
+    },
+    buildFilters(req) {
+      return [
+        { label: "Report Type", value: pick(req, "report_variant") || "CURRENT_MONTH_MEMOS" },
+        { label: "Division", value: pick(req, "div_code", "as_divcode") || "All" },
+        { label: "Department", value: pick(req, "dept_code", "as_deptcode") || "All" },
+        { label: "Section", value: pick(req, "section_code", "as_sectcode") || "All" },
+        { label: "Grade", value: pick(req, "grade_code", "as_gradecode") || "All" },
+        { label: "Employee", value: pick(req, "employee_id", "as_employee_id") || "All" },
+        { label: "Designation", value: pick(req, "desg_code", "as_desgcode") || "All" },
+        { label: "Document From", value: pickDate(req, "adt_join_from", "doc_from") || "" },
+        { label: "Document To", value: pickDate(req, "adt_join_to", "doc_to") || "" },
+        { label: "Recover From", value: pickDate(req, "adt_recover_from", "recover_from") || "" },
+        { label: "Recover To", value: pickDate(req, "adt_recover_to", "recover_to") || "" },
+        { label: "Employee Status", value: pick(req, "emp_status", "as_empstatus") || "All" },
+        { label: "Memo Type", value: pick(req, "memo_type", "as_memo_type") || "All" },
+      ];
+    },
+    subtitle(req) {
+      const variant = pick(req, "report_variant").replace(/_/g, " ").toLowerCase();
+      const groupKey = pick(req, "group_by").toUpperCase();
+      const group = GROUP_DEFS[groupKey] || GROUP_DEFS.DESG;
+      return `${variant || "current month memos"} (By ${group.label})`;
+    },
+  },
 };
 
 // ─── Data loader ──────────────────────────────────────────────────────────
@@ -1102,6 +1379,14 @@ async function loadReportData(req: RequestWithUser, cfg: ReportConfig): Promise<
       }));
     }
 
+    // Pay Unit "Gross with Tenure": build the Yrs/Mths/Days text
+    if (cfg.key === "payunit" && payUnitType(req) === "GROSS_TENURE") {
+      rows = rows.map((r) => ({
+        ...r,
+        tenure: `${num(r.years)}Y / ${num(r.months)}M / ${num(r.days)}D`,
+      }));
+    }
+
     return rows;
   } finally {
     await closeConn(conn);
@@ -1129,39 +1414,91 @@ function cellValue(col: ColumnDef, row: ReportRow, index: number): string {
 
 // ─── HTML renderer ────────────────────────────────────────────────────────
 
+/**
+ * Fit-to-page rules:
+ *  - everything is border-box and never wider than the page
+ *  - table-layout: fixed + width: 100%  -> the table always equals the page width
+ *  - cells WRAP instead of being clipped (no ellipsis, no overflow:hidden)
+ *  - numbers / amounts / dates are `nowrap` (kept on one line); their column % must be wide enough
+ *  - the font size shrinks with the column count (see densityCss)
+ */
 const HR_EXTRA_CSS = `
+  *, *::before, *::after { box-sizing: border-box; }
+  /*
+   * NewReportDialog injects its own !important CSS into this document (table-layout:auto,
+   * nowrap on .center/.num, overflow-x:auto on html/body, 9px font). Our rules come later in
+   * the <head> and use equal-or-higher specificity + !important, so they win.
+   */
+  html, body {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    overflow-x: hidden !important;   /* never let the preview iframe scroll sideways */
+  }
+  body > * { max-width: 100% !important; min-width: 0 !important; }
+  .sheet { overflow: hidden !important; }
+  /* outer shell: lock to the page width (dialog forces table-layout:auto on every table) */
+  table.report-shell {
+    table-layout: fixed !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  table.report-shell > thead > tr > td,
+  table.report-shell > tbody > tr > td,
+  table.report-shell > tfoot > tr > td { min-width: 0 !important; max-width: 100% !important; }
+  @media print {
+    html, body, .sheet { overflow: visible !important; }
+  }
+
   .doc-title-row { margin: 0 0 6px 0; }
   .doc-title-row h1 {
     margin: 0;
     font-size: 15px;
     font-weight: 800;
     color: #00378c;
+    overflow-wrap: anywhere;
   }
   .doc-title-row .doc-sub {
     margin: 2px 0 0;
     font-size: 11px;
     color: #64748b;
+    overflow-wrap: anywhere;
   }
+
   table.data-table {
-    table-layout: fixed;
-    width: 100%;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;   /* dialog forces "auto" – column % widths must win */
+    border-collapse: collapse !important;
   }
   table.data-table th,
   table.data-table td {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0 !important;
+    padding: 2px 3px !important;
+    overflow: visible !important;     /* never clip */
+    text-overflow: clip !important;
+    white-space: normal !important;   /* text wraps (also beats the dialog's nowrap on .center / .num) */
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
   }
-  table.data-table td.wrap {
-    white-space: normal;
-    word-break: break-word;
-  }
+  table.data-table th.center,
+  table.data-table td.center,
+  table.data-table th.num,
+  table.data-table td.num { white-space: normal !important; }
+  /* numbers, amounts and dates stay on one line – must stay AFTER the rules above */
+  table.data-table td.nowrap { white-space: nowrap !important; }
+  table.data-table thead { display: table-header-group; }
+  table.data-table tr { page-break-inside: avoid; }
+
   .group-strip {
     background: #eaf0f8;
     color: #00378c;
     font-weight: 800;
     font-size: 11px;
     padding: 4px 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   tr.group-total td {
     background: #f1f5f9;
@@ -1184,6 +1521,28 @@ const HR_EXTRA_CSS = `
     .doc-title-row .doc-sub { font-size: 9px; }
   }
 `;
+
+/** Shrink the table font as the column count grows so every column fits the page width */
+function densityCss(colCount: number): string {
+  const fs =
+    colCount >= 15 ? 7 :
+    colCount >= 13 ? 7.5 :
+    colCount >= 11 ? 8 : 9;
+  // report_common's @media print sets `table.data-table thead th / tbody td { font-size: 11px }`
+  // (higher specificity than a plain `table.data-table td`). We cannot edit report_common, so
+  // these selectors are more specific AND !important -> they win on screen and in print/PDF.
+  // NewReportDialog forces `body *:not(h1)…:not(.group-title) { font-size: 9px !important }`
+  // (specificity 0,2,9). Repeating a class 4x gives 0,4,x, so these rules out-rank it.
+  const T = "table.report-shell.report-shell table.data-table.data-table.data-table";
+  return `
+  ${T} th, ${T} td,
+  ${T} thead th, ${T} tbody td, ${T} tfoot td {
+    font-size: ${fs}px !important;
+    line-height: 1.2 !important;
+    padding: 2px 3px !important;
+  }
+  ${T} td.group-strip { font-size: ${Math.min(fs + 1, 9)}px !important; padding: 3px 4px !important; }`;
+}
 
 /** Attendance: Division/Dept/Section strip -> employee -> period lines -> employee total */
 function renderAttendanceBody(cfg: ReportConfig, rows: ReportRow[], req: RequestWithUser): string {
@@ -1231,17 +1590,17 @@ function renderAttendanceBody(cfg: ReportConfig, rows: ReportRow[], req: Request
       for (const l of emp.lines) {
         html += `<tr>
           <td></td>
-          <td class="center"><strong>${escapeHtml(l.period)}</strong></td>
+          <td class="center nowrap"><strong>${escapeHtml(l.period)}</strong></td>
           <td class="left">${escapeHtml(l.type)}</td>
-          <td class="right">${dayFmt(l.present)}</td>
-          <td class="right">${dayFmt(l.absent)}</td>
+          <td class="right nowrap">${dayFmt(l.present)}</td>
+          <td class="right nowrap">${dayFmt(l.absent)}</td>
         </tr>`;
       }
 
       html += `<tr class="group-total">
         <td colspan="3" class="right">Total :</td>
-        <td class="right">${num(emp.present)}</td>
-        <td class="right">${num(emp.absent)}</td>
+        <td class="right nowrap">${num(emp.present)}</td>
+        <td class="right nowrap">${num(emp.absent)}</td>
       </tr>`;
     }
   }
@@ -1304,7 +1663,7 @@ function renderHtmlBody(
     const cells = sumCols
       .map((c) =>
         c.format === "amount"
-          ? `<td class="right strong">${amtFmt(list.reduce((s, r) => s + num(r[c.key]), 0))}</td>`
+          ? `<td class="right strong nowrap">${amtFmt(list.reduce((s, r) => s + num(r[c.key]), 0))}</td>`
           : `<td></td>`
       )
       .join("");
@@ -1340,7 +1699,12 @@ function renderHtmlBody(
 
     html += `<tr>`;
     for (const col of cfg.columns) {
-      const cls = [col.align || "left", col.key === "rpt_name" || col.key === "employee" ? "wrap" : ""]
+      const cls = [
+        col.align || "left",
+        col.key === "rpt_name" || col.key === "employee" ? "wrap" : "",
+        // numbers, amounts, dates and S.No never wrap or clip
+        col.format && col.format !== "text" ? "nowrap" : "",
+      ]
         .filter(Boolean)
         .join(" ");
       html += `<td class="${cls}">${cellValue(col, row, sno - 1)}</td>`;
@@ -1903,10 +2267,12 @@ export const getHrReport = async (req: RequestWithUser, res: Response): Promise<
       return;
     }
 
-    // Per-request columns (e.g. Employee Listing hides the column it is grouped by)
-    const cfg: ReportConfig = baseCfg.columnsFor
-      ? { ...baseCfg, columns: baseCfg.columnsFor(req) }
-      : baseCfg;
+    // Per-request columns / title (Listing, Pay Unit and Accrual change with their dropdowns)
+    const cfg: ReportConfig = {
+      ...baseCfg,
+      columns: baseCfg.columnsFor ? baseCfg.columnsFor(req) : baseCfg.columns,
+      title: baseCfg.titleFor ? baseCfg.titleFor(req) : baseCfg.title,
+    };
 
     const group = resolveGroup(req, cfg);
     const rows = applyGrouping(await loadReportData(req, cfg), group);
@@ -1941,7 +2307,8 @@ export const getHrReport = async (req: RequestWithUser, res: Response): Promise<
       headerHtml,
       bodyHtml,
       footerHtml,
-      extraCss: HR_EXTRA_CSS,
+      // fit-to-page CSS + font size that shrinks with the number of columns
+      extraCss: HR_EXTRA_CSS + densityCss(cfg.columns.length),
       autoPrint: false,
       showPrintButton: true,
       orientation: cfg.orientation,
