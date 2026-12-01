@@ -2,7 +2,7 @@
  * Dynamic HR Reports Controller
  * Route:  GET|POST  /hr-reports/:type/:report
  *   type   = html | excel
- *   report = joiner | register | leavers | tenure | attendance | accrual | payunit | passport | airticket | listing | airfare
+ *   report = joiner | register | leavers | tenure | attendance | accrual | payunit | passport | airticket | listing | airfare | advance_deduction
  *
  * Uses PROC_BUILD_DYNAMIC_SQL_HR_REPORT + report_common (header/footer/CSS).
  * Config-driven so adding another report is mostly a new entry in REPORT_CONFIG.
@@ -52,7 +52,8 @@ type ReportKey =
   | "passport"
   | "airticket"
   | "listing"
-  | "airfare";
+  | "airfare"
+  | "advance_deduction";
 
 interface HrBinds {
   parameter: string;
@@ -277,6 +278,7 @@ const GROUP_DEFS: Record<string, GroupDef> = {
   DEPT:        { label: "Department",         labelFn: codeName("dept_code", "dept_name") },
   SECT:        { label: "Section",            labelFn: codeName("section_code", "section_name") },
   DESG:        { label: "Designation",        labelFn: codeName("desg_code", "desg_name") },
+  FORMAL_DESG: { label: "Formal Designation", labelFn: codeName("labour_desg_code", "labour_desg_name") },
   LABOUR_DESG: { label: "Formal Designation", labelFn: codeName("labour_desg_code", "labour_desg_name") },
   SEP_REASON:  { label: "Separation Reason",  labelFn: codeName("sep_reason_code", "sep_reason_name") },
   REASON_SUB:  { label: "Reason SubCategory", labelFn: codeName("reason_sub_code", "reason_sub_name") },
@@ -490,6 +492,69 @@ function buildAttendanceBlocks(rows: ReportRow[]): AttOrg[] {
 }
 
 const dayFmt = (n: number): string => (n ? String(Math.round(n * 1000) / 1000) : "");
+
+const ADVANCE_DEDUCTION_MEMO_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 5, format: "sno" },
+  { key: "doc_no", header: "Doc No.", width: 11 },
+  { key: "doc_type", header: "Doc Type", width: 8, align: "center" },
+  { key: "doc_date", header: "Doc Date", width: 11, format: "date", align: "center" },
+  { key: "employee_code", header: "Employee Code", width: 12 },
+  { key: "emp_name", header: "Employee Name", width: 22 },
+  { key: "lettr_subject", header: "Letter Subject", width: 18 },
+  { key: "pay_comp_desc", header: "Pay Unit", width: 16 },
+  { key: "amount", header: "Add/Ded Amount", width: 12, format: "amount", align: "right" },
+  { key: "recover_from_dt", header: "Recover From", width: 11, format: "date", align: "center" },
+];
+
+const ADVANCE_DEDUCTION_RECOVERY_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 5, format: "sno" },
+  { key: "doc_type", header: "Doc Type", width: 7, align: "center" },
+  { key: "doc_no", header: "Doc No.", width: 10 },
+  { key: "doc_date", header: "Doc Date", width: 10, format: "date", align: "center" },
+  { key: "employee_code", header: "Employee Code", width: 11 },
+  { key: "emp_name", header: "Employee Name", width: 18 },
+  { key: "lettr_subject", header: "Letter Subject", width: 16 },
+  { key: "pay_comp_desc", header: "Pay Unit", width: 14 },
+  { key: "amount", header: "Add/Ded Amount", width: 10, format: "amount", align: "right" },
+  { key: "recover_mth_amt", header: "Monthly Amount", width: 10, format: "amount", align: "right" },
+  { key: "recover_from_dt", header: "Recover From", width: 10, format: "date", align: "center" },
+  { key: "allocated_amt", header: "Recovered Amount", width: 10, format: "amount", align: "right" },
+  { key: "balance_amt", header: "Balance Amount", width: 10, format: "amount", align: "right" },
+];
+
+const ADVANCE_DEDUCTION_PAY_UNIT_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 5, format: "sno" },
+  { key: "doc_type", header: "Doc Type", width: 7, align: "center" },
+  { key: "doc_no", header: "Doc No.", width: 10 },
+  { key: "doc_date", header: "Doc Date", width: 10, format: "date", align: "center" },
+  { key: "employee_code", header: "Employee Code", width: 11 },
+  { key: "emp_name", header: "Employee Name", width: 18 },
+  { key: "lettr_subject", header: "Letter Subject", width: 16 },
+  { key: "pay_comp_id", header: "Pay Unit Code", width: 10 },
+  { key: "pay_comp_desc", header: "Pay Unit", width: 14 },
+  { key: "amount", header: "Amount", width: 10, format: "amount", align: "right" },
+  { key: "deduct_from_leave", header: "Deduct From Leave", width: 10 },
+  { key: "ref_leave_doc_no", header: "Ref. Leave Doc.", width: 10 },
+  { key: "recover_from_dt", header: "Recover From", width: 10, format: "date", align: "center" },
+];
+
+const ADVANCE_DEDUCTION_WARNING_COLUMNS: ColumnDef[] = [
+  { key: "_sno", header: "SNo.", align: "center", width: 6, format: "sno" },
+  { key: "doc_type", header: "Doc Type", width: 10, align: "center" },
+  { key: "doc_no", header: "Doc No.", width: 14 },
+  { key: "doc_date", header: "Doc Date", width: 14, format: "date", align: "center" },
+  { key: "lettr_subject", header: "Letter Subject", width: 56 },
+];
+
+function advanceDeductionColumns(req: RequestWithUser): ColumnDef[] {
+  const variant = pick(req, "report_variant").toUpperCase();
+  if (variant === "ADVANCE_DEDUCTION_PAY_UNIT_LIST") return ADVANCE_DEDUCTION_PAY_UNIT_COLUMNS;
+  if (variant === "WARNING_LETTER") return ADVANCE_DEDUCTION_WARNING_COLUMNS;
+  if (variant === "MONTH_RECOVERY" || variant === "ADVANCE_DEDUCTION_LIST") {
+    return ADVANCE_DEDUCTION_RECOVERY_COLUMNS;
+  }
+  return ADVANCE_DEDUCTION_MEMO_COLUMNS;
+}
 
 // ─── REPORT CONFIG (HTML + Excel share the same config) ───────────────────
 
@@ -1158,6 +1223,69 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
       if (y) period = period ? `${period} ${y}` : `Year ${y}`;
       if (!period) period = pick(req, "history") === "Y" ? "All periods (history)" : "—";
       return `for the month ${period}`;
+    },
+  },
+
+  // 12. Employee Advance / Deduction List
+  advance_deduction: {
+    key: "advance_deduction",
+    procedureParam: "Hr_Report_EMPLOYEE_ADVANCE_DEDUCTION_LIST",
+    title: "Employee Advance/Deduction List",
+    orientation: "landscape",
+    showCount: false,
+    totalLabel: (groupText) => `Total for ${groupText}`,
+    columns: ADVANCE_DEDUCTION_MEMO_COLUMNS,
+    columnsFor: advanceDeductionColumns,
+    buildBinds(req, loginid) {
+      const b = emptyBinds(loginid, "Hr_Report_EMPLOYEE_ADVANCE_DEDUCTION_LIST");
+      b.code1 = companyOf(req);
+      b.code2 = pick(req, "div_code", "as_divcode") || "All";
+      b.code3 = pick(req, "dept_code", "as_deptcode") || "All";
+      b.code4 = pick(req, "section_code", "as_sectcode") || "All";
+      b.code5 = pick(req, "grade_code", "as_gradecode") || "All";
+      b.code6 = pick(req, "employee_id", "as_employee_id") || "All";
+      b.code7 = pick(req, "desg_code", "as_desgcode") || "All";
+      b.code8 = pick(req, "labour_desg_code", "as_labour_desg_code") || "All";
+      b.code9 = pick(req, "emp_status", "as_empstatus") || "All";
+      b.code10 = pick(req, "memo_type", "as_memo_type") || "All";
+      b.code11 = pick(req, "pay_units", "as_pay_units") || "All";
+      b.code12 = pick(req, "group_by") || "DESG";
+      b.code13 = pick(req, "report_variant").toUpperCase() || "CURRENT_MONTH_MEMOS";
+      b.code14 = pick(req, "description_required").toUpperCase() || "N";
+
+      const month = Number.parseInt(pick(req, "pay_month"), 10);
+      b.number1 = Number.isFinite(month) && month >= 1 && month <= 12 ? month : null;
+      const year = Number.parseInt(pick(req, "pay_year"), 10);
+      b.number2 = Number.isFinite(year) && year >= 1900 ? year : null;
+
+      b.date1 = pickDate(req, "adt_join_from", "doc_from");
+      b.date2 = pickDate(req, "adt_join_to", "doc_to");
+      b.date3 = pickDate(req, "adt_recover_from", "recover_from");
+      b.date4 = pickDate(req, "adt_recover_to", "recover_to");
+      return b;
+    },
+    buildFilters(req) {
+      return [
+        { label: "Report Type", value: pick(req, "report_variant") || "CURRENT_MONTH_MEMOS" },
+        { label: "Division", value: pick(req, "div_code", "as_divcode") || "All" },
+        { label: "Department", value: pick(req, "dept_code", "as_deptcode") || "All" },
+        { label: "Section", value: pick(req, "section_code", "as_sectcode") || "All" },
+        { label: "Grade", value: pick(req, "grade_code", "as_gradecode") || "All" },
+        { label: "Employee", value: pick(req, "employee_id", "as_employee_id") || "All" },
+        { label: "Designation", value: pick(req, "desg_code", "as_desgcode") || "All" },
+        { label: "Document From", value: pickDate(req, "adt_join_from", "doc_from") || "" },
+        { label: "Document To", value: pickDate(req, "adt_join_to", "doc_to") || "" },
+        { label: "Recover From", value: pickDate(req, "adt_recover_from", "recover_from") || "" },
+        { label: "Recover To", value: pickDate(req, "adt_recover_to", "recover_to") || "" },
+        { label: "Employee Status", value: pick(req, "emp_status", "as_empstatus") || "All" },
+        { label: "Memo Type", value: pick(req, "memo_type", "as_memo_type") || "All" },
+      ];
+    },
+    subtitle(req) {
+      const variant = pick(req, "report_variant").replace(/_/g, " ").toLowerCase();
+      const groupKey = pick(req, "group_by").toUpperCase();
+      const group = GROUP_DEFS[groupKey] || GROUP_DEFS.DESG;
+      return `${variant || "current month memos"} (By ${group.label})`;
     },
   },
 };
