@@ -410,7 +410,7 @@ export const procBulkAccountEntry = async (
                  OR (h.doc_type IN ('SI', 'SV', 'IV') AND pay_h.doc_type IN ('BR', 'CR', 'RJV', 'CN', 'JV', 'UJV', 'DN', 'EJV'))
                  OR (h.doc_type NOT IN ('PI', 'PO', 'SI', 'SV', 'IV'))
                )
-               AND (d.inv_no = h.doc_no OR (h.ref_no IS NOT NULL AND d.inv_no = h.ref_no))
+               AND (TRIM(d.inv_no) = TRIM(h.doc_no) OR (h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(h.ref_no)))
                AND NVL(d.indicator_origin, 'N') = 'N'
                AND NVL(d.lcur_amount, 0) <> 0
            ), 0) AS paid_amount
@@ -524,11 +524,11 @@ export const procBulkAccountEntry = async (
               PDO_TYPE: oneChar(header.pdo_type, "N"),
               CREATED_BY: user.loginid,
               UPDATED_BY: user.loginid,
-              INV_NO: header.inv_no || header.invoice_no || null,
+              INV_NO: (header.inv_no || header.invoice_no) ? String(header.inv_no || header.invoice_no).trim() : null,
               INV_DATE: header.inv_date || header.invoice_date
                 ? new Date(header.inv_date || header.invoice_date)
                 : null,
-              REF_NO: header.ref_no || header.inv_no || header.invoice_no || null,
+              REF_NO: (header.ref_no || header.inv_no || header.invoice_no) ? String(header.ref_no || header.inv_no || header.invoice_no).trim() : null,
               REF_DATE: header.ref_date || header.inv_date || header.invoice_date
                 ? new Date(header.ref_date || header.inv_date || header.invoice_date)
                 : null,
@@ -621,7 +621,7 @@ export const procBulkAccountEntry = async (
             DTL_SR_NO: d.dtl_sr_no,
             DOC_DATE: d.doc_date ? new Date(d.doc_date) : null,
             AC_CODE: d.ac_code,
-            INV_NO: d.inv_no,
+            INV_NO: d.inv_no != null ? String(d.inv_no).trim() : d.inv_no,
             INV_DATE: d.inv_date ? new Date(d.inv_date) : (header.inv_date ? new Date(header.inv_date) : null),
             AMOUNT: d.amount,
             LCUR_AMOUNT: d.lcur_amount,

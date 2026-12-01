@@ -68,6 +68,10 @@ import {
   exportSalesRegisterExcel,
   getPurchaseRegisterReport,
   exportPurchaseRegisterExcel,
+  getDebitNoteRegisterReport,
+  exportDebitNoteRegisterExcel,
+  getCreditNoteRegisterReport,
+  exportCreditNoteRegisterExcel,
   getDayBookReport,
   exportDayBookExcel,
   getTransactionListingReport,
@@ -153,6 +157,7 @@ import { getSalesDnListingReportExcel, getSalesDnListingReportHtml } from "../..
 import { getSalesOrderListingReportExcel } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/SalesOrderListingReport";
 import { getSalesOrderListingReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/SalesOrderListingReport";
 import { getPurchaseOrderReportExcel, getPurchaseOrderReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/PurchaseOrderReport";
+import { getApplicantInfoReport } from "../../../controllers/HR/Hr-Reports/applicantInfoReport";
 
 
 
@@ -219,6 +224,12 @@ router.post('/reports/sales-register/excel', exportSalesRegisterExcel);
 
 router.post('/reports/purchase-register/html', getPurchaseRegisterReport);
 router.post('/reports/purchase-register/excel', exportPurchaseRegisterExcel);
+
+router.post('/reports/debit-note-register/html', getDebitNoteRegisterReport);
+router.post('/reports/debit-note-register/excel', exportDebitNoteRegisterExcel);
+
+router.post('/reports/credit-note-register/html', getCreditNoteRegisterReport);
+router.post('/reports/credit-note-register/excel', exportCreditNoteRegisterExcel);
 
 router.post('/reports/day-book/html', getDayBookReport);
 router.post('/reports/day-book/excel', exportDayBookExcel);
@@ -387,6 +398,9 @@ router.post('/reports/SalesDNReport/excel', getSalesDNReportExcel);
 router.post('/reports/getVisaExpiryReport/html', getVisaExpiryReport);
 router.post('/reports/getVisaExpiryReport/excel', exportVisaExpiryReportExcel);   
 
+
+
+router.post('/reports/getApplicantInfoReport/html',getApplicantInfoReport);
 router.post('/reports/getEmployeeAssessmentReport/html',  getEmployeeAssessmentReport);
 router.post('/reports/getEmployeeAssessmentReport/excel', exportEmployeeAssessmentReportExcel);
 // WMS REPORTS ROUTES
