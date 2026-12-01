@@ -195,75 +195,133 @@ async function getConnection(req: RequestWithUser | Request): Promise<oracledb.C
 }
 
 /* ─────────────────────────────────────────────────────────────
-   1. SALES REGISTER REPORT
+   SHARED COLUMNAR REGISTER HELPER (Sales / Purchase / DN / CN)
 ───────────────────────────────────────────────────────────── */
-export async function loadSalesRegisterData(req: Request) {
+interface ColumnarRegisterConfig {
+  defaultDocTypes: string[];
+  reportTitle: string;
+  emptyMessage: string;
+  sheetName: string;
+  fileName: string;
+}
+
+export async function loadColumnarRegisterData(req: Request, defaultDocTypes: string[]) {
   const { code1, code2, code3, code5, code6, docno_from, docno_to, doc_type } = req.body;
   const companyCode = code1 || (req as any).user?.company_code || "BSG";
   const divCode = code2 && code2 !== "All" && code2 !== "" ? code2 : null;
   const acCode = code3 && code3 !== "All" && code3 !== "" ? code3 : null;
-  const docType = doc_type && doc_type !== "ALL" ? doc_type : "SI";
+  const requestedDocType = doc_type && doc_type !== "ALL" ? String(doc_type).trim().toUpperCase() : null;
 
   const conn = await getConnection(req);
   try {
-    let sql = `
-      SELECT 
-        d.COMPANY_CODE, d.DOC_TYPE, d.DOC_NO, d.SERIAL_NO, d.DOC_DATE,
-        d.AC_CODE, m.AC_NAME, d.DIV_CODE, h.REF_NO, h.REF_DATE,
-        d.REMARKS, d.CURR_CODE, d.AMOUNT, d.LCUR_AMOUNT, d.SIGN_IND,
-        CASE WHEN d.SIGN_IND > 0 THEN d.LCUR_AMOUNT ELSE 0 END AS DEBIT,
-        CASE WHEN d.SIGN_IND < 0 THEN ABS(d.LCUR_AMOUNT) ELSE 0 END AS CREDIT
-      FROM TR_AC_DETAIL d
-      LEFT JOIN MS_ACCODES m ON m.COMPANY_CODE = d.COMPANY_CODE AND m.AC_CODE = d.AC_CODE
-      LEFT JOIN TR_AC_HEADER h ON h.COMPANY_CODE = d.COMPANY_CODE AND h.DOC_TYPE = d.DOC_TYPE AND h.DOC_NO = d.DOC_NO
-      WHERE d.COMPANY_CODE = :companyCode
-        AND NVL(d.CANCELLED, 'N') <> 'Y'
-    `;
-
     const binds: any = { companyCode };
-
-    if (docType === "SI") {
-      sql += ` AND d.DOC_TYPE IN ('SI', 'SV') `;
-    } else if (docType) {
-      sql += ` AND d.DOC_TYPE = :docType `;
-      binds.docType = docType;
+    let docTypeClause = "";
+    if (requestedDocType && defaultDocTypes.includes(requestedDocType)) {
+      docTypeClause = ` AND h.DOC_TYPE = :docType `;
+      binds.docType = requestedDocType;
+    } else {
+      const dtPh = defaultDocTypes.map((_, i) => `:dt${i}`).join(",");
+      docTypeClause = ` AND h.DOC_TYPE IN (${dtPh}) `;
+      defaultDocTypes.forEach((dt, i) => {
+        binds[`dt${i}`] = dt;
+      });
     }
 
+    let sql = `
+      SELECT
+        h.COMPANY_CODE,
+        h.DOC_TYPE,
+        h.DOC_DATE,
+        h.DOC_NO,
+        NVL(h.REF_DATE, h.DOC_DATE) AS INVOICE_DATE,
+        TRIM(h.REF_NO) AS INVOICES_NO,
+        h.AC_CODE,
+        NVL(m.AC_NAME, h.PARTY_NAME) AS CLIENT_NAME,
+        TRIM(m.TRN_NO) AS VAT_NO,
+        h.DIV_CODE,
+        h.CURR_CODE,
+        NVL(SUM(CASE WHEN d.SERIAL_NO < 9000 THEN d.LCUR_AMOUNT ELSE 0 END), 0) AS TAXABLE_AMOUNT,
+        CASE
+          WHEN NVL(SUM(CASE WHEN d.SERIAL_NO = 9010 THEN d.LCUR_AMOUNT ELSE 0 END), 0) <> 0
+            THEN NVL(SUM(CASE WHEN d.SERIAL_NO = 9010 THEN d.LCUR_AMOUNT ELSE 0 END), 0)
+          ELSE NVL(SUM(CASE WHEN d.SERIAL_NO < 9000 THEN NVL(d.TX_COMPNT_LCURAMT_1, 0) ELSE 0 END), 0)
+        END AS VAT_AMOUNT,
+        CASE
+          WHEN NVL(SUM(CASE WHEN d.SERIAL_NO = 9001 THEN d.LCUR_AMOUNT ELSE 0 END), 0) <> 0
+            THEN NVL(SUM(CASE WHEN d.SERIAL_NO = 9001 THEN d.LCUR_AMOUNT ELSE 0 END), 0)
+          ELSE
+            NVL(SUM(CASE WHEN d.SERIAL_NO < 9000 THEN d.LCUR_AMOUNT ELSE 0 END), 0) +
+            CASE
+              WHEN NVL(SUM(CASE WHEN d.SERIAL_NO = 9010 THEN d.LCUR_AMOUNT ELSE 0 END), 0) <> 0
+                THEN NVL(SUM(CASE WHEN d.SERIAL_NO = 9010 THEN d.LCUR_AMOUNT ELSE 0 END), 0)
+              ELSE NVL(SUM(CASE WHEN d.SERIAL_NO < 9000 THEN NVL(d.TX_COMPNT_LCURAMT_1, 0) ELSE 0 END), 0)
+            END
+        END AS INVOICE_VALUE
+      FROM TR_AC_HEADER h
+      LEFT JOIN TR_AC_DETAIL d
+        ON d.COMPANY_CODE = h.COMPANY_CODE
+       AND d.DOC_TYPE = h.DOC_TYPE
+       AND d.DOC_NO = h.DOC_NO
+       AND NVL(d.CANCELLED, 'N') <> 'Y'
+      LEFT JOIN MS_ACCODES m
+        ON m.COMPANY_CODE = h.COMPANY_CODE
+       AND m.AC_CODE = h.AC_CODE
+      WHERE h.COMPANY_CODE = :companyCode
+        AND NVL(h.CANCELED, 'N') <> 'Y'
+        ${docTypeClause}
+    `;
+
     if (divCode) {
-      sql += ` AND d.DIV_CODE = :divCode `;
+      sql += ` AND h.DIV_CODE = :divCode `;
       binds.divCode = divCode;
     }
 
     if (acCode) {
       const acList = acCode.split(",").map((s: string) => s.trim()).filter(Boolean);
       if (acList.length === 1) {
-        sql += ` AND d.AC_CODE = :acCode `;
+        sql += ` AND h.AC_CODE = :acCode `;
         binds.acCode = acList[0];
       } else if (acList.length > 1) {
         const ph = acList.map((_: string, idx: number) => `:ac${idx}`).join(",");
-        sql += ` AND d.AC_CODE IN (${ph}) `;
-        acList.forEach((a: string, idx: number) => { binds[`ac${idx}`] = a; });
+        sql += ` AND h.AC_CODE IN (${ph}) `;
+        acList.forEach((a: string, idx: number) => {
+          binds[`ac${idx}`] = a;
+        });
       }
     }
 
     if (code5) {
-      sql += ` AND TRUNC(d.DOC_DATE) >= TO_DATE(:dateFrom, 'DD-MM-YYYY') `;
+      sql += ` AND TRUNC(h.DOC_DATE) >= TO_DATE(:dateFrom, 'DD-MM-YYYY') `;
       binds.dateFrom = code5;
     }
     if (code6) {
-      sql += ` AND TRUNC(d.DOC_DATE) <= TO_DATE(:dateTo, 'DD-MM-YYYY') `;
+      sql += ` AND TRUNC(h.DOC_DATE) <= TO_DATE(:dateTo, 'DD-MM-YYYY') `;
       binds.dateTo = code6;
     }
     if (docno_from) {
-      sql += ` AND d.DOC_NO >= :docno_from `;
+      sql += ` AND h.DOC_NO >= :docno_from `;
       binds.docno_from = docno_from;
     }
     if (docno_to) {
-      sql += ` AND d.DOC_NO <= :docno_to `;
+      sql += ` AND h.DOC_NO <= :docno_to `;
       binds.docno_to = docno_to;
     }
 
-    sql += ` ORDER BY d.DOC_DATE DESC, d.DOC_NO, d.SERIAL_NO `;
+    sql += `
+      GROUP BY
+        h.COMPANY_CODE,
+        h.DOC_TYPE,
+        h.DOC_DATE,
+        h.DOC_NO,
+        NVL(h.REF_DATE, h.DOC_DATE),
+        TRIM(h.REF_NO),
+        h.AC_CODE,
+        NVL(m.AC_NAME, h.PARTY_NAME),
+        TRIM(m.TRN_NO),
+        h.DIV_CODE,
+        h.CURR_CODE
+      ORDER BY h.DOC_DATE ASC, h.DOC_NO ASC
+    `;
 
     const res = await conn.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
     return (res.rows || []).map((r: any) =>
@@ -277,40 +335,46 @@ export async function loadSalesRegisterData(req: Request) {
   }
 }
 
-export const getSalesRegisterReport = async (req: Request, res: Response): Promise<void> => {
+async function renderColumnarRegisterReport(
+  req: Request,
+  res: Response,
+  config: ColumnarRegisterConfig
+): Promise<void> {
   try {
-    const rows = await loadSalesRegisterData(req);
+    const rows = await loadColumnarRegisterData(req, config.defaultDocTypes);
     const companyCode = req.body?.code1 || (req as any).user?.company_code || "BSG";
     const loginid = req.body?.loginid || (req as any).user?.loginid || "ADMIN";
-    const reportCurrency = rows[0]?.curr_code || "OMR";
+    const reportCurrency = rows[0]?.curr_code || "SAR";
     const dec = currencyDecimals(reportCurrency);
     const money = makeMoney(dec);
 
-    let totalDebit = 0;
-    let totalCredit = 0;
+    let totalTaxable = 0;
+    let totalVat = 0;
+    let totalInvoiceValue = 0;
 
     let tbody = "";
     if (rows.length === 0) {
-      tbody = `<tr><td colspan="10" class="empty-cell">No sales transaction records found for the selected criteria.</td></tr>`;
+      tbody = `<tr><td colspan="9" class="empty-cell">${escapeHtml(config.emptyMessage)}</td></tr>`;
     } else {
-      rows.forEach((r: any, idx: number) => {
-        const dr = Number(r.debit) || 0;
-        const cr = Number(r.credit) || 0;
-        totalDebit += dr;
-        totalCredit += cr;
+      rows.forEach((r: any) => {
+        const taxable = Number(r.taxable_amount) || 0;
+        const vat = Number(r.vat_amount) || 0;
+        const invVal = Number(r.invoice_value) || 0;
+        totalTaxable += taxable;
+        totalVat += vat;
+        totalInvoiceValue += invVal;
 
         tbody += `
           <tr>
-            <td class="center">${idx + 1}</td>
-            <td class="center"><strong>${escapeHtml(r.doc_type)}</strong></td>
-            <td>${renderDocCell(r.doc_type, r.doc_no)}</td>
             <td class="center">${formatDateStr(r.doc_date)}</td>
-            <td>${escapeHtml(r.ac_code)} - ${escapeHtml(r.ac_name)}</td>
-            <td>${escapeHtml(r.ref_no || "-")}${r.ref_date ? ` (${formatDateStr(r.ref_date)})` : ""}</td>
-            <td class="center">${escapeHtml(r.div_code || "-")}</td>
-            <td>${escapeHtml(r.remarks || "-")}</td>
-            <td class="num">${dr > 0 ? money(dr) : "-"}</td>
-            <td class="num">${cr > 0 ? money(cr) : "-"}</td>
+            <td>${renderDocCell(r.doc_type, r.doc_no)}</td>
+            <td class="center">${formatDateStr(r.invoice_date)}</td>
+            <td>${escapeHtml(r.invoices_no || "-")}</td>
+            <td>${escapeHtml(r.client_name || "-")}</td>
+            <td>${escapeHtml(r.vat_no || "-")}</td>
+            <td class="num">${money(taxable)}</td>
+            <td class="num">${money(vat)}</td>
+            <td class="num">${money(invVal)}</td>
           </tr>
         `;
       });
@@ -318,14 +382,14 @@ export const getSalesRegisterReport = async (req: Request, res: Response): Promi
 
     const headerHtml = await reportHeader({ company_code: companyCode, req });
     const footerHtml = reportFooter({
-      reportName: "Sales Register / Sales List",
+      reportName: config.reportTitle,
       userName: loginid,
       endLabel: "Powered by Bayanat Technology",
     });
 
     const bodyHtml = `
       <div class="report-meta">
-        <h2 class="meta-title">Sales Register / Sales List</h2>
+        <h2 class="meta-title">${escapeHtml(config.reportTitle)}</h2>
         <div class="meta-badges">
           <span class="badge">Period: ${escapeHtml(req.body?.code5 || "All")} to ${escapeHtml(req.body?.code6 || "All")}</span>
           <span class="badge">Division: ${escapeHtml(req.body?.code2 || "All")}</span>
@@ -335,16 +399,15 @@ export const getSalesRegisterReport = async (req: Request, res: Response): Promi
       <table class="data-table">
         <thead>
           <tr>
-            <th class="center" style="width: 4%;">#</th>
-            <th class="center" style="width: 6%;">Type</th>
-            <th style="width: 12%;">Voucher No</th>
-            <th class="center" style="width: 9%;">Date</th>
-            <th style="width: 24%;">Customer Account</th>
-            <th style="width: 13%;">Ref / Invoice No</th>
-            <th class="center" style="width: 6%;">Div</th>
-            <th style="width: 14%;">Remarks</th>
-            <th class="num" style="width: 6%;">Debit</th>
-            <th class="num" style="width: 6%;">Credit</th>
+            <th class="center" style="width: 9%;">Doc. Date</th>
+            <th style="width: 11%;">Doc. No.</th>
+            <th class="center" style="width: 9%;">Invoice Date</th>
+            <th style="width: 12%;">Invoices No.</th>
+            <th style="width: 23%;">Client Name</th>
+            <th style="width: 12%;">Vat No.</th>
+            <th class="num" style="width: 8%;">Taxable Amount</th>
+            <th class="num" style="width: 8%;">Vat Amount</th>
+            <th class="num" style="width: 8%;">Invoice Value</th>
           </tr>
         </thead>
         <tbody>
@@ -352,16 +415,17 @@ export const getSalesRegisterReport = async (req: Request, res: Response): Promi
         </tbody>
         <tfoot>
           <tr>
-            <td colspan="8" style="text-align: right; font-weight: 700;">Grand Total (${escapeHtml(reportCurrency)}):</td>
-            <td class="num" style="font-weight: 700;">${money(totalDebit)}</td>
-            <td class="num" style="font-weight: 700;">${money(totalCredit)}</td>
+            <td colspan="6" style="text-align: right; font-weight: 700;">Grand Total (${escapeHtml(reportCurrency)}):</td>
+            <td class="num" style="font-weight: 700;">${money(totalTaxable)}</td>
+            <td class="num" style="font-weight: 700;">${money(totalVat)}</td>
+            <td class="num" style="font-weight: 700;">${money(totalInvoiceValue)}</td>
           </tr>
         </tfoot>
       </table>
     `;
 
     const html = buildReportDocument({
-      title: "Sales Register",
+      title: config.reportTitle,
       headerHtml,
       bodyHtml,
       footerHtml,
@@ -373,260 +437,127 @@ export const getSalesRegisterReport = async (req: Request, res: Response): Promi
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
   } catch (err: any) {
-    console.error("Sales Register error:", err);
-    res.status(500).json({ success: false, message: err.message || "Failed to generate Sales Register" });
+    console.error(`${config.reportTitle} error:`, err);
+    res.status(500).json({ success: false, message: err.message || `Failed to generate ${config.reportTitle}` });
   }
-};
+}
 
-export const exportSalesRegisterExcel = async (req: Request, res: Response): Promise<void> => {
+async function exportColumnarRegisterExcel(
+  req: Request,
+  res: Response,
+  config: ColumnarRegisterConfig
+): Promise<void> {
   try {
-    const rows = await loadSalesRegisterData(req);
-    const data = rows.map((r: any, idx: number) => ({
-      "Sr No": idx + 1,
-      "Doc Type": r.doc_type,
-      "Voucher No": r.doc_no,
-      "Doc Date": formatDateStr(r.doc_date),
-      "Account Code": r.ac_code,
-      "Customer Name": r.ac_name,
-      "Ref No": r.ref_no,
-      "Ref Date": formatDateStr(r.ref_date),
-      "Division": r.div_code,
-      "Remarks": r.remarks,
-      "Currency": r.curr_code,
-      "Debit": Number(r.debit) || 0,
-      "Credit": Number(r.credit) || 0,
+    const rows = await loadColumnarRegisterData(req, config.defaultDocTypes);
+    const data = rows.map((r: any) => ({
+      "Doc. Date": formatDateStr(r.doc_date),
+      "Doc. No.": r.doc_no || "",
+      "Invoice Date": formatDateStr(r.invoice_date),
+      "Invoices No.": r.invoices_no || "",
+      "Client Name": r.client_name || "",
+      "Vat No.": r.vat_no || "",
+      "Taxable Amount": Number(r.taxable_amount) || 0,
+      "Vat Amount": Number(r.vat_amount) || 0,
+      "Invoice Value": Number(r.invoice_value) || 0,
     }));
 
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Sales_Register");
+    XLSX.utils.book_append_sheet(wb, ws, config.sheetName);
     const buffer = XLSX.write(wb, { bookType: "xlsx", type: "buffer" });
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", 'attachment; filename="Sales_Register.xlsx"');
+    res.setHeader("Content-Disposition", `attachment; filename="${config.fileName}"`);
     res.send(buffer);
   } catch (err: any) {
-    console.error("Sales Register Excel error:", err);
-    res.status(500).json({ success: false, message: err.message || "Failed to export Sales Register Excel" });
+    console.error(`${config.reportTitle} Excel error:`, err);
+    res.status(500).json({ success: false, message: err.message || `Failed to export ${config.reportTitle} Excel` });
   }
+}
+
+const SALES_REGISTER_CONFIG: ColumnarRegisterConfig = {
+  defaultDocTypes: ["SI", "SV"],
+  reportTitle: "Sales Register",
+  emptyMessage: "No sales transaction records found for the selected criteria.",
+  sheetName: "Sales_Register",
+  fileName: "Sales_Register.xlsx",
 };
+
+const PURCHASE_REGISTER_CONFIG: ColumnarRegisterConfig = {
+  defaultDocTypes: ["PI", "PIO"],
+  reportTitle: "Purchase Register",
+  emptyMessage: "No purchase transaction records found for the selected criteria.",
+  sheetName: "Purchase_Register",
+  fileName: "Purchase_Register.xlsx",
+};
+
+const DEBIT_NOTE_REGISTER_CONFIG: ColumnarRegisterConfig = {
+  defaultDocTypes: ["DN"],
+  reportTitle: "Debit Note Register",
+  emptyMessage: "No debit note records found for the selected criteria.",
+  sheetName: "Debit_Note_Register",
+  fileName: "Debit_Note_Register.xlsx",
+};
+
+const CREDIT_NOTE_REGISTER_CONFIG: ColumnarRegisterConfig = {
+  defaultDocTypes: ["CN"],
+  reportTitle: "Credit Note Register",
+  emptyMessage: "No credit note records found for the selected criteria.",
+  sheetName: "Credit_Note_Register",
+  fileName: "Credit_Note_Register.xlsx",
+};
+
+/* ─────────────────────────────────────────────────────────────
+   1. SALES REGISTER REPORT
+───────────────────────────────────────────────────────────── */
+export async function loadSalesRegisterData(req: Request) {
+  return loadColumnarRegisterData(req, SALES_REGISTER_CONFIG.defaultDocTypes);
+}
+
+export const getSalesRegisterReport = async (req: Request, res: Response): Promise<void> =>
+  renderColumnarRegisterReport(req, res, SALES_REGISTER_CONFIG);
+
+export const exportSalesRegisterExcel = async (req: Request, res: Response): Promise<void> =>
+  exportColumnarRegisterExcel(req, res, SALES_REGISTER_CONFIG);
 
 /* ─────────────────────────────────────────────────────────────
    2. PURCHASE REGISTER REPORT
 ───────────────────────────────────────────────────────────── */
 export async function loadPurchaseRegisterData(req: Request) {
-  const { code1, code2, code3, code5, code6, docno_from, docno_to, doc_type } = req.body;
-  const companyCode = code1 || (req as any).user?.company_code || "BSG";
-  const divCode = code2 && code2 !== "All" && code2 !== "" ? code2 : null;
-  const acCode = code3 && code3 !== "All" && code3 !== "" ? code3 : null;
-  const docType = doc_type && doc_type !== "ALL" ? doc_type : "PI";
-
-  const conn = await getConnection(req);
-  try {
-    let sql = `
-      SELECT 
-        d.COMPANY_CODE, d.DOC_TYPE, d.DOC_NO, d.SERIAL_NO, d.DOC_DATE,
-        d.AC_CODE, m.AC_NAME, d.DIV_CODE, h.REF_NO, h.REF_DATE,
-        d.REMARKS, d.CURR_CODE, d.AMOUNT, d.LCUR_AMOUNT, d.SIGN_IND,
-        CASE WHEN d.SIGN_IND > 0 THEN d.LCUR_AMOUNT ELSE 0 END AS DEBIT,
-        CASE WHEN d.SIGN_IND < 0 THEN ABS(d.LCUR_AMOUNT) ELSE 0 END AS CREDIT
-      FROM TR_AC_DETAIL d
-      LEFT JOIN MS_ACCODES m ON m.COMPANY_CODE = d.COMPANY_CODE AND m.AC_CODE = d.AC_CODE
-      LEFT JOIN TR_AC_HEADER h ON h.COMPANY_CODE = d.COMPANY_CODE AND h.DOC_TYPE = d.DOC_TYPE AND h.DOC_NO = d.DOC_NO
-      WHERE d.COMPANY_CODE = :companyCode
-        AND NVL(d.CANCELLED, 'N') <> 'Y'
-    `;
-
-    const binds: any = { companyCode };
-
-    if (docType === "PI") {
-      sql += ` AND d.DOC_TYPE IN ('PI', 'PIO') `;
-    } else if (docType) {
-      sql += ` AND d.DOC_TYPE = :docType `;
-      binds.docType = docType;
-    }
-
-    if (divCode) {
-      sql += ` AND d.DIV_CODE = :divCode `;
-      binds.divCode = divCode;
-    }
-
-    if (acCode) {
-      const acList = acCode.split(",").map((s: string) => s.trim()).filter(Boolean);
-      if (acList.length === 1) {
-        sql += ` AND d.AC_CODE = :acCode `;
-        binds.acCode = acList[0];
-      } else if (acList.length > 1) {
-        const ph = acList.map((_: string, idx: number) => `:ac${idx}`).join(",");
-        sql += ` AND d.AC_CODE IN (${ph}) `;
-        acList.forEach((a: string, idx: number) => { binds[`ac${idx}`] = a; });
-      }
-    }
-
-    if (code5) {
-      sql += ` AND TRUNC(d.DOC_DATE) >= TO_DATE(:dateFrom, 'DD-MM-YYYY') `;
-      binds.dateFrom = code5;
-    }
-    if (code6) {
-      sql += ` AND TRUNC(d.DOC_DATE) <= TO_DATE(:dateTo, 'DD-MM-YYYY') `;
-      binds.dateTo = code6;
-    }
-    if (docno_from) {
-      sql += ` AND d.DOC_NO >= :docno_from `;
-      binds.docno_from = docno_from;
-    }
-    if (docno_to) {
-      sql += ` AND d.DOC_NO <= :docno_to `;
-      binds.docno_to = docno_to;
-    }
-
-    sql += ` ORDER BY d.DOC_DATE DESC, d.DOC_NO, d.SERIAL_NO `;
-
-    const res = await conn.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-    return (res.rows || []).map((r: any) =>
-      Object.keys(r).reduce((acc: any, k) => {
-        acc[k.toLowerCase()] = r[k];
-        return acc;
-      }, {})
-    );
-  } finally {
-    await conn.close();
-  }
+  return loadColumnarRegisterData(req, PURCHASE_REGISTER_CONFIG.defaultDocTypes);
 }
 
-export const getPurchaseRegisterReport = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const rows = await loadPurchaseRegisterData(req);
-    const companyCode = req.body?.code1 || (req as any).user?.company_code || "BSG";
-    const loginid = req.body?.loginid || (req as any).user?.loginid || "ADMIN";
-    const reportCurrency = rows[0]?.curr_code || "OMR";
-    const dec = currencyDecimals(reportCurrency);
-    const money = makeMoney(dec);
+export const getPurchaseRegisterReport = async (req: Request, res: Response): Promise<void> =>
+  renderColumnarRegisterReport(req, res, PURCHASE_REGISTER_CONFIG);
 
-    let totalDebit = 0;
-    let totalCredit = 0;
+export const exportPurchaseRegisterExcel = async (req: Request, res: Response): Promise<void> =>
+  exportColumnarRegisterExcel(req, res, PURCHASE_REGISTER_CONFIG);
 
-    let tbody = "";
-    if (rows.length === 0) {
-      tbody = `<tr><td colspan="10" class="empty-cell">No purchase transaction records found for the selected criteria.</td></tr>`;
-    } else {
-      rows.forEach((r: any, idx: number) => {
-        const dr = Number(r.debit) || 0;
-        const cr = Number(r.credit) || 0;
-        totalDebit += dr;
-        totalCredit += cr;
+/* ─────────────────────────────────────────────────────────────
+   2A. DEBIT NOTE REGISTER REPORT
+───────────────────────────────────────────────────────────── */
+export async function loadDebitNoteRegisterData(req: Request) {
+  return loadColumnarRegisterData(req, DEBIT_NOTE_REGISTER_CONFIG.defaultDocTypes);
+}
 
-        tbody += `
-          <tr>
-            <td class="center">${idx + 1}</td>
-            <td class="center"><strong>${escapeHtml(r.doc_type)}</strong></td>
-            <td>${renderDocCell(r.doc_type, r.doc_no)}</td>
-            <td class="center">${formatDateStr(r.doc_date)}</td>
-            <td>${escapeHtml(r.ac_code)} - ${escapeHtml(r.ac_name)}</td>
-            <td>${escapeHtml(r.ref_no || "-")}${r.ref_date ? ` (${formatDateStr(r.ref_date)})` : ""}</td>
-            <td class="center">${escapeHtml(r.div_code || "-")}</td>
-            <td>${escapeHtml(r.remarks || "-")}</td>
-            <td class="num">${dr > 0 ? money(dr) : "-"}</td>
-            <td class="num">${cr > 0 ? money(cr) : "-"}</td>
-          </tr>
-        `;
-      });
-    }
+export const getDebitNoteRegisterReport = async (req: Request, res: Response): Promise<void> =>
+  renderColumnarRegisterReport(req, res, DEBIT_NOTE_REGISTER_CONFIG);
 
-    const headerHtml = await reportHeader({ company_code: companyCode, req });
-    const footerHtml = reportFooter({
-      reportName: "Purchase Register / Purchase List",
-      userName: loginid,
-      endLabel: "Powered by Bayanat Technology",
-    });
+export const exportDebitNoteRegisterExcel = async (req: Request, res: Response): Promise<void> =>
+  exportColumnarRegisterExcel(req, res, DEBIT_NOTE_REGISTER_CONFIG);
 
-    const bodyHtml = `
-      <div class="report-meta">
-        <h2 class="meta-title">Purchase Register / Purchase List</h2>
-        <div class="meta-badges">
-          <span class="badge">Period: ${escapeHtml(req.body?.code5 || "All")} to ${escapeHtml(req.body?.code6 || "All")}</span>
-          <span class="badge">Division: ${escapeHtml(req.body?.code2 || "All")}</span>
-          <span class="badge">Currency: ${escapeHtml(reportCurrency)}</span>
-        </div>
-      </div>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th class="center" style="width: 4%;">#</th>
-            <th class="center" style="width: 6%;">Type</th>
-            <th style="width: 12%;">Voucher No</th>
-            <th class="center" style="width: 9%;">Date</th>
-            <th style="width: 24%;">Supplier / Vendor Account</th>
-            <th style="width: 13%;">Bill / Ref No</th>
-            <th class="center" style="width: 6%;">Div</th>
-            <th style="width: 14%;">Remarks</th>
-            <th class="num" style="width: 6%;">Debit</th>
-            <th class="num" style="width: 6%;">Credit</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${tbody}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="8" style="text-align: right; font-weight: 700;">Grand Total (${escapeHtml(reportCurrency)}):</td>
-            <td class="num" style="font-weight: 700;">${money(totalDebit)}</td>
-            <td class="num" style="font-weight: 700;">${money(totalCredit)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    `;
+/* ─────────────────────────────────────────────────────────────
+   2B. CREDIT NOTE REGISTER REPORT
+───────────────────────────────────────────────────────────── */
+export async function loadCreditNoteRegisterData(req: Request) {
+  return loadColumnarRegisterData(req, CREDIT_NOTE_REGISTER_CONFIG.defaultDocTypes);
+}
 
-    const html = buildReportDocument({
-      title: "Purchase Register",
-      headerHtml,
-      bodyHtml,
-      footerHtml,
-      extraCss: COMMON_TABLE_CSS,
-      autoPrint: false,
-      showPrintButton: true,
-    });
+export const getCreditNoteRegisterReport = async (req: Request, res: Response): Promise<void> =>
+  renderColumnarRegisterReport(req, res, CREDIT_NOTE_REGISTER_CONFIG);
 
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.send(html);
-  } catch (err: any) {
-    console.error("Purchase Register error:", err);
-    res.status(500).json({ success: false, message: err.message || "Failed to generate Purchase Register" });
-  }
-};
-
-export const exportPurchaseRegisterExcel = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const rows = await loadPurchaseRegisterData(req);
-    const data = rows.map((r: any, idx: number) => ({
-      "Sr No": idx + 1,
-      "Doc Type": r.doc_type,
-      "Voucher No": r.doc_no,
-      "Doc Date": formatDateStr(r.doc_date),
-      "Account Code": r.ac_code,
-      "Supplier Name": r.ac_name,
-      "Bill Ref No": r.ref_no,
-      "Bill Date": formatDateStr(r.ref_date),
-      "Division": r.div_code,
-      "Remarks": r.remarks,
-      "Currency": r.curr_code,
-      "Debit": Number(r.debit) || 0,
-      "Credit": Number(r.credit) || 0,
-    }));
-
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Purchase_Register");
-    const buffer = XLSX.write(wb, { bookType: "xlsx", type: "buffer" });
-
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", 'attachment; filename="Purchase_Register.xlsx"');
-    res.send(buffer);
-  } catch (err: any) {
-    console.error("Purchase Register Excel error:", err);
-    res.status(500).json({ success: false, message: err.message || "Failed to export Purchase Register Excel" });
-  }
-};
+export const exportCreditNoteRegisterExcel = async (req: Request, res: Response): Promise<void> =>
+  exportColumnarRegisterExcel(req, res, CREDIT_NOTE_REGISTER_CONFIG);
 
 /* ─────────────────────────────────────────────────────────────
    3. DAY BOOK REPORT
