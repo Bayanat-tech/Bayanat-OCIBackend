@@ -313,10 +313,10 @@ export const OutstandingDetailReport = async (
       }, {})
     );
 
-    // ── Currency = CURR_CODE of the first row ─────────────────────────
-    const rawCurrCode = text(rows[0]?.curr_code).trim(); // "" when no rows
-    const currCode = escapeHtml(rawCurrCode);
-    const { money, moneyBalance } = makeFormatters(currencyDecimals(rawCurrCode));
+    // ── Currency = CURR_CODE of the first row or code5 ─────────────────────────
+    const rawCurrCode = text(rows[0]?.curr_code || code5).trim(); // fallback to code5 when no rows
+    const currCode = escapeHtml(rawCurrCode || "OMR");
+    const { money, moneyBalance } = makeFormatters(currencyDecimals(rawCurrCode || "OMR"));
     const zero = money(0);
 
     // ── Group by ac_code ──────────────────────────────────────────────
@@ -378,6 +378,14 @@ export const OutstandingDetailReport = async (
             .map((ac) => {
               let runningBalance = 0;
 
+              // Sort chronologically ascending by inv_date, then doc_no
+              ac.rows.sort((a, b) => {
+                const da = a.inv_date ? new Date(a.inv_date).getTime() : 0;
+                const db = b.inv_date ? new Date(b.inv_date).getTime() : 0;
+                if (da !== db) return da - db;
+                return String(a.doc_no || "").localeCompare(String(b.doc_no || ""));
+              });
+
               const bodyRows = ac.rows
                 .map((r) => {
                   const amount = num(r.amount);
@@ -388,9 +396,9 @@ export const OutstandingDetailReport = async (
                   return `
                   <tr>
                     <td class="center">${escapeHtml(text(r.doc_type))}</td>
-                    <td class="wrap">${escapeHtml(text(r.inv_no))}</td>
-                    <td class="center">${formatDateStr(r.inv_date)}</td>
                     <td class="wrap">${escapeHtml(text(r.doc_no))}</td>
+                    <td class="center">${formatDateStr(r.inv_date)}</td>
+                    <td class="wrap">${escapeHtml(text(r.inv_no))}</td>
                     <td class="wrap">${escapeHtml(text(r.remarks))}</td>
                     <td class="num">${debit  === 0 ? zero : money(debit)}</td>
                     <td class="num">${credit === 0 ? zero : money(credit)}</td>
