@@ -507,59 +507,6 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
                 }
               });
               
-              // Inject Debit Note Register & Credit Note Register under Reports > Detailed Reports
-              // whenever Sales/Purchase Register (or Detailed Reports) is enabled, without modifying DB tables.
-              const detailedReportRef = menuTreeData.find((row: any) => {
-                const app = String(row.APP_CODE ?? row.app_code ?? '').trim().toUpperCase();
-                const url = String(row.URL_PATH ?? row.url_path ?? '').toLowerCase();
-                return app === 'FINANCE' && (url.includes('sales_register') || url.includes('purchase_register'));
-              });
-              if (detailedReportRef) {
-                const hasDnReg = menuTreeData.some((r: any) =>
-                  String(r.URL_PATH ?? r.url_path ?? '').toLowerCase().includes('debit_note_register')
-                );
-                const hasCnReg = menuTreeData.some((r: any) =>
-                  String(r.URL_PATH ?? r.url_path ?? '').toLowerCase().includes('credit_note_register')
-                );
-                const basePos = Number(detailedReportRef.POSITION ?? detailedReportRef.position ?? 31);
-                if (!hasDnReg) {
-                  menuTreeData.push({
-                    ...detailedReportRef,
-                    SERIAL_NO: 990604,
-                    LEVEL3: 'Debit Note Register',
-                    POSITION: basePos + 1,
-                    SORT_ORDER: basePos + 1,
-                    URL_PATH: 'finance/accounts_report/detailed_reports/debit_note_register',
-                    URL_PATH_NORM: 'finance/accounts_report/detailed_reports/debit_note_register',
-                    COMPONENT_NAME: 'DebitNoteRegisterReportPage',
-                  });
-                  if (structuredPermissions['FINANCE']?.children) {
-                    structuredPermissions['FINANCE'].children['Debit Note Register'] = {
-                      serial_number: 990604,
-                      app_code: 'FINANCE',
-                    };
-                  }
-                }
-                if (!hasCnReg) {
-                  menuTreeData.push({
-                    ...detailedReportRef,
-                    SERIAL_NO: 990605,
-                    LEVEL3: 'Credit Note Register',
-                    POSITION: basePos + 2,
-                    SORT_ORDER: basePos + 2,
-                    URL_PATH: 'finance/accounts_report/detailed_reports/credit_note_register',
-                    URL_PATH_NORM: 'finance/accounts_report/detailed_reports/credit_note_register',
-                    COMPONENT_NAME: 'CreditNoteRegisterReportPage',
-                  });
-                  if (structuredPermissions['FINANCE']?.children) {
-                    structuredPermissions['FINANCE'].children['Credit Note Register'] = {
-                      serial_number: 990605,
-                      app_code: 'FINANCE',
-                    };
-                  }
-                }
-              }
-
               permissionBasedMenuTree = buildTree(menuTreeData, structuredPermissions);
               console.log(`[me] ✅ Menu tree built with ${menuTreeData.length} items`);
             } else {
