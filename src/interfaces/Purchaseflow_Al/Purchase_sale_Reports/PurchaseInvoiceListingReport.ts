@@ -18,6 +18,7 @@ interface ReqParams {
   todate:       string;
   ac_code:      string; // "All" or supplier code
   prod_codes:   string; // "All" or comma separated product codes
+  report_type:  string; // "html" or "excel"
 }
 
 const PROC_PARAM = "PI_REGISTER_LISTING";
@@ -99,6 +100,7 @@ function extractParams(req: RequestWithUser): ReqParams {
     todate:       text(b.todate) || "All",
     ac_code:      text(b.ac_code) || "All",
     prod_codes:   text(b.prod_codes) || "All",
+    report_type: text(b.report_type).toUpperCase() === "DETAILS" ? "DETAILS" : "SUMMARY",
   };
 }
 
@@ -263,9 +265,65 @@ const S = {
   tdR:   "padding:4px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;",
 };
 
+const BOX_BASE =
+  "background:#dbeafe !important;color:#0b3d91 !important;font-weight:700;padding:8px 6px;font-size:11px;" +
+  "border-top:1.5px solid #0b4ca1;border-bottom:1.5px solid #0b4ca1;" +
+  "-webkit-print-color-adjust:exact;print-color-adjust:exact;";
+const BOX_L = BOX_BASE + "border-left:1.5px solid #0b4ca1;";
+const BOX_R = BOX_BASE + "border-right:1.5px solid #0b4ca1;";
+
+function reportTitleHtml(typeLabel: "Summary" | "Details"): string {
+  return `<h1 class="center pil-title" style="margin:0 0 6px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;">
+    <u>${escapeHtml(REPORT_TITLE.toUpperCase())} - ${escapeHtml(typeLabel.toUpperCase())}</u>
+  </h1>`;
+}
+
 // Columns: Product, UOM, Qty, Unit Rate, Disc, Amount, VAT %, Tax Amt, Total
 const COLS = 9;
 const LABEL_COLS = 5; // label spans Product..Disc; then Amount, VAT %, Tax, Total
+
+
+function renderInvoiceSummaryBody(rows: ReportRow[]): string {
+  const { groups, currencyTotals } = groupByInvoice(rows);
+
+  const lines = groups.map((g) => `
+    <tr>
+      <td style="${S.td}">${escapeHtml(g.doc_no)}${g.cancelled ? " (Cancelled)" : ""}</td>
+      <td style="${S.td}">${escapeHtml(dateText(g.doc_date))}</td>
+      <td style="${S.td}">${escapeHtml(g.supplier)}</td>
+      <td style="${S.td}">${escapeHtml(g.curr_code)}</td>
+      <td class="right num" style="${S.tdR}">${amtFmt(g.amtTotal)}</td>
+      <td class="right num" style="${S.tdR}">${amtFmt(g.taxTotal)}</td>
+      <td class="right num" style="${S.tdR}">${amtFmt(g.netTotal)}</td>
+    </tr>`).join("");
+
+  const grand = currencyTotals.map((c) => `
+    <tr class="grand-total-row">
+      <td colspan="4" style="${BOX_L}">${escapeHtml(grandLabel(c.curr))}</td>
+      <td class="right num" style="${BOX_BASE} text-align:right;">${amtFmt(c.amount)}</td>
+      <td class="right num" style="${BOX_BASE} text-align:right;">${amtFmt(c.tax)}</td>
+      <td class="right num" style="${BOX_R} text-align:right;">${amtFmt(c.total)}</td>
+    </tr>`).join("");
+
+  return `
+  <div class="pi-listing" style="font-size:9.5px;line-height:1.25;color:#1e293b;">
+    ${reportTitleHtml("Summary")}
+    <table class="data-table pil-summary" style="margin-top:8px;border-collapse:collapse;width:100%;table-layout:fixed;">
+      <colgroup><col style="width:16%"/><col style="width:11%"/><col style="width:27%"/><col style="width:7%"/><col style="width:13%"/><col style="width:13%"/><col style="width:13%"/></colgroup>
+      <thead><tr>
+        <th style="${S.th}">Invoice No</th>
+        <th style="${S.th}">Date</th>
+        <th style="${S.th}">Supplier</th>
+        <th style="${S.th}">Curr</th>
+        <th class="right" style="${S.thR}">Amount</th>
+        <th class="right" style="${S.thR}">Tax Amt</th>
+        <th class="right" style="${S.thR}">Total</th>
+      </tr></thead>
+      <tbody>${lines}</tbody>
+      <tbody>${grand}</tbody>
+    </table>
+  </div>`;
+}
 
 function renderInvoiceListingBody(rows: ReportRow[]): string {
   const { groups, currencyTotals } = groupByInvoice(rows);
@@ -292,7 +350,7 @@ function renderInvoiceListingBody(rows: ReportRow[]): string {
 
       return `
       <tbody style="break-inside:avoid;page-break-inside:avoid;">
-        <tr class="grand-total-row">
+       <tr class="group-head-row">
           <td colspan="${COLS}" style="${S.head}">${groupHeadParts(g).map(escapeHtml).join(" &nbsp;|&nbsp; ")}</td>
         </tr>
         ${lines}
@@ -307,22 +365,22 @@ function renderInvoiceListingBody(rows: ReportRow[]): string {
     })
     .join("");
 
-  const grandHtml = currencyTotals
-    .map(
-      (c) => `
-          <tr class="grand-total-row">
-            <td colspan="${LABEL_COLS}" style="${S.grand}">${escapeHtml(grandLabel(c.curr))}</td>
-            <td class="right num" style="${S.grand} text-align:right;">${amtFmt(c.amount)}</td>
-            <td style="${S.grand}"></td>
-            <td class="right num" style="${S.grand} text-align:right;">${amtFmt(c.tax)}</td>
-            <td class="right num" style="${S.grand} text-align:right;">${amtFmt(c.total)}</td>
-          </tr>`
-    )
-    .join("");
+ const grandHtml = currencyTotals
+  .map(
+    (c) => `
+      <tr class="grand-total-row">
+        <td colspan="${LABEL_COLS}" style="${BOX_L}">${escapeHtml(grandLabel(c.curr))}</td>
+        <td class="right num" style="${BOX_BASE} text-align:right;">${amtFmt(c.amount)}</td>
+        <td style="${BOX_BASE}"></td>
+        <td class="right num" style="${BOX_BASE} text-align:right;">${amtFmt(c.tax)}</td>
+        <td class="right num" style="${BOX_R} text-align:right;">${amtFmt(c.total)}</td>
+      </tr>`
+  )
+  .join("");
 
-  return `
+    return `
   <div class="pi-listing" style="font-size:9.5px;line-height:1.25;color:#1e293b;">
-        <h1 class="center pil-title" style="margin:0 0 6px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;"><u>${escapeHtml(REPORT_TITLE.toUpperCase())}</u></h1>
+    ${reportTitleHtml("Details")}
 
     ${
       rows.length === 0
@@ -618,86 +676,123 @@ function buildXlsx(sheetName: string, colWidths: number[], rows_: XlRow[], merge
   return zip.toBuffer();
 }
 
-function buildInvoiceListingExcel(rows: ReportRow[], loginId: string): Buffer {
+function buildInvoiceListingExcel(rows: ReportRow[], loginId: string, reportType: string): Buffer {
   const printDateTime = new Date().toLocaleString("en-GB", {
     day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
   });
 
   const { groups, currencyTotals } = groupByInvoice(rows);
-  const COL_COUNT = 9;
+  const isSummary = reportType !== "DETAILS";
+  const typeLabel = isSummary ? "SUMMARY" : "DETAILS";
+  const COL_COUNT = isSummary ? 7 : 9;
   const blanks = (n: number): null[] => new Array(n).fill(null);
   const rows_: XlRow[] = [];
   const merges: XlMerge[] = [];
   const mergeRow = (r: number, c1 = 0, c2 = COL_COUNT - 1) => merges.push({ s: { r, c: c1 }, e: { r, c: c2 } });
 
   // Title
-  rows_.push([xlCell(REPORT_TITLE, "title"), ...blanks(COL_COUNT - 1)]);
+  rows_.push([xlCell(`${REPORT_TITLE} - ${typeLabel}`, "title"), ...blanks(COL_COUNT - 1)]);
   mergeRow(0);
 
   // Meta
   rows_.push([
-    xlCell(`Print Date: ${printDateTime}`, "meta"), null, null, null,
-    xlCell(`Print User: ${loginId}`, "meta"), null, null, null, null,
+    xlCell(`Print Date: ${printDateTime}`, "meta"), null, null,
+    xlCell(`Print User: ${loginId}`, "meta"), ...blanks(COL_COUNT - 4),
   ]);
-  mergeRow(1, 0, 3);
-  mergeRow(1, 4, 8);
+  mergeRow(1, 0, 2);
+  mergeRow(1, 3, COL_COUNT - 1);
 
   rows_.push(blanks(COL_COUNT));
 
-  // Header
-  rows_.push([
-    xlCell("Product / Description", "header"), xlCell("UOM", "header"), xlCell("Qty", "header"),
-    xlCell("Unit Rate", "header"), xlCell("Disc", "header"), xlCell("Amount", "header"),
-    xlCell("VAT %", "header"), xlCell("Tax Amt", "header"), xlCell("Total", "header"),
-  ]);
+  if (isSummary) {
+    rows_.push([
+      xlCell("Invoice No", "header"), xlCell("Date", "header"), xlCell("Supplier", "header"),
+      xlCell("Curr", "header"), xlCell("Amount", "header"), xlCell("Tax Amt", "header"), xlCell("Total", "header"),
+    ]);
 
-  // Groups
-  groups.forEach((g) => {
-    const hr = rows_.length;
-    rows_.push([xlCell(groupHeadParts(g).join("   |   "), "poHead"), ...blanks(COL_COUNT - 1)]);
-    mergeRow(hr);
-
-    g.rows.forEach((r) => {
-      const tax = num(r.tx_compnt_amt_1);
+    groups.forEach((g) => {
       rows_.push([
-        xlCell(productText(r), "data"),
-        xlCell(text(r.p_uom), "data"),
-        xlCell(num(r.quantity), "dataNum"),
-        xlCell(num(r.unit_price), "dataNum"),
-        xlCell(lineDiscOf(r), "dataNum"),
-        xlCell(num(r.amount), "dataNum"),
-        xlCell(num(r.tx_compnt_perc_1), "dataNum"),
-        xlCell(tax, "dataNum"),
-        xlCell(num(r.amount) + tax, "dataNum"),
+        xlCell(`${g.doc_no}${g.cancelled ? " (Cancelled)" : ""}`, "data"),
+        xlCell(dateText(g.doc_date), "data"),
+        xlCell(g.supplier, "data"),
+        xlCell(g.curr_code, "data"),
+        xlCell(g.amtTotal, "dataNum"),
+        xlCell(g.taxTotal, "dataNum"),
+        xlCell(g.netTotal, "dataNum"),
       ]);
     });
 
-    const tr = rows_.length;
-    rows_.push([
-      xlCell(`Total for : ${g.doc_no}`, "poTotal"), null, null, null, null,
-      xlCell(g.amtTotal, "poTotalNum"), xlCell("", "poTotal"),
-      xlCell(g.taxTotal, "poTotalNum"), xlCell(g.netTotal, "poTotalNum"),
-    ]);
-    mergeRow(tr, 0, 4);
-  });
+    rows_.push(blanks(COL_COUNT));
 
-  rows_.push(blanks(COL_COUNT));
-
-  // Grand total (one row per currency)
-  currencyTotals.forEach((c) => {
-    const gr = rows_.length;
+    currencyTotals.forEach((c) => {
+      const gr = rows_.length;
+      rows_.push([
+        xlCell(grandLabel(c.curr), "grandTotal"), null, null, null,
+        xlCell(c.amount, "grandTotalNum"), xlCell(c.tax, "grandTotalNum"), xlCell(c.total, "grandTotalNum"),
+      ]);
+      mergeRow(gr, 0, 3);
+    });
+  } else {
+    // Header
     rows_.push([
-      xlCell(grandLabel(c.curr), "grandTotal"), null, null, null, null,
-      xlCell(c.amount, "grandTotalNum"), xlCell("", "grandTotal"),
-      xlCell(c.tax, "grandTotalNum"), xlCell(c.total, "grandTotalNum"),
+      xlCell("Product / Description", "header"), xlCell("UOM", "header"), xlCell("Qty", "header"),
+      xlCell("Unit Rate", "header"), xlCell("Disc", "header"), xlCell("Amount", "header"),
+      xlCell("VAT %", "header"), xlCell("Tax Amt", "header"), xlCell("Total", "header"),
     ]);
-    mergeRow(gr, 0, 4);
-  });
+
+    // Groups
+    groups.forEach((g) => {
+      const hr = rows_.length;
+      rows_.push([xlCell(groupHeadParts(g).join("   |   "), "poHead"), ...blanks(COL_COUNT - 1)]);
+      mergeRow(hr);
+
+      g.rows.forEach((r) => {
+        const tax = num(r.tx_compnt_amt_1);
+        rows_.push([
+          xlCell(productText(r), "data"),
+          xlCell(text(r.p_uom), "data"),
+          xlCell(num(r.quantity), "dataNum"),
+          xlCell(num(r.unit_price), "dataNum"),
+          xlCell(lineDiscOf(r), "dataNum"),
+          xlCell(num(r.amount), "dataNum"),
+          xlCell(num(r.tx_compnt_perc_1), "dataNum"),
+          xlCell(tax, "dataNum"),
+          xlCell(num(r.amount) + tax, "dataNum"),
+        ]);
+      });
+
+      const tr = rows_.length;
+      rows_.push([
+        xlCell(`Total for : ${g.doc_no}`, "poTotal"), null, null, null, null,
+        xlCell(g.amtTotal, "poTotalNum"), xlCell("", "poTotal"),
+        xlCell(g.taxTotal, "poTotalNum"), xlCell(g.netTotal, "poTotalNum"),
+      ]);
+      mergeRow(tr, 0, 4);
+    });
+
+    rows_.push(blanks(COL_COUNT));
+
+    // Grand total (one row per currency)
+    currencyTotals.forEach((c) => {
+      const gr = rows_.length;
+      rows_.push([
+        xlCell(grandLabel(c.curr), "grandTotal"), null, null, null, null,
+        xlCell(c.amount, "grandTotalNum"), xlCell("", "grandTotal"),
+        xlCell(c.tax, "grandTotalNum"), xlCell(c.total, "grandTotalNum"),
+      ]);
+      mergeRow(gr, 0, 4);
+    });
+  }
 
   // Footer
   rows_.push([...blanks(COL_COUNT - 1), xlCell("Powered by Bayanat Technology", "footer")]);
 
-  return buildXlsx("Invoice Listing", [44, 8, 12, 12, 12, 14, 9, 12, 14], rows_, merges);
+  return buildXlsx(
+    "Invoice Listing",
+    isSummary ? [18, 12, 34, 8, 14, 14, 14] : [44, 8, 12, 12, 12, 14, 9, 12, 14],
+    rows_,
+    merges
+  );
 }
 
 // ─── Route handlers ─────────────────────────────────────────────────────────
@@ -723,7 +818,10 @@ export const getPurchaseInvoiceListingReportHtml = async (req: RequestWithUser, 
       userName: params.loginid,
       endLabel: "Powered by Bayanat Technology",
     });
-       const bodyHtml = renderInvoiceListingBody(rows).replace(/>\s+</g, "><");
+    const bodyHtml = (params.report_type === "DETAILS"
+  ? renderInvoiceListingBody(rows)
+  : renderInvoiceSummaryBody(rows)
+).replace(/>\s+</g, "><");
 
     const html = buildReportDocument({
       title: REPORT_TITLE,
@@ -752,7 +850,7 @@ export const getPurchaseInvoiceListingReportExcel = async (req: RequestWithUser,
       res.status(200).json({ success: false, message: NO_DATA_MESSAGE });
       return;
     }
-    const buffer = buildInvoiceListingExcel(rows, params.loginid);
+    const buffer = buildInvoiceListingExcel(rows, params.loginid,params.report_type);
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", 'attachment; filename="Purchase_Invoice_Listing.xlsx"');
