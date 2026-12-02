@@ -68,6 +68,10 @@ import {
   exportSalesRegisterExcel,
   getPurchaseRegisterReport,
   exportPurchaseRegisterExcel,
+  getDebitNoteRegisterReport,
+  exportDebitNoteRegisterExcel,
+  getCreditNoteRegisterReport,
+  exportCreditNoteRegisterExcel,
   getDayBookReport,
   exportDayBookExcel,
   getTransactionListingReport,
@@ -224,6 +228,12 @@ router.post('/reports/sales-register/excel', exportSalesRegisterExcel);
 
 router.post('/reports/purchase-register/html', getPurchaseRegisterReport);
 router.post('/reports/purchase-register/excel', exportPurchaseRegisterExcel);
+
+router.post('/reports/debit-note-register/html', getDebitNoteRegisterReport);
+router.post('/reports/debit-note-register/excel', exportDebitNoteRegisterExcel);
+
+router.post('/reports/credit-note-register/html', getCreditNoteRegisterReport);
+router.post('/reports/credit-note-register/excel', exportCreditNoteRegisterExcel);
 
 router.post('/reports/day-book/html', getDayBookReport);
 router.post('/reports/day-book/excel', exportDayBookExcel);
