@@ -158,6 +158,10 @@ import { getSalesOrderListingReportExcel } from "../../../interfaces/Purchaseflo
 import { getSalesOrderListingReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/SalesOrderListingReport";
 import { getPurchaseOrderReportExcel, getPurchaseOrderReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/PurchaseOrderReport";
 import { getApplicantInfoReport } from "../../../controllers/HR/Hr-Reports/applicantInfoReport";
+import { getInterviewEvalReport } from "../../../controllers/HR/Hr-Reports/interviewEvalReport";
+import { getJoiningReport } from "../../../controllers/HR/Hr-Reports/joiningReport";
+import { getManpowerRequisitionReport } from "../../../controllers/HR/Hr-Reports/manpowerRequisitionReport";
+import { getConfReviewReport } from "../../../controllers/HR/Hr-Reports/confReviewReport";
 
 
 
@@ -401,6 +405,14 @@ router.post('/reports/getVisaExpiryReport/excel', exportVisaExpiryReportExcel);
 
 
 router.post('/reports/getApplicantInfoReport/html',getApplicantInfoReport);
+
+router.post('/reports/getJoiningReport/html',getJoiningReport);
+
+router.post('/reports/getManpowerRequisitionReport/html',getManpowerRequisitionReport)
+
+router.post('/reports/getConfReviewReport/html',getConfReviewReport)
+
+router.post('/reports/getInterviewEvalReport/html',getInterviewEvalReport)
 router.post('/reports/getEmployeeAssessmentReport/html',  getEmployeeAssessmentReport);
 router.post('/reports/getEmployeeAssessmentReport/excel', exportEmployeeAssessmentReportExcel);
 // WMS REPORTS ROUTES
