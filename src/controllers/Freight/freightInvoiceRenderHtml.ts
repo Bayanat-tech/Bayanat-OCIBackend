@@ -1,109 +1,86 @@
 // freightInvoiceRenderHtml.ts - Dedicated HTML invoice template generator for Freight Module
+// Matches official MHDL Tax Invoice layout (clean grid tables, proportional columns, dual signatures with stamp, 1-page fit)
 
 export interface FreightInvoiceRow {
   prin_code: string | null;
   client_name: string | null;
-  company_name: string | null;
-  cust_code: string | null;
-  from_date: string | null;
-  to_date: string | null;
-  inv_to: string | null;
-  job_no: string | null;
-  prin_ref1: string | null;
-  prin_ref2: string | null;
-  inv_desc2: string | null;
-  invoice_no: string | null;
-  invoice_date: string | null;
-  curr_code: string | null;
-  srno: number;
-  inv_desc: string | null;
-  activity?: string | null;
-  other_services: string | null;
-  quantity: number | null;
-  bill_rate: number | null;
-  bill: number | null;
-  company_code: string | null;
-  inv_desc1: string | null;
+  party_name?: string | null;
   prin_addr1: string | null;
   prin_addr2: string | null;
   prin_addr3: string | null;
   prin_addr4: string | null;
   prin_city: string | null;
   prin_telno1: string | null;
-  prin_email1: string | null;
   prin_faxno1: string | null;
-  act_group_name: string | null;
-  activity_group_code: string | null;
-  c_srno: number;
-  invno_prefixed: string | null;
-  remarks: string | null;
-  inv_print_count: number;
-  inv_printed: string | null;
-  inv_grp_print_count: number;
-  inv_grp_printed: string | null;
-  fc_bill: string | number | null;
-  fc_bill_rate: number | null;
-  ex_rate: number;
-  EX_RATE: number;
-  EXCHANGE_RATE: number;
-  address1: string | null;
-  address2: string | null;
-  address3: string | null;
-  email: string | null;
-  fax_no: string | null;
-  tel_no: string | null;
-  bank_name: string | null;
-  ac_code: string | null;
-  reference_no: string | null;
-  bank_address: string | null;
-  swift_code: string | null;
-  company_short_name: string | null;
-  signatory_1: string | null;
-  signatory_2: string | null;
-  city: string | null;
-  country: string | null;
-  inv_amount: number | null;
-  discount: string | null;
-  div_name: string | null;
-  div_short_name: string | null;
-  div_address1: string | null;
-  div_address2: string | null;
-  div_address3: string | null;
-  phone: string | null;
-  fax: string | null;
-  bank_name_inv: string | null;
-  ac_code_inv: string | null;
-  reference_no_inv: string | null;
-  bank_address_inv: string | null;
-  swift_code_inv: string | null;
-  invoice_to: string | null;
-  sort_order: number;
-  salesman: string | null;
-  user_id: string | null;
-  user_dt: Date | null;
-  salesman_code: string | null;
+  prin_email1: string | null;
   prin_trn_no: string | null;
+
+  invoice_no: string | null;
+  invno_prefixed?: string | null;
+  invoice_date: string | Date | null;
+  due_date: string | Date | null;
+  from_date?: string | Date | null;
+  to_date?: string | Date | null;
+  user_dt?: string | Date | null;
+
+  customer_rep: string | null;
+  salesman?: string | null;
+  curr_code: string | null;
+  ex_rate: number | null;
+  job_no: string | null;
+  po_no: string | null;
+  prin_ref1?: string | null;
   comp_trn_no: string | null;
-  tot_vat_amt: number | null;
-  tx_compnt_perc_1: number | null;
+  trn_no?: string | null;
+
+  company_name: string | null;
+  div_name: string | null;
+  div_short_name?: string | null;
+  company_short_name?: string | null;
+
+  transport_mode?: string | null;
+  job_type?: string | null;
+  country_origin?: string | null;
+  country_destination?: string | null;
+
+  activity?: string | null;
+  other_services?: string | null;
+  inv_desc?: string | null;
+  act_group_name?: string | null;
+  activity_group_code?: string | null;
+  quantity: number | null;
+  bill: number | null;
   tx_compnt_amt_1: number | null;
-  tx_compnt_lcuramt_1: number | null;
-  tx_compnt_1_expamt: string | null;
-  due_date: string | null;
-  onl_remrks: string | null;
-  div_code: string | null;
-  logo_path?: string | null;
-  company_logo?: string | null;
-  cust_vat_no?: string | null;
-  customer_rep?: string | null;
-  billing_rep?: string | null;
-  is_cost?: boolean | string | null;
+  tx_compnt_perc_1: number | null;
+  tx_compnt_1_expamt?: string | null;
+  tx_compnt_1_expmt?: string | null;
+  is_cost?: string | boolean | null;
   row_source?: string | null;
-  sac_code?: string | null;
-  tax_num?: string | null;
-  lut_arn?: string | null;
-  stamp_path?: string | null;
-  crn?: string | null;
+
+  bank_name_inv?: string | null;
+  bank_address_inv?: string | null;
+  ac_code_inv?: string | null;
+  reference_no_inv?: string | null;
+  swift_code_inv?: string | null;
+
+  creditdays?: number | null;
+  remarks?: string | null;
+  onl_remrks?: string | null;
+  phone?: string | null;
+  fax?: string | null;
+  email?: string | null;
+  user_id?: string | null;
+
+  div_code?: string | null;
+  srno?: number | null;
+  act_code?: string | null;
+  company_logo?: string | null;
+  div_address1?: string | null;
+  div_address2?: string | null;
+  div_address3?: string | null;
+  inv_amount?: number | null;
+  tot_vat_amt?: number | null;
+
   [key: string]: any;
 }
 
@@ -112,34 +89,30 @@ export interface FreightInvoiceMeta {
   invoiceDate?: string;
   invoicePeriod?: string;
   clientName?: string;
-  clientAddress?: string;
+  clientAddress?: string[] | string;
   clientVatNo?: string;
-  qrCodeDataUrl?: string;
-  reportType?: string;
-  exchangeRate?: string | number;
-  bill_rate?: number | null;
-  bill?: number | null;
-  curr_code?: string | null;
-  ex_rate?: number | null;
-  stampDataUrl?: string;
+  placeOfSupply?: string;
+  curr_code?: string;
+  ex_rate?: number;
   shipmentInfo?: any;
   divisionInfo?: any;
   companyInfo?: any;
   bankAccounts?: any[];
   currencyMasterInfo?: any;
+  stampDataUrl?: string;
+  user_id?: string;
+  userName?: string;
+  [key: string]: any;
 }
 
 export function normalizeOracleFreightInvoiceRow(raw: Record<string, any> | null | undefined): FreightInvoiceRow {
-  const out: Record<string, any> = {};
-  if (!raw) return out as FreightInvoiceRow;
-  for (const key of Object.keys(raw)) {
-    out[key.toLowerCase()] = (raw as any)[key];
-  }
-  const ex = out.ex_rate ?? out.exchange_rate ?? raw.EX_RATE ?? raw.EXCHANGE_RATE;
-  if (ex != null) {
-    out.ex_rate = Number(ex) as any;
-    out.EX_RATE = Number(ex) as any;
-    out.EXCHANGE_RATE = Number(ex) as any;
+  if (!raw) return {} as FreightInvoiceRow;
+  const out: any = {};
+  for (const k of Object.keys(raw)) {
+    const val = raw[k];
+    out[k.toLowerCase()] = val;
+    out[k.toUpperCase()] = val;
+    out[k] = val;
   }
   return out as FreightInvoiceRow;
 }
@@ -278,7 +251,6 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
   const rawEx = Number(first.ex_rate ?? (first as any).EX_RATE ?? meta.ex_rate ?? 0);
   const isForeign = currCode !== "OMR";
   const exRate = (isForeign && rawEx > 0) ? rawEx : 1;
-  // In PB rpt_invoice_ff_actnest_tax_i.srd: format="#,##0.000" (3 decimals) for all currency amounts
   const decimals = 3;
 
   const rawInvNo = meta.invoiceNo || first.invno_prefixed || first.invoice_no || "";
@@ -307,7 +279,17 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
   const clientTel = first.prin_telno1 || "";
   const clientFax = first.prin_faxno1 || "";
   const clientTaxRegNo = first.prin_trn_no || meta.clientVatNo || "";
-  const remarks = first.onl_remrks || first.remarks || "";
+  const candidateRemarks = [
+    first.onl_remrks,
+    first.remarks,
+    getProp(shipment, "pack_remarks"),
+    getProp(shipment, "job_remarks"),
+    getProp(shipment, "remarks"),
+  ];
+  const distinctRemarks = candidateRemarks
+    .map((s) => (s == null ? "" : String(s).trim()))
+    .filter((s, idx, arr) => s.length > 0 && arr.indexOf(s) === idx);
+  const remarks = distinctRemarks.join("\n");
 
   // Shipment / Job Mode Header
   const rawMode = String(getProp(shipment, "transport_mode") || first.transport_mode || "S").toUpperCase();
@@ -324,12 +306,10 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
   const netWt = getProp(shipment, "net_wt") != null ? fmtMoney(getProp(shipment, "net_wt"), 2) : "0.00";
   const grossWt = getProp(shipment, "gross_wt") != null ? fmtMoney(getProp(shipment, "gross_wt"), 2) : "";
   const volume = getProp(shipment, "volume") != null ? fmtMoney(getProp(shipment, "volume"), 2) : "";
-  
-  // Clean container string (remove literal null or \rnull)
+
   const rawContainers = String(getProp(shipment, "container_no") || "").replace(/\bnull\b/gi, "").trim();
   const containers = esc(rawContainers).replace(/\r\n|\r|\n/g, "<br/>");
 
-  // Clean product details (handle newlines safely without overlap)
   const rawProd = String(getProp(shipment, "prod_description") || getProp(shipment, "description1") || "").trim();
   const prodDetails = esc(rawProd).replace(/\r\n|\r|\n/g, "<br/>");
 
@@ -343,11 +323,6 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
   const itemRowsHtml = billableRows.map((r, idx) => {
     const desc = (r as any).activity?.trim() || r.other_services || r.inv_desc || r.act_group_name || "Service";
     const qty = Number(r.quantity || 1) || 1;
-    // In PB rpt_invoice_ff_actnest_tax_i.srd:
-    // compute_4 (Amount Excl Tax) = bill / ex_rate
-    // compute_11 (Rate) = bill / (ex_rate * quantity)
-    // compute_10 (Tax Amt) = tx_compnt_amt_1 / ex_rate
-    // compute_7 (Amount Incl Tax) = compute_10 + compute_4
     const baseAmount = Number(r.bill || 0);
     const amountExcl = isForeign ? (baseAmount / exRate) : baseAmount;
     const rate = amountExcl / qty;
@@ -364,9 +339,9 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     if (expmt === "N") {
       vatLabel = "NT";
     } else if (expmt === "Z" || (vatPercNum === 0 && String(desc).toUpperCase().includes("PORT"))) {
-      vatLabel = "Zero";
+      vatLabel = "0%";
     } else if (expmt === "S" || vatPercNum > 0) {
-      vatLabel = `${vatPercNum > 0 ? vatPercNum : 5} %`;
+      vatLabel = `${vatPercNum > 0 ? vatPercNum : 5}%`;
     }
 
     return `
@@ -384,7 +359,7 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
 
   const totalInclTax = totalExclTax + totalTax;
 
-  // Single page fit: 8 total rows keeps everything strictly inside 1 A4 page
+  // Compact Single Page Fit: Target 8 total rows. If billableRows >= 8 (e.g. 8-10 rows), fillerCount = 0
   const targetRowCount = 8;
   const fillerCount = Math.max(0, targetRowCount - billableRows.length);
   const fillerRows = Array.from({ length: fillerCount })
@@ -444,7 +419,6 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
   const creditDays = first.creditdays || getProp(shipment, "creditdays") || 30;
 
   const logoUrl = getProp(companyInfo, "company_logo") || getProp(divisionInfo, "comp_logo") || "https://objectstorage.me-dubai-1.oraclecloud.com/n/axpnrpp1t5qs/b/app-dev-bucket-test/o/JASRALOGO%2FMHDLLOGO.png";
-
   const safePdfFileName = ("TAX_INVOICE_" + (invoiceNo || "FF_INVOICE")).replace(/[^a-zA-Z0-9_-]/g, "_") + ".pdf";
 
   return `<!DOCTYPE html>
@@ -460,7 +434,7 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
   <style>
     @page {
       size: A4 portrait;
-      margin: 8mm 8mm 8mm 8mm;
+      margin: 6mm 7mm 6mm 7mm;
     }
     * {
       box-sizing: border-box;
@@ -473,8 +447,8 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       background-color: #f1f5f9;
       color: #000000;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      font-size: 10px;
-      line-height: 1.3;
+      font-size: 9.5px;
+      line-height: 1.25;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
@@ -488,7 +462,7 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       z-index: 1000;
       background: #0f172a;
       color: #ffffff;
-      padding: 10px 24px;
+      padding: 8px 20px;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
       display: flex;
       align-items: center;
@@ -511,13 +485,13 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       text-transform: uppercase;
     }
     .toolbar-inv-no {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
       color: #f8fafc;
       letter-spacing: 0.5px;
     }
     .toolbar-client {
-      font-size: 12px;
+      font-size: 11.5px;
       color: #94a3b8;
       max-width: 320px;
       white-space: nowrap;
@@ -527,16 +501,16 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     .toolbar-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
     .btn-action {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      font-size: 12px;
+      gap: 6px;
+      font-size: 11.5px;
       font-weight: 600;
-      padding: 7px 14px;
-      border-radius: 6px;
+      padding: 6px 12px;
+      border-radius: 5px;
       cursor: pointer;
       border: none;
       transition: all 0.15s ease;
@@ -570,17 +544,17 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       background: rgba(255, 255, 255, 0.05);
     }
 
-    /* INVOICE PAPER VIEWPORT - SIZED PERFECTLY FOR A4 PRINTABLE AREA */
+    /* INVOICE PAPER VIEWPORT */
     .invoice-viewport {
-      padding: 20px 12px 40px 12px;
+      padding: 16px 10px 30px 10px;
       display: flex;
       justify-content: center;
     }
     .invoice-card {
       width: 100%;
-      max-width: 710px;
+      max-width: 720px;
       background: #ffffff;
-      padding: 16px 20px 14px 20px;
+      padding: 12px 16px 10px 16px;
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.05);
       box-sizing: border-box;
       position: relative;
@@ -622,19 +596,19 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       margin-bottom: 2px;
     }
     .top-logo-block {
-      flex: 0 0 200px;
+      flex: 0 0 190px;
     }
     .logo-img {
-      height: 44px;
-      max-width: 190px;
+      height: 40px;
+      max-width: 180px;
       object-fit: contain;
       display: block;
     }
     .logo-sub {
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
-      color: #475569;
-      margin-top: 2px;
+      color: #334155;
+      margin-top: 1px;
     }
     .title-centered {
       flex: 1;
@@ -642,45 +616,45 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     }
     .title-centered h1 {
       margin: 0;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 900;
-      letter-spacing: 3px;
+      letter-spacing: 2.5px;
       color: #000000;
     }
     .masthead-spacer {
-      flex: 0 0 200px;
+      flex: 0 0 190px;
     }
 
     /* HORIZONTAL DIVIDER LINE UNDER MASTHEAD */
     .masthead-divider-line {
-      border-bottom: 2px solid #000000;
-      margin-top: 4px;
-      margin-bottom: 8px;
+      border-bottom: 1.5px solid #000000;
+      margin-top: 3px;
+      margin-bottom: 6px;
       width: 100%;
     }
 
-    /* CLIENT & METADATA SECTION */
+    /* CLIENT & METADATA SECTION: INCREASED CUSTOMER (58%) & COMPACT DOCUMENT (40%) */
     .header-details-row {
       display: flex;
       justify-content: space-between;
-      gap: 14px;
-      margin-bottom: 4px;
+      gap: 12px;
+      margin-bottom: 3px;
     }
     .client-col {
-      width: 48%;
+      width: 58%;
     }
     .to-label {
       font-weight: 700;
-      font-size: 10.5px;
+      font-size: 10px;
       display: inline-block;
       margin-right: 6px;
     }
     .underlined-field {
       border-bottom: 1px solid #000000;
-      min-height: 16px;
-      line-height: 16px;
-      font-size: 10px;
-      margin-bottom: 2px;
+      min-height: 15px;
+      line-height: 15px;
+      font-size: 9.5px;
+      margin-bottom: 1.5px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -688,35 +662,41 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     }
     .client-name-bold {
       font-weight: 700;
-      font-size: 10.5px;
+      font-size: 10px;
       display: inline-block;
       vertical-align: bottom;
-      width: calc(100% - 26px);
+      width: calc(100% - 24px);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .client-tel-fax-row {
+      display: flex;
+      justify-content: flex-start;
+      gap: 36px;
+    }
     .meta-col {
-      width: 50%;
+      width: 40%;
     }
     .meta-table {
       width: 100%;
       border-collapse: collapse;
-      border-top: 2px solid #000000;
+      border-top: 1.5px solid #000000;
     }
     .meta-table td {
       padding: 1px 0;
-      font-size: 10px;
+      font-size: 9.5px;
       vertical-align: top;
+      line-height: 1.25;
     }
     .meta-lbl {
-      width: 110px;
+      width: 100px;
       font-weight: 700;
       white-space: nowrap;
       color: #000000;
     }
     .meta-col-sep {
-      width: 10px;
+      width: 8px;
       text-align: center;
       font-weight: 700;
       color: #000000;
@@ -724,26 +704,26 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     .meta-val-cell {
       border-bottom: 1px solid #000000;
       font-weight: 700;
-      padding-left: 4px;
+      padding-left: 3px;
       color: #000000;
     }
     .page-indicator {
       text-align: right;
-      font-size: 9px;
-      padding-top: 2px;
+      font-size: 8.5px;
+      padding-top: 1.5px;
       color: #000000;
     }
 
     /* SHIPMENT DETAILS BOX */
     .shipment-container {
       border: 1.5px solid #000000;
-      margin-top: 4px;
+      margin-top: 3px;
       margin-bottom: 0;
     }
     .shipment-banner {
       font-weight: 800;
-      font-size: 10px;
-      padding: 2px 6px;
+      font-size: 9.5px;
+      padding: 1.5px 5px;
       border-bottom: 1.5px solid #000000;
       background: #ffffff;
       text-transform: uppercase;
@@ -752,16 +732,16 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     .shipment-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 9.5px;
+      font-size: 9px;
       table-layout: fixed;
     }
     .shipment-table td {
       border-right: 1px solid #000000;
       border-bottom: 1px solid #000000;
-      padding: 2.5px 5px;
+      padding: 2px 4px;
       vertical-align: top;
       color: #000000;
-      line-height: 1.35;
+      line-height: 1.3;
       word-break: break-word;
       overflow-wrap: break-word;
     }
@@ -785,8 +765,8 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     .grid-table th {
       border: 1px solid #000000;
       font-weight: 700;
-      font-size: 10px;
-      padding: 3px 3px;
+      font-size: 9.5px;
+      padding: 2.5px 3px;
       background: #ffffff;
       text-align: center;
       line-height: 1.15;
@@ -794,10 +774,11 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     }
     .grid-table td {
       border: 1px solid #000000;
-      font-size: 9.5px;
-      padding: 2.5px 4px;
+      font-size: 9px;
+      padding: 2px 3.5px;
       vertical-align: middle;
       color: #000000;
+      line-height: 1.2;
     }
     .col-sno { text-align: center; }
     .col-service { text-align: left; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -809,39 +790,40 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
     .col-amt-incl { text-align: right; font-weight: 700; }
 
     .filler-data-row td {
-      height: 19px;
+      height: 17px;
       border: 1px solid #000000;
     }
 
-    /* TOTALS ROW */
+    /* TOTALS ROW (SNUG & COMPACT) */
     .totals-row td {
       border: 1px solid #000000;
       border-top: 1.5px solid #000000;
-      padding: 3px 4px;
+      padding: 2.5px 4px;
       vertical-align: bottom;
       font-weight: 700;
+      font-size: 9px;
     }
     .totals-words-cell {
       vertical-align: top !important;
       text-align: left;
     }
     .tax-notes-txt {
-      font-size: 9px;
+      font-size: 8.5px;
       font-weight: 700;
-      margin-bottom: 2px;
+      margin-bottom: 1.5px;
     }
     .words-amt-txt {
-      font-size: 9.5px;
+      font-size: 9px;
       font-weight: 700;
-      line-height: 1.3;
+      line-height: 1.25;
       text-transform: uppercase;
     }
 
     /* TERMS & CONDITIONS */
     .terms-section {
-      margin-top: 5px;
-      font-size: 9.5px;
-      line-height: 1.35;
+      margin-top: 4px;
+      font-size: 9px;
+      line-height: 1.3;
       color: #000000;
     }
     .terms-highlight {
@@ -849,39 +831,94 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       font-weight: 700;
     }
 
-    /* BANK DETAILS & SIGNATURE */
-    .bank-and-sig {
+    /* BANK DETAILS ROW */
+    .bank-details-row {
       display: flex;
-      justify-content: space-between;
-      margin-top: 5px;
-      font-size: 9px;
-      line-height: 1.35;
+      justify-content: flex-start;
+      gap: 24px;
+      margin-top: 4px;
+      font-size: 8.5px;
+      line-height: 1.3;
       color: #000000;
     }
-    .bank-col {
-      width: 44%;
+    .bank-block {
+      flex: 1;
     }
     .bank-title-bold {
       font-weight: 700;
       margin-bottom: 1px;
     }
-    .signature-area {
-      width: 32%;
+
+    /* DUAL SIGNATURES (CUSTOMER & AUTHORISED SIGNATURE + COMPANY STAMP) */
+    .signatures-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-top: 8px;
+      margin-bottom: 3px;
+      page-break-inside: avoid;
+    }
+    .sig-col-left {
+      width: 44%;
+    }
+    .sig-col-right {
+      width: 44%;
       text-align: right;
-      padding-top: 30px;
+    }
+    .sig-space {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stamp-box-area {
+      border: 1px dashed #94a3b8;
+      border-radius: 3px;
+      height: 32px;
+      width: 170px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748b;
+      font-size: 7.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+      background: #fafafa;
+    }
+    .sig-line-customer {
+      border-top: 1px solid #000000;
+      padding-top: 2px;
       font-weight: 700;
-      font-size: 10.5px;
+      font-size: 9px;
       color: #000000;
+      text-align: left;
+    }
+    .sig-line-company {
+      border-top: 1px solid #000000;
+      padding-top: 2px;
+      font-weight: 700;
+      font-size: 9px;
+      color: #000000;
+      text-align: right;
+    }
+    .sig-company-name {
+      font-size: 9px;
+      font-weight: 700;
+      color: #000000;
+      margin-top: 1px;
+      text-align: right;
     }
 
     /* FOOTER BOX */
     .outer-footer-box {
       border: 1.5px solid #000000;
-      margin-top: 6px;
-      padding: 3px 5px;
+      margin-top: 4px;
+      padding: 2.5px 4px;
       text-align: center;
-      font-size: 9px;
-      line-height: 1.3;
+      font-size: 8.5px;
+      line-height: 1.25;
       color: #000000;
     }
     .footer-bold {
@@ -935,23 +972,24 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
 
     <!-- CLIENT & METADATA -->
     <div class="header-details-row">
-      <!-- LEFT: CLIENT BOX -->
+      <!-- LEFT: CUSTOMER DETAILS (Increased width: 58%) -->
       <div class="client-col">
         <div class="underlined-field">
           <span class="to-label">To</span>
           <span class="client-name-bold">${esc(billToName)}</span>
         </div>
         ${billToAddressLines.map((line) => `<div class="underlined-field">${esc(line)}</div>`).join("")}
-        ${Array.from({ length: Math.max(0, 3 - billToAddressLines.length) }).map(() => `<div class="underlined-field">&nbsp;</div>`).join("")}
-        <div class="underlined-field">
-          Ph. ${esc(clientTel)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Fax. ${esc(clientFax)}
+        ${Array.from({ length: Math.max(0, 2 - billToAddressLines.length) }).map(() => `<div class="underlined-field">&nbsp;</div>`).join("")}
+        <div class="underlined-field client-tel-fax-row">
+          <span>Ph. ${esc(clientTel)}</span>
+          <span>Fax. ${esc(clientFax)}</span>
         </div>
         <div class="underlined-field">e-Mail : ${esc(clientEmail)}</div>
         <div class="underlined-field">Tax Reg No. : ${esc(clientTaxRegNo)}</div>
-        <div class="underlined-field">Remarks : ${esc(remarks)}</div>
+        <div class="underlined-field" style="white-space: pre-line;">Remarks : ${esc(remarks)}</div>
       </div>
 
-      <!-- RIGHT: METADATA TABLE -->
+      <!-- RIGHT: METADATA TABLE (Decreased width: 40%) -->
       <div class="meta-col">
         <table class="meta-table">
           <tr>
@@ -1014,10 +1052,10 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       <div class="shipment-banner">${shipmentHeader}</div>
       <table class="shipment-table">
         <colgroup>
-          <col style="width: 32%;" />
+          <col style="width: 30%;" />
           <col style="width: 28%;" />
           <col style="width: 22%;" />
-          <col style="width: 18%;" />
+          <col style="width: 20%;" />
         </colgroup>
         <tr>
           <td><strong>Origin :</strong> ${esc(origin)}</td>
@@ -1037,7 +1075,7 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
           <td colspan="2"><strong>HBL No:</strong> &nbsp;${esc(hblNo)}</td>
         </tr>
         <tr>
-          <td colspan="4"><strong>Remarks:</strong> &nbsp;${esc(remarks)}</td>
+          <td colspan="4" style="white-space: pre-line;"><strong>Remarks:</strong> &nbsp;${esc(remarks)}</td>
         </tr>
       </table>
     </div>
@@ -1091,9 +1129,9 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
       <div>Invoice deemed correct if no query reaches ${esc(displayName)} within 7 days of the Invoice date.</div>
     </div>
 
-    <!-- BANK DETAILS & SIGNATURE -->
-    <div class="bank-and-sig">
-      <div class="bank-col">
+    <!-- BANK DETAILS -->
+    <div class="bank-details-row">
+      <div class="bank-block">
         <div class="bank-title-bold">${esc(rawBeneficiary)}</div>
         <div class="bank-title-bold">${esc(bank1Name)}</div>
         <div>${esc(bank1AcNo)}</div>
@@ -1101,14 +1139,27 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
         <div>${esc(bank1Swift)}</div>
       </div>
 
-      <div class="bank-col" style="padding-top: 10px;">
+      <div class="bank-block" style="padding-top: 12px;">
         <div>${esc(bank2AcNo)}</div>
         <div>${esc(bank2Iban)}</div>
         <div>${esc(bank2Swift)}</div>
       </div>
+    </div>
 
-      <div class="signature-area">
-        ${esc(displayName)}
+    <!-- DUAL SIGNATURES (CUSTOMER & AUTHORISED SIGNATURE + COMPANY STAMP) -->
+    <div class="signatures-row">
+      <div class="sig-col-left">
+        <div class="sig-space"></div>
+        <div class="sig-line-customer">Customer's Signature</div>
+      </div>
+      <div class="sig-col-right">
+        <div class="sig-space">
+          <div class="stamp-box-area">
+            ${meta.stampDataUrl ? `<img src="${esc(meta.stampDataUrl)}" style="max-height: 28px; max-width: 150px; object-fit: contain;" alt="Stamp" />` : `Authorised Signature &amp; Company Stamp`}
+          </div>
+        </div>
+        <div class="sig-line-company">Authorised Signature ( &amp; Company Stamp )</div>
+        <div class="sig-company-name">${esc(displayName)}</div>
       </div>
     </div>
 
@@ -1134,7 +1185,7 @@ export function buildFreightInvoiceHtmlMHDL(rows: FreightInvoiceRow[], meta: Fre
         btn.disabled = true;
       }
       var opt = {
-        margin:       [6, 8, 6, 8],
+        margin:       [6, 7, 6, 7],
         filename:     filename,
         image:        { type: 'jpeg', quality: 0.98 },
         html2canvas:  { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },

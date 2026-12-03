@@ -92,8 +92,8 @@ export const getFinanceDashboardData = async (req: Request, res: Response): Prom
     try {
       const activeCountsRes = await conn.execute(
         `SELECT 
-           COUNT(CASE WHEN DOC_TYPE = 'SI' AND (CANCELED IS NULL OR CANCELED != 'Y') THEN 1 END) AS SALES_INVOICE_COUNT,
-           COUNT(CASE WHEN DOC_TYPE = 'SI' AND CANCELED = 'Y' THEN 1 END) AS SALES_INVOICE_CANCELED_COUNT,
+           COUNT(CASE WHEN DOC_TYPE IN ('SI', 'SV') AND (CANCELED IS NULL OR CANCELED != 'Y') THEN 1 END) AS SALES_INVOICE_COUNT,
+           COUNT(CASE WHEN DOC_TYPE IN ('SI', 'SV') AND CANCELED = 'Y' THEN 1 END) AS SALES_INVOICE_CANCELED_COUNT,
            COUNT(CASE WHEN DOC_TYPE = 'PI' AND (CANCELED IS NULL OR CANCELED != 'Y') THEN 1 END) AS PURCHASE_INVOICE_COUNT,
            COUNT(CASE WHEN DOC_TYPE = 'PI' AND CANCELED = 'Y' THEN 1 END) AS PURCHASE_INVOICE_CANCELED_COUNT,
            COUNT(CASE WHEN DOC_TYPE = 'BP' AND (CANCELED IS NULL OR CANCELED != 'Y') THEN 1 END) AS BANK_PAYMENT_COUNT,
@@ -151,38 +151,53 @@ export const getFinanceDashboardData = async (req: Request, res: Response): Prom
              NVL(MAX(a.AC_NAME), i.AC_CODE) AS AC_NAME,
              i.INV_NO,
              MAX(NVL(i.INV_DATE, i.DOC_DATE)) AS INV_DATE,
-             MAX(NVL(i.DUE_DATE, NVL(i.INV_DATE, i.DOC_DATE))) AS DUE_DATE,
+             MAX(NVL(i.DUE_DATE, NVL(i.INV_DATE, i.DOC_DATE) + NVL(a.CREDIT_PERIOD, 0))) AS DUE_DATE,
              SUM(NVL(i.LCUR_AMOUNT, i.AMOUNT) * NVL(i.SIGN_IND, 1)) AS OUTSTANDING_LCUR,
              MAX(i.DOC_TYPE) AS DOC_TYPE,
              i.DIV_CODE
-           FROM TR_AC_INVDETAIL i
+           FROM VW_AC_FINANCE_INVDETAIL i
            LEFT JOIN MS_ACCODES a 
              ON a.COMPANY_CODE = i.COMPANY_CODE 
             AND a.AC_CODE = i.AC_CODE
            WHERE i.COMPANY_CODE = :companyCode
              AND (:divCode IS NULL OR i.DIV_CODE = :divCode)
            GROUP BY i.COMPANY_CODE, i.AC_CODE, i.INV_NO, i.DIV_CODE
-           HAVING SUM(NVL(i.LCUR_AMOUNT, i.AMOUNT) * NVL(i.SIGN_IND, 1)) <> 0
+           HAVING ROUND(SUM(NVL(i.LCUR_AMOUNT, i.AMOUNT) * NVL(i.SIGN_IND, 1)), 2) <> 0
          ),
          PARTY_CLASSIFIED AS (
            SELECT 
              CASE 
+               WHEN AC_CODE LIKE '1%' THEN 'CUSTOMER'
+               WHEN AC_CODE LIKE '2%' THEN 'SUPPLIER'
                WHEN OUTSTANDING_LCUR > 0 THEN 'CUSTOMER' 
                ELSE 'SUPPLIER' 
              END AS PARTY_TYPE,
              AC_CODE,
              AC_NAME,
              COUNT(DISTINCT INV_NO) AS OPEN_INVOICE_COUNT,
-             SUM(ABS(OUTSTANDING_LCUR)) AS OUTSTANDING_AMOUNT,
+             SUM(CASE 
+               WHEN AC_CODE LIKE '1%' THEN OUTSTANDING_LCUR
+               WHEN AC_CODE LIKE '2%' THEN -OUTSTANDING_LCUR
+               ELSE ABS(OUTSTANDING_LCUR)
+             END) AS OUTSTANDING_AMOUNT,
              SUM(CASE 
                    WHEN DUE_DATE < TRUNC(SYSDATE) 
-                   THEN ABS(OUTSTANDING_LCUR) 
+                   THEN CASE 
+                     WHEN AC_CODE LIKE '1%' THEN OUTSTANDING_LCUR
+                     WHEN AC_CODE LIKE '2%' THEN -OUTSTANDING_LCUR
+                     ELSE ABS(OUTSTANDING_LCUR)
+                   END
                    ELSE 0 
                  END) AS OVERDUE_AMOUNT,
              MIN(NVL(DUE_DATE, INV_DATE)) AS OLDEST_DUE_DATE
            FROM INV_BALANCES
            GROUP BY 
-             CASE WHEN OUTSTANDING_LCUR > 0 THEN 'CUSTOMER' ELSE 'SUPPLIER' END,
+             CASE 
+               WHEN AC_CODE LIKE '1%' THEN 'CUSTOMER'
+               WHEN AC_CODE LIKE '2%' THEN 'SUPPLIER'
+               WHEN OUTSTANDING_LCUR > 0 THEN 'CUSTOMER' 
+               ELSE 'SUPPLIER' 
+             END,
              AC_CODE,
              AC_NAME
          ),
@@ -208,19 +223,23 @@ export const getFinanceDashboardData = async (req: Request, res: Response): Prom
       const exposureTotals = await conn.execute(
         `WITH INV_BALANCES AS (
            SELECT 
+             i.AC_CODE,
              SUM(NVL(i.LCUR_AMOUNT, i.AMOUNT) * NVL(i.SIGN_IND, 1)) AS OUTSTANDING_LCUR,
-             MAX(NVL(i.DUE_DATE, NVL(i.INV_DATE, i.DOC_DATE))) AS DUE_DATE
-           FROM TR_AC_INVDETAIL i
+             MAX(NVL(i.DUE_DATE, NVL(i.INV_DATE, i.DOC_DATE) + NVL(a.CREDIT_PERIOD, 0))) AS DUE_DATE
+           FROM VW_AC_FINANCE_INVDETAIL i
+           LEFT JOIN MS_ACCODES a
+             ON a.COMPANY_CODE = i.COMPANY_CODE
+            AND a.AC_CODE = i.AC_CODE
            WHERE i.COMPANY_CODE = :companyCode
              AND (:divCode IS NULL OR i.DIV_CODE = :divCode)
            GROUP BY i.COMPANY_CODE, i.AC_CODE, i.INV_NO, i.DIV_CODE
-           HAVING SUM(NVL(i.LCUR_AMOUNT, i.AMOUNT) * NVL(i.SIGN_IND, 1)) <> 0
+           HAVING ROUND(SUM(NVL(i.LCUR_AMOUNT, i.AMOUNT) * NVL(i.SIGN_IND, 1)), 2) <> 0
          )
          SELECT 
-           NVL(SUM(CASE WHEN OUTSTANDING_LCUR > 0 THEN OUTSTANDING_LCUR ELSE 0 END), 0) AS RECEIVABLE_OUTSTANDING,
-           NVL(SUM(CASE WHEN OUTSTANDING_LCUR > 0 AND DUE_DATE < TRUNC(SYSDATE) THEN OUTSTANDING_LCUR ELSE 0 END), 0) AS RECEIVABLE_OVERDUE,
-           NVL(SUM(CASE WHEN OUTSTANDING_LCUR < 0 THEN ABS(OUTSTANDING_LCUR) ELSE 0 END), 0) AS PAYABLE_OUTSTANDING,
-           NVL(SUM(CASE WHEN OUTSTANDING_LCUR < 0 AND DUE_DATE < TRUNC(SYSDATE) THEN ABS(OUTSTANDING_LCUR) ELSE 0 END), 0) AS PAYABLE_OVERDUE
+           NVL(SUM(CASE WHEN AC_CODE LIKE '1%' OR (AC_CODE NOT LIKE '2%' AND OUTSTANDING_LCUR > 0) THEN OUTSTANDING_LCUR ELSE 0 END), 0) AS RECEIVABLE_OUTSTANDING,
+           NVL(SUM(CASE WHEN (AC_CODE LIKE '1%' OR (AC_CODE NOT LIKE '2%' AND OUTSTANDING_LCUR > 0)) AND DUE_DATE < TRUNC(SYSDATE) THEN OUTSTANDING_LCUR ELSE 0 END), 0) AS RECEIVABLE_OVERDUE,
+           NVL(SUM(CASE WHEN AC_CODE LIKE '2%' OR (AC_CODE NOT LIKE '1%' AND OUTSTANDING_LCUR < 0) THEN -OUTSTANDING_LCUR ELSE 0 END), 0) AS PAYABLE_OUTSTANDING,
+           NVL(SUM(CASE WHEN (AC_CODE LIKE '2%' OR (AC_CODE NOT LIKE '1%' AND OUTSTANDING_LCUR < 0)) AND DUE_DATE < TRUNC(SYSDATE) THEN -OUTSTANDING_LCUR ELSE 0 END), 0) AS PAYABLE_OVERDUE
          FROM INV_BALANCES`,
         { companyCode, divCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
@@ -404,16 +423,16 @@ export const getFinanceDashboardData = async (req: Request, res: Response): Prom
       // Known currency symbols map (clean UTF-8)
       const KNOWN_SYMBOLS: Record<string, string> = {
         INR: "₹",
-        OMR: "ر.ع.",
-        AED: "د.إ",
+        OMR: "OMR",
+        AED: "AED",
         USD: "$",
         EUR: "€",
         GBP: "£",
-        SAR: "ر.س",
-        QAR: "ر.ق",
-        KWD: "د.ك",
-        KD: "د.ك",
-        BHD: "ب.د",
+        SAR: "SAR",
+        QAR: "QAR",
+        KWD: "KWD",
+        KD: "KWD",
+        BHD: "BHD",
         JPY: "¥",
         CNY: "¥",
         SGD: "S$",
@@ -421,8 +440,8 @@ export const getFinanceDashboardData = async (req: Request, res: Response): Prom
         AUD: "A$",
       };
 
-      if (!currencySymbol && KNOWN_SYMBOLS[currencyCode]) {
-        currencySymbol = KNOWN_SYMBOLS[currencyCode];
+      if (!currencySymbol || !/^[A-Za-z0-9$€£¥₹\s]+$/.test(currencySymbol.trim())) {
+        currencySymbol = KNOWN_SYMBOLS[currencyCode] || currencyCode;
       }
 
       // Decimals precision determination:
@@ -441,7 +460,7 @@ export const getFinanceDashboardData = async (req: Request, res: Response): Prom
     } catch (currencyError) {
       console.warn("Finance dashboard currency lookup unavailable:", currencyError);
       if (!currencyCode) currencyCode = "OMR";
-      if (!currencySymbol) currencySymbol = currencyCode === "INR" ? "₹" : (currencyCode === "OMR" ? "ر.ع." : currencyCode);
+      if (!currencySymbol) currencySymbol = currencyCode === "INR" ? "₹" : currencyCode;
       if (currencyDecimals == null) currencyDecimals = currencyCode === "OMR" ? 3 : 2;
     }
 
@@ -451,11 +470,29 @@ export const getFinanceDashboardData = async (req: Request, res: Response): Prom
 
     try {
       const pRes = await conn.execute(
-        `SELECT DISTINCT FY_PERIOD FROM VW_AC_HEADER_SEARCH WHERE COMPANY_CODE = :companyCode AND FY_PERIOD IS NOT NULL ORDER BY FY_PERIOD DESC`,
+        `SELECT DISTINCT FY_PERIOD
+         FROM (
+           SELECT FY_PERIOD FROM MS_FY_PERIOD
+           WHERE (TRIM(UPPER(COMPANY_CODE)) = TRIM(UPPER(:companyCode)) OR UPPER(TRIM(COMPANY_CODE)) = 'ALL' OR COMPANY_CODE IS NULL)
+             AND FY_PERIOD IS NOT NULL
+             AND UPPER(TRIM(FY_PERIOD)) NOT IN ('ALL', 'ALL PERIODS')
+           UNION
+           SELECT FY_PERIOD FROM VW_AC_HEADER_SEARCH
+           WHERE TRIM(UPPER(COMPANY_CODE)) = TRIM(UPPER(:companyCode))
+             AND FY_PERIOD IS NOT NULL
+             AND UPPER(TRIM(FY_PERIOD)) NOT IN ('ALL', 'ALL PERIODS')
+           UNION
+           SELECT '226' AS FY_PERIOD FROM DUAL
+         )
+         ORDER BY FY_PERIOD DESC`,
+
         { companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
-      availableFyPeriods = (pRes.rows || []).map((r: any) => String(r.FY_PERIOD));
+      availableFyPeriods = (pRes.rows || []).map((r: any) => String(r.FY_PERIOD)).filter(Boolean);
+      if (!availableFyPeriods.length) {
+        availableFyPeriods = ['226', '225', '227'];
+      }
 
       try {
         const dRes = await conn.execute(

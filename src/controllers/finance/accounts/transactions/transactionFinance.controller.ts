@@ -638,11 +638,39 @@ export const getDefaultTransactionDetails = async (req: RequestWithUser, res: Re
 export async function initializeCompanyFinanceSetup(
   conn: oracledb.Connection,
   newCompany: string,
+  sourceCompany = 'BSG',
+  currency?: string
+): Promise<{ success: boolean; details: Record<string, any> }> {
+  try {
+    const result: any = await conn.execute(
+      `BEGIN PROC_INITIALIZE_COMPANY_FINANCE_SETUP(:p_new_company, :p_source_company, :p_currency, 'ADMIN', :p_status, :p_message); END;`,
+      {
+        p_new_company: newCompany,
+        p_source_company: sourceCompany,
+        p_currency: currency || null,
+        p_status: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
+        p_message: { dir: oracledb.BIND_OUT, type: oracledb.STRING }
+      }
+    );
+    const status = result.outBinds?.p_status;
+    const message = result.outBinds?.p_message;
+    return {
+      success: status !== 'ERROR',
+      details: { message }
+    };
+  } catch (err: any) {
+    return { success: false, details: { error: err.message } };
+  }
+}
+
+export async function initializeCompanyGeneralMasters(
+  conn: oracledb.Connection,
+  newCompany: string,
   sourceCompany = 'BSG'
 ): Promise<{ success: boolean; details: Record<string, any> }> {
   try {
     const result: any = await conn.execute(
-      `BEGIN PROC_INITIALIZE_COMPANY_FINANCE_SETUP(:p_new_company, :p_source_company, 'ADMIN', :p_status, :p_message); END;`,
+      `BEGIN PROC_INITIALIZE_COMPANY_GENERAL_MASTERS(:p_new_company, :p_source_company, 'ADMIN', :p_status, :p_message); END;`,
       {
         p_new_company: newCompany,
         p_source_company: sourceCompany,
@@ -744,6 +772,7 @@ export const getCompanyInfo = async (req: RequestWithUser, res: Response): Promi
     let companyBaseCurr = "";
     let lcurDecimalNos: number | null = null;
     let amountDecimalNos: number | null = null;
+    let priceDecimalNos: number | null = null;
 
     try {
       const compInfoRes: any = await conn.execute(
@@ -758,7 +787,7 @@ export const getCompanyInfo = async (req: RequestWithUser, res: Response): Promi
 
       const acSetupRes: any = await conn.execute(
         `SELECT BASE_CURR_CODE, AMOUNT_DECIMAL_NOS, LCUR_DECIMAL_NOS,
-                FINANCIAL_YR_START, FINANCIAL_YR_END, DOC_EDIT_FROM, DOC_EDIT_TO, DOC_DATE_EDITABLE
+                FINANCIAL_YR_START, FINANCIAL_YR_END, DOC_EDIT_FROM, DOC_EDIT_TO, DOC_DATE_EDITABLE,PRICE_DECIMAL_NOS
          FROM MS_AC_SETUP
          WHERE TRIM(UPPER(COMPANY_CODE)) = TRIM(UPPER(:cc))
            AND ROWNUM = 1`,
@@ -770,6 +799,7 @@ export const getCompanyInfo = async (req: RequestWithUser, res: Response): Promi
         if (acRow.BASE_CURR_CODE) companyBaseCurr = String(acRow.BASE_CURR_CODE).trim().toUpperCase();
         if (acRow.LCUR_DECIMAL_NOS != null) lcurDecimalNos = Number(acRow.LCUR_DECIMAL_NOS);
         if (acRow.AMOUNT_DECIMAL_NOS != null) amountDecimalNos = Number(acRow.AMOUNT_DECIMAL_NOS);
+        if (acRow.PRICE_DECIMAL_NOS != null) priceDecimalNos = Number(acRow.PRICE_DECIMAL_NOS);
         normalizedData.financial_yr_start = acRow.FINANCIAL_YR_START || null;
         normalizedData.financial_yr_end = acRow.FINANCIAL_YR_END || null;
         normalizedData.doc_edit_from = acRow.DOC_EDIT_FROM || null;
@@ -800,8 +830,8 @@ export const getCompanyInfo = async (req: RequestWithUser, res: Response): Promi
       console.warn("[getCompanyInfo] Currency/Decimal enrichment warning:", e);
     }
 
-    const effectiveCurr = companyCurrency || companyBaseCurr || normalizedData.currency || normalizedData.base_curr_code || "INR";
-    let effectiveDecimals = amountDecimalNos ?? lcurDecimalNos ?? normalizedData.amount_decimal_nos ?? normalizedData.lcur_decimal_nos;
+    const effectiveCurr = companyBaseCurr || companyCurrency || normalizedData.base_curr_code || normalizedData.currency || "INR";
+    let effectiveDecimals = amountDecimalNos ?? lcurDecimalNos ?? normalizedData.amount_decimal_nos ?? normalizedData.lcur_decimal_nos ?? normalizedData.priceDecimalNos;
     if (effectiveDecimals == null || isNaN(effectiveDecimals)) {
       if (["OMR", "BHD", "KWD"].includes(effectiveCurr)) {
         effectiveDecimals = 3;
@@ -815,6 +845,7 @@ export const getCompanyInfo = async (req: RequestWithUser, res: Response): Promi
     normalizedData.decimals = Number(effectiveDecimals);
     normalizedData.lcur_decimal_nos = Number(effectiveDecimals);
     normalizedData.amount_decimal_nos = Number(effectiveDecimals);
+    normalizedData.price_decimal_nos = Number(priceDecimalNos ?? effectiveDecimals);
     normalizedData.tax_treatment_labels = await getCompanyTaxLabels(conn, companyCode);
 
     res.json({ success: true, data: normalizedData });
@@ -827,16 +858,42 @@ export const initializeCompanyFinance = async (req: RequestWithUser, res: Respon
     conn = await getConn(req);
     const targetCompany = String(req.body.company_code || req.user.company_code || '').trim();
     const sourceCompany = String(req.body.source_company || 'BSG').trim();
+    const currency = req.body.currency ? String(req.body.currency).trim().toUpperCase() : undefined;
 
     if (!targetCompany) {
       res.status(400).json({ success: false, message: 'company_code is required' });
       return;
     }
 
-    const initResult = await initializeCompanyFinanceSetup(conn, targetCompany, sourceCompany);
+    const initResult = await initializeCompanyFinanceSetup(conn, targetCompany, sourceCompany, currency);
     res.json({
       success: true,
       message: `Finance setup successfully initialized for company ${targetCompany}`,
+      data: initResult.details,
+    });
+  } catch (err) {
+    sendError(res, err);
+  } finally {
+    await closeConn(conn);
+  }
+};
+
+export const initializeCompanyGeneralMastersHandler = async (req: RequestWithUser, res: Response): Promise<void> => {
+  let conn: oracledb.Connection | undefined;
+  try {
+    conn = await getConn(req);
+    const targetCompany = String(req.body.company_code || req.user.company_code || '').trim();
+    const sourceCompany = String(req.body.source_company || 'BSG').trim();
+
+    if (!targetCompany) {
+      res.status(400).json({ success: false, message: 'company_code is required' });
+      return;
+    }
+
+    const initResult = await initializeCompanyGeneralMasters(conn, targetCompany, sourceCompany);
+    res.json({
+      success: true,
+      message: `General masters successfully initialized for company ${targetCompany}`,
       data: initResult.details,
     });
   } catch (err) {
@@ -1287,6 +1344,17 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
     if (!list.length) { res.status(400).json({ success: false, message: 'At least one invoice number is required' }); return; }
     conn = await getConn(req);
 
+    const baseCurrResult = await conn.execute(
+      `SELECT BASE_CURR_CODE
+       FROM MS_AC_SETUP
+       WHERE TRIM(UPPER(COMPANY_CODE)) = TRIM(UPPER(:cc))
+         AND ROWNUM = 1`,
+      { cc: req.user.company_code },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const baseCurrRow = baseCurrResult.rows?.[0] as { BASE_CURR_CODE?: string } | undefined;
+    const companyBaseCurr = String(baseCurrRow?.BASE_CURR_CODE || '').trim().toUpperCase();
+
     const isPayment = doc_type === 'BP' || doc_type === 'CP' || doc_type === 'PI' || doc_type === 'PO' || doc_type === 'DN';
     const isReceipt = doc_type === 'BR' || doc_type === 'CR' || doc_type === 'SI' || doc_type === 'SV' || doc_type === 'CN' || doc_type === 'IV';
 
@@ -1298,6 +1366,7 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
       ac: ac_code ? String(ac_code).trim() : '',
       is_payment: isPayment ? 1 : 0,
       is_receipt: isReceipt ? 1 : 0,
+      base_curr: companyBaseCurr,
       exclude_doc_no: exclude_doc_no ? String(exclude_doc_no).trim() : null,
     };
     list.forEach((n, i) => (binds[`inv${i}`] = n.trim().toUpperCase()));
@@ -1311,6 +1380,58 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
            h.doc_no AS inv_no,
            h.ref_no,
            NVL(h.canceled, 'N') AS canceled,
+           NVL(h.curr_code, :base_curr) AS curr_code,
+           NVL(h.ex_rate, 1) AS ex_rate,
+           CASE 
+             WHEN h.curr_code IS NOT NULL AND TRIM(UPPER(h.curr_code)) <> :base_curr THEN
+               NVL((
+                 SELECT MAX(ABS(NVL(invd.amount_origin, invd.amount)))
+                 FROM TR_AC_INVDETAIL invd
+                 WHERE invd.company_code = h.company_code
+                   AND invd.doc_type     = h.doc_type
+                   AND invd.doc_no       = h.doc_no
+                   AND invd.indicator_origin = 'Y'
+               ), NVL((
+                 SELECT ABS(NVL(d.amount, d.lcur_amount))
+                 FROM TR_AC_DETAIL d
+                 WHERE d.company_code = h.company_code
+                   AND d.doc_type     = h.doc_type
+                   AND d.doc_no       = h.doc_no
+                   AND d.serial_no    = 9001
+               ), (
+                 SELECT NVL(SUM(CASE WHEN d.ac_code = h.ac_code THEN ABS(NVL(d.amount, d.lcur_amount)) END),
+                            SUM(ABS(NVL(d.amount, d.lcur_amount))) / 2)
+                 FROM TR_AC_DETAIL d
+                 WHERE d.company_code = h.company_code
+                   AND d.doc_type     = h.doc_type
+                   AND d.doc_no       = h.doc_no
+                   AND d.serial_no    <> 9001
+               )))
+             ELSE
+               NVL((
+                 SELECT MAX(ABS(NVL(invd.lcur_amount, invd.amount_origin)))
+                 FROM TR_AC_INVDETAIL invd
+                 WHERE invd.company_code = h.company_code
+                   AND invd.doc_type     = h.doc_type
+                   AND invd.doc_no       = h.doc_no
+                   AND invd.indicator_origin = 'Y'
+               ), NVL((
+                 SELECT ABS(NVL(d.lcur_amount, d.amount))
+                 FROM TR_AC_DETAIL d
+                 WHERE d.company_code = h.company_code
+                   AND d.doc_type     = h.doc_type
+                   AND d.doc_no       = h.doc_no
+                   AND d.serial_no    = 9001
+               ), (
+                 SELECT NVL(SUM(CASE WHEN d.ac_code = h.ac_code THEN ABS(NVL(d.lcur_amount, d.amount)) END),
+                            SUM(ABS(NVL(d.lcur_amount, d.amount))) / 2)
+                 FROM TR_AC_DETAIL d
+                 WHERE d.company_code = h.company_code
+                   AND d.doc_type     = h.doc_type
+                   AND d.doc_no       = h.doc_no
+                   AND d.serial_no    <> 9001
+               )))
+           END AS original_amount,
            NVL((
              SELECT MAX(ABS(NVL(invd.lcur_amount, invd.amount_origin)))
              FROM TR_AC_INVDETAIL invd
@@ -1325,17 +1446,9 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
                AND d.doc_type     = h.doc_type
                AND d.doc_no       = h.doc_no
                AND d.serial_no    = 9001
-           ), (
-             SELECT NVL(SUM(CASE WHEN d.ac_code = h.ac_code THEN ABS(NVL(d.lcur_amount, d.amount)) END),
-                        SUM(ABS(NVL(d.lcur_amount, d.amount))) / 2)
-             FROM TR_AC_DETAIL d
-             WHERE d.company_code = h.company_code
-               AND d.doc_type     = h.doc_type
-               AND d.doc_no       = h.doc_no
-               AND d.serial_no    <> 9001
-           ))) AS original_amount,
+           ), 0)) AS lcur_original_amount,
            NVL((
-             SELECT SUM(ABS(d.lcur_amount)) 
+             SELECT SUM(ABS(d.lcur_amount))
              FROM TR_AC_INVDETAIL d 
              JOIN TR_AC_HEADER pay_h
                ON pay_h.company_code = d.company_code
@@ -1346,17 +1459,17 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
                AND d.div_code     = h.div_code 
                AND (d.ac_code = h.ac_code OR pay_h.ac_code = h.ac_code)
                AND (
-                 (h.doc_type IN ('PI', 'PO') AND pay_h.doc_type IN ('BP', 'CP', 'PJV', 'DN', 'JV', 'UJV', 'CN'))
-                 OR (h.doc_type IN ('SI', 'SV', 'IV') AND pay_h.doc_type IN ('BR', 'CR', 'RJV', 'CN', 'JV', 'UJV', 'DN'))
+                 (h.doc_type IN ('PI', 'PO') AND pay_h.doc_type IN ('BP', 'CP', 'PJV', 'DN', 'JV', 'UJV', 'CN', 'EJV'))
+                 OR (h.doc_type IN ('SI', 'SV', 'IV') AND pay_h.doc_type IN ('BR', 'CR', 'RJV', 'CN', 'JV', 'UJV', 'DN', 'EJV'))
                  OR (h.doc_type NOT IN ('PI', 'PO', 'SI', 'SV', 'IV'))
                )
-               AND (d.inv_no = h.doc_no OR (h.ref_no IS NOT NULL AND d.inv_no = h.ref_no)) 
+               AND (TRIM(d.inv_no) = TRIM(h.doc_no) OR (h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(h.ref_no))) 
                AND NVL(d.indicator_origin, 'N') = 'N'
                AND (:exclude_doc_no IS NULL OR d.doc_no <> :exclude_doc_no)
-           ), 0) AS paid_amount
+           ), 0) AS lcur_paid_amount
          FROM TR_AC_HEADER h
          WHERE h.company_code = :cc 
-           AND (:dc IS NULL OR :dc = '' OR :dc = '*' OR h.div_code = :dc) 
+           AND (:dc IS NULL OR :dc = '' OR :dc = '*' OR UPPER(:dc) = 'ALL' OR h.div_code = :dc) 
            AND (:has_ac = 0 OR h.ac_code = :ac OR EXISTS (
              SELECT 1 FROM TR_AC_DETAIL d2 
              WHERE d2.company_code = h.company_code 
@@ -1406,7 +1519,13 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
         }
 
         const org = Number(r.ORIGINAL_AMOUNT || 0);
-        const pd = Number(r.PAID_AMOUNT || 0);
+        const exRate = Number(r.EX_RATE || 1);
+        const currCode = String(r.CURR_CODE || companyBaseCurr).trim();
+        const isForeign = currCode && currCode.toUpperCase() !== companyBaseCurr;
+        const lcurOrg = Number(r.LCUR_ORIGINAL_AMOUNT || (org * exRate));
+        const lcurPd = Number(r.LCUR_PAID_AMOUNT || 0);
+        const lcurOut = Math.max(0, lcurOrg - lcurPd);
+        const pd = isForeign ? (lcurOrg > 0 ? (lcurPd / lcurOrg) * org : (exRate > 0 ? lcurPd / exRate : lcurPd)) : lcurPd;
         const out = Math.max(0, org - pd);
         const resObj = {
           inv_no: vendorBillNo,
@@ -1415,10 +1534,28 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
           original_amount: org,
           paid_amount: pd,
           outstanding_amount: out,
+          curr_code: currCode,
+          base_curr_code: companyBaseCurr,
+          ex_rate: exRate,
+          c_curr_code_origin: currCode,
+          c_ex_rate_origin: exRate,
+          lcur_original_amount: lcurOrg,
+          lcur_paid_amount: lcurPd,
+          lcur_outstanding: lcurOut,
           payment_percentage: org > 0 ? Math.round((pd / org) * 10000) / 100 : 0,
-          is_fully_paid: out <= 0.001,
+          is_fully_paid: out <= 0.01 || lcurOut <= 0.01,
           is_cancelled: false,
         };
+        const cleanDoc = String(r.INV_NO || '').trim();
+        const cleanRef = String(r.REF_NO || '').trim();
+        if (cleanDoc) {
+          found[cleanDoc] = resObj;
+          found[cleanDoc.toUpperCase()] = resObj;
+        }
+        if (cleanRef) {
+          found[cleanRef] = resObj;
+          found[cleanRef.toUpperCase()] = resObj;
+        }
         if (r.INV_NO) {
           found[r.INV_NO] = resObj;
           found[String(r.INV_NO).toUpperCase()] = resObj;
@@ -1460,7 +1597,7 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
              ON h.company_code = inv.company_code
             AND (h.doc_no       = inv.doc_no OR h.doc_no = inv.inv_no)
            WHERE inv.company_code = :cc 
-             AND (:dc IS NULL OR :dc = '' OR :dc = '*' OR inv.div_code = :dc) 
+             AND (:dc IS NULL OR :dc = '' OR :dc = '*' OR UPPER(:dc) = 'ALL' OR inv.div_code = :dc) 
              AND NVL(h.canceled, 'N') = 'N'
              AND (:has_ac = 0 OR inv.ac_code = :ac OR h.ac_code = :ac)
              AND (
@@ -1471,6 +1608,7 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
              AND (
                UPPER(TRIM(inv.inv_no)) IN (${missingPlaceholders}) 
                OR (inv.doc_no IS NOT NULL AND UPPER(TRIM(inv.doc_no)) IN (${missingPlaceholders}))
+               OR (h.ref_no IS NOT NULL AND UPPER(TRIM(h.ref_no)) IN (${missingPlaceholders}))
              )
            GROUP BY inv.inv_no`,
           missingBinds,
@@ -2115,6 +2253,26 @@ export const createChequePaymentDocument = async (req: RequestWithUser, res: Res
       { cc: req.user.company_code, dt: h.doc_type, dn: doc_no, lu: req.user.loginid }
     );
     await finalizeLegacyPosting(conn, req, h.doc_type, String(doc_no));
+
+    // PowerBuilder SP_AUTO_CREATE_JV compliance: Mark AUTO_REVERSE = 'Y' on reversal & source provisional JV
+    if (h.doc_type === 'RJV') {
+      try {
+        await conn.execute(
+          `UPDATE TR_AC_HEADER SET AUTO_REVERSE = 'Y' WHERE COMPANY_CODE = :cc AND DOC_TYPE = 'RJV' AND (DOC_NO = :dn OR TO_CHAR(DOC_NO) = :dn)`,
+          { cc: req.user.company_code, dn: String(doc_no) }
+        );
+        const refDoc = String(h.ref_doc_no || (req.body as any).ref_no || '').trim();
+        if (refDoc) {
+          await conn.execute(
+            `UPDATE TR_AC_HEADER SET AUTO_REVERSE = 'Y' WHERE COMPANY_CODE = :cc AND DOC_TYPE IN ('RJV', 'PJV') AND (DOC_NO = :rn OR TO_CHAR(DOC_NO) = :rn)`,
+            { cc: req.user.company_code, rn: refDoc }
+          );
+        }
+      } catch (revErr) {
+        console.warn('Failed to update AUTO_REVERSE flags on RJV creation:', revErr);
+      }
+    }
+
     await conn.commit();
 
     console.log(`Created document ${h.doc_type} ${doc_no} with ${detail.length} detail rows, ${children.invoice?.length ?? 0} invoice rows, ${children.job?.length ?? 0} job rows and ${children.expense?.length ?? 0} expense rows`);
@@ -3254,12 +3412,36 @@ export const getCompanyFinanceSetup = async (req: RequestWithUser, res: Response
       (p: any) => p && p.FY_PERIOD && String(p.FY_PERIOD).trim().toLowerCase() !== "all" && p.DATE_FROM && p.DATE_TO
     );
 
+    // Query standard tax percentages from MS_TAX_COMPNTCATEGORY
+    let salesTax = 15;
+    let purchTax = 15;
+    try {
+      const taxRes = await conn.execute(
+        `SELECT TX_COMPNTCAT_CODE, TX_PERCNT FROM MS_TAX_COMPNTCATEGORY WHERE COMPANY_CODE = :cc AND TX_COMPNTCAT_CODE IN ('11100', '10100')`,
+        { cc: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      (taxRes.rows as any[])?.forEach((r) => {
+        if (r.TX_COMPNTCAT_CODE === '11100' && r.TX_PERCNT != null) salesTax = Number(r.TX_PERCNT);
+        if (r.TX_COMPNTCAT_CODE === '10100' && r.TX_PERCNT != null) purchTax = Number(r.TX_PERCNT);
+      });
+      if ((setupRows[0] as any)?.TAX_PERC != null) {
+        salesTax = Number((setupRows[0] as any).TAX_PERC);
+      }
+    } catch (taxErr) {
+      console.warn("Could not fetch tax rates from MS_TAX_COMPNTCATEGORY:", taxErr);
+    }
+
     res.json({
       success: true,
       data: {
         company_info: compRows[0] || null,
         ac_setup: setupRows[0] || null,
-        fy_periods: filteredFyPeriods
+        fy_periods: filteredFyPeriods,
+        tax_setup: {
+          std_sales_tax_perc: salesTax,
+          std_purchase_tax_perc: purchTax
+        }
       }
     });
   } catch (err) {
@@ -3280,8 +3462,8 @@ export const saveCompanyFinanceSetup = async (req: RequestWithUser, res: Respons
     if (body.base_curr_code) {
       const currCode = String(body.base_curr_code).trim().toUpperCase();
       const currCheck = await conn.execute(
-        `SELECT COUNT(*) AS CNT FROM MS_CURRENCY WHERE UPPER(CURR_CODE) = :curr_code`,
-        { curr_code: currCode },
+        `SELECT COUNT(*) AS CNT FROM MS_CURRENCY WHERE TRIM(UPPER(CURR_CODE)) = :curr_code AND COMPANY_CODE = :company`,
+        { curr_code: currCode, company: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
       const cnt = (currCheck.rows as any[])?.[0]?.CNT || 0;
@@ -3392,6 +3574,37 @@ export const saveCompanyFinanceSetup = async (req: RequestWithUser, res: Respons
       return;
     }
 
+    // Keep onboarding and new-document defaults aligned with Finance Setup.
+    // Never rewrite currency on existing vouchers or account balances.
+    if (body.base_curr_code) {
+      const currency = String(body.base_curr_code).trim().toUpperCase();
+      await conn.execute(`UPDATE MS_COMPANY SET CURR_CODE=:currency WHERE COMPANY_CODE=:company`, {currency, company:companyCode});
+      await conn.execute(`UPDATE MS_AC_SETUP_DOC SET CURR_CODE=:currency WHERE COMPANY_CODE=:company`, {currency, company:companyCode});
+    }
+    // Save Standard Tax rates to MS_TAX_COMPNTCATEGORY and MS_AC_SETUP
+    if (body.std_sales_tax_perc != null || body.std_purchase_tax_perc != null) {
+      if (body.std_sales_tax_perc != null) {
+        const salesPerc = Number(body.std_sales_tax_perc);
+        await conn.execute(
+          `UPDATE MS_TAX_COMPNTCATEGORY SET TX_PERCNT = :perc WHERE COMPANY_CODE = :cc AND TX_COMPNTCAT_CODE = '11100'`,
+          { perc: salesPerc, cc: companyCode }
+        );
+        await conn.execute(
+          `UPDATE MS_AC_SETUP SET TAX_PERC = :perc WHERE COMPANY_CODE = :cc`,
+          { perc: salesPerc, cc: companyCode }
+        );
+      }
+      if (body.std_purchase_tax_perc != null) {
+        const purchPerc = Number(body.std_purchase_tax_perc);
+        await conn.execute(
+          `UPDATE MS_TAX_COMPNTCATEGORY SET TX_PERCNT = :perc WHERE COMPANY_CODE = :cc AND TX_COMPNTCAT_CODE = '10100'`,
+          { perc: purchPerc, cc: companyCode }
+        );
+      }
+      await conn.commit();
+    }
+
+    await conn.commit();
     res.json({
       success: true,
       message: message || 'Company finance setup updated successfully'

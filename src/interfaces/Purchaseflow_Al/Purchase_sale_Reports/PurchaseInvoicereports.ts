@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, numberToWords, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -17,7 +17,7 @@ interface ReqParams {
   doc_no: string;
 }
 
-// ─── DB helpers (same as PoOrderRegisterReport.ts) ─────────────────────────
+
 
 async function getConn(req: RequestWithUser): Promise<oracledb.Connection> {
   let tenantId = getCurrentTenantId();
@@ -77,6 +77,35 @@ function amtFmt(value: unknown): string {
   if (!Number.isFinite(n)) return "0.00";
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+// ─── Boxed header helpers (same markup the frontend PDF already understands) ─
+
+type KvPair = [string, string];
+
+/** One boxed table: light-blue title row + "Label : value" rows (values bold). */
+function kvBoxHtml(title: string, pairs: KvPair[], cls = ""): string {
+  const rows = pairs
+    .map(([k, v]) => "<tr><td>" + escapeHtml(k) + "</td><td>:</td><td><b>" + escapeHtml(v || "-") + "</b></td></tr>")
+    .join("");
+  return (
+    '<table class="pr-kv-box ' + cls + '">' +
+    '<thead><tr><th colspan="3">' + escapeHtml(title) + "</th></tr></thead>" +
+    "<tbody>" + rows + "</tbody>" +
+    "</table>"
+  );
+}
+
+function kvTwoBoxesHtml(leftTitle: string, left: KvPair[], rightTitle: string, right: KvPair[]): string {
+  return (
+    '<table class="grn-two-col po-two-col"><tbody><tr>' +
+      "<td>" + kvBoxHtml(leftTitle, left, "po-kv-to") + "</td>" +
+      "<td>" + kvBoxHtml(rightTitle, right, "po-kv-details") + "</td>" +
+    "</tr></tbody></table>"
+  );
+}
+/** First `required` pairs are always shown; the rest only when filled. */
+const keepFilled = (pairs: KvPair[], required: number): KvPair[] =>
+  pairs.filter(([, v], i) => i < required || !!text(v).trim());
 
 // ─── Param extraction ───────────────────────────────────────────────────────
 
@@ -150,7 +179,7 @@ async function loadPurchaseInvoiceData(req: RequestWithUser, p: ReqParams, dispa
   }
 }
 
-// ─── Header model (built from the first line-item row, same idea as PO's buildHeader) ─
+
 
 interface InvoiceHeader {
   doc_no: string;
@@ -165,6 +194,9 @@ interface InvoiceHeader {
   mobile_no: string;
   e_mail: string;
   payment_terms: string;
+  dlvr_term: string;
+  remarks: string;
+  ref_no: string;
   credit_period: string;
   due_date: any;
   tax_reg_no: string;
@@ -187,6 +219,9 @@ function buildInvoiceHeader(rows: ReportRow[]): InvoiceHeader {
     mobile_no: text(h.mobile_no),
     e_mail: text(h.e_mail),
     payment_terms: text(h.payment_terms),
+    ref_no: text(h.ref_no),
+    dlvr_term: text(h.dlvr_term || h.delivery_term),
+    remarks: text(h.remarks || h.hdr_remarks),
     credit_period: text(h.credit_period),
     due_date: h.due_date,
     tax_reg_no: text(h.tax_reg_no),
@@ -222,7 +257,67 @@ function computeInvoiceTotals(rows: ReportRow[], header: InvoiceHeader) {
   return { totalQty, totalAmount, overallDiscount, grandTotal, totalTax };
 }
 
-// ─── Layout CSS — same visual system as Sales Invoice / PO Order Register ──
+
+
+
+const PI_BOX_CSS = `
+  .center { text-align: center; }
+  h1.center { margin: 4px 0 12px; font-size: 18px; font-weight: 800; color: #0b4ca1; letter-spacing: 1px; }
+
+   table.grn-two-col {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 10px 0;
+    margin: 0 -10px 14px;
+  }
+  
+  .grn-two-col > tbody > tr > td {
+    vertical-align: top; 
+    padding: 0;
+  }
+  
+  table.po-two-col > tbody > tr > td:first-child {
+    width: 60% !important;
+    padding-right: 4px !important;
+  }
+  table.po-two-col > tbody > tr > td:last-child {
+    width: 40% !important;
+    padding-left: 4px !important;
+  }
+
+  /* ── INNER BOX STYLING ── */
+  table.pr-kv-box { width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1; background: #fff; font-size: 11px; }
+  .pr-kv-box thead th { text-align: left; padding: 4px 10px; color: #0b4ca1; background: #eff6ff; font-size: 11px; font-weight: 700; border-bottom: 2px solid #0b4ca1; }
+  .pr-kv-box tbody td { 
+    padding: 4px 10px; 
+    border-bottom: 1px solid #e2e8f0; 
+    color: #334155; 
+    vertical-align: top; 
+    overflow-wrap: anywhere; 
+  }
+  .pr-kv-box tbody tr:last-child td { border-bottom: none; }
+  .pr-kv-box tbody td:nth-child(2) { width: 12px; text-align: center; }
+  .pr-kv-box.po-kv-to tbody td:first-child { width: 18%; }
+  .pr-kv-box.po-kv-details tbody td:first-child { width: 38%; }
+
+  /* ── PAYMENT / DELIVERY / REMARKS & ITEMS TABLE ── */
+  table.po-terms,
+  table.po-items {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  table.po-terms th, table.po-terms td,
+  table.po-items th, table.po-items td { border: 1px solid #4a6fa5 !important; }
+  table.po-terms { margin-bottom: 12px; }
+  table.po-terms th, table.po-terms td { width: 33.333% !important; text-align: center; overflow-wrap: anywhere; }
+  
+  .po-sign-block, .po-sign-block table, .po-sign-block tr, .po-sign-block td, .po-sign-block th {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  table.po-sign th, table.po-sign td { width: 50% !important; }
+`;
 
 const PURCHASE_INVOICE_EXTRA_CSS = `
   .doc-title-row {
@@ -309,7 +404,16 @@ const PURCHASE_INVOICE_EXTRA_CSS = `
 
     .data-table { width: 100%; table-layout: auto; }
   .data-table th, .data-table td { font-size: 10.5px; padding: 6px 5px; }
+  table.po-items-tax th { white-space: nowrap; }
   .data-table td:nth-child(2) { min-width: 140px; }
+ 
+  table.po-items-tax th, 
+  table.po-items-tax td {
+    white-space: nowrap; 
+    vertical-align: middle;
+  }
+
+  ${PI_BOX_CSS}
 `;
 
 const PURCHASE_INVOICE_TAX_EXTRA_CSS = `${PURCHASE_INVOICE_EXTRA_CSS}
@@ -356,21 +460,14 @@ const PURCHASE_INVOICE_TAX_PORTRAIT_CSS = `
     word-break:break-word;
     overflow-wrap:anywhere;
   }
-`;
+      table.po-items-tax th, 
+  table.po-items-tax td {
+    white-space: nowrap; 
+    vertical-align: middle;
+  }
 
-// const TAX_TABLE_FIX_HTML_PORTRAIT = `
-// <style>
-//   @page { size: A4 portrait; margin: 10mm; }
-//   body table.data-table { width: 100% !important; max-width: 100% !important; table-layout: fixed !important; }
-//   body table.data-table th,
-//   body table.data-table td {
-//     font-size: 8.5px !important;
-//     padding: 4px 3px !important;
-//     word-break: break-word;
-//     overflow-wrap: anywhere;
-//     white-space: normal !important;
-//   }
-// </style>`;
+  ${PI_BOX_CSS}
+`;
 
 const TAX_TABLE_FIX_HTML_PORTRAIT = ``;
 
@@ -387,77 +484,151 @@ const TAX_TABLE_FIX_HTML = `
   }
 </style>`;
 
-function printMetaHtml(title: string, subtitle: string, printDateTime: string, loginId: string): string {
+/** Old blue-line title (still used by Account Details). */
+function printMetaHtml(title: string, _subtitle: string, _printDateTime: string, _loginId: string): string {
   return `
-    <div class="doc-title-row">
-      <div>
-        <h1>${escapeHtml(title)}</h1>
-        <div class="doc-sub">${escapeHtml(subtitle)}</div>
-      </div>
-      
+    <table class="si-top-line"><tbody><tr><td>
+      <h1 class="report-title">${escapeHtml(title)}</h1>
+    </td></tr></tbody></table>`;
+}
+
+/** Centered, uppercase, underlined title (Purchase Order style). */
+function reportTitleHtml(title: string): string {
+  return `<h1 class="center"><u>${escapeHtml(title.toUpperCase())}</u></h1>`;
+}
+
+const INVOICE_NOTES: string[] = [
+  "1. Our order number is to be quoted on all relevant Invoices & Delivery Notes.",
+];
+const INVOICE_APPROVAL_TEXT = "This Document Is Electronically Approved";
+
+/** Reference + notes (stay in the page) + signature table (pinned to the footer by the frontend). */
+
+function invoiceSignHtml(header: InvoiceHeader): string {
+  return `
+    <div class="po-sign-block">
+      ${header.ref_no ? `<div class="group"><span class="strong">Reference: ${escapeHtml(header.ref_no)}</span></div>` : ""}
+      <div class="group">${INVOICE_NOTES.map((t) => `<div class="muted">${escapeHtml(t)}</div>`).join("")}</div>
+
+      <table class="data-table po-sign">
+        <thead> 
+          <tr>
+            <th class="center">For Supplier: ${escapeHtml(header.party_name || "-")}</th>
+            <th class="center">For ${escapeHtml(header.div_name || "Company")}:</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <b>I have read &amp; agreed to all terms and conditions.</b>
+              <br/><br/><br/>
+              Signature: ______________________ &nbsp; Date: ______________
+            </td>
+            <td class="center">
+              ${escapeHtml(INVOICE_APPROVAL_TEXT)}
+              <br/><br/><br/>
+              Signature: ______________________ &nbsp; Date: ______________
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>`;
 }
 
-function partyInfoBlockHtml(header: InvoiceHeader): string {
+
+/** PAYMENT TERM | DELIVERY TERM / PERIOD | REMARKS strip. */
+function invoiceTermsStripHtml(header: InvoiceHeader): string {
   return `
-      <div class="info-block">
-        <div class="label">To</div>
-        <div class="value-line"><strong>${escapeHtml(header.party_name)}</strong></div>
-        <div class="value-line">${escapeHtml(header.party_address)}</div>
-        <div class="value-line">Tel: ${escapeHtml(header.party_phone)}</div>
-        <div class="value-line">Fax: ${escapeHtml(header.party_fax)}</div>
-        ${header.mobile_no ? `<div class="value-line">Mob: ${escapeHtml(header.mobile_no)}</div>` : ""}
-        ${header.e_mail ? `<div class="value-line">Email: ${escapeHtml(header.e_mail)}</div>` : ""}
-      </div>`;
+    <table class="data-table po-terms">
+      <thead>
+        <tr>
+          <th class="center">PAYMENT TERM</th>
+          <th class="center">DELIVERY TERM / PERIOD</th>
+          <th class="center">REMARKS</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="center">${escapeHtml(header.payment_terms || "-")}</td>
+          <td class="center">${escapeHtml(header.dlvr_term || "-")}</td>
+          <td class="center">${escapeHtml(header.remarks || "-")}</td>
+        </tr>
+      </tbody>
+    </table>`;
+}
+
+/** "To" box rows – empty fields are skipped, the supplier name is always shown. */
+function partyPairs(header: InvoiceHeader): KvPair[] {
+  return keepFilled(
+    [
+      ["Supplier", header.party_name],
+      ["Address", header.party_address],
+      ["Tel", header.party_phone],
+      ["Fax", header.party_fax],
+      ["Mobile", header.mobile_no],
+      ["Email", header.e_mail],
+    ],
+    1
+  );
+}
+
+function invoiceDetailPairs(header: InvoiceHeader): KvPair[] {
+  return keepFilled(
+    [
+      ["Doc No", header.doc_no],
+      ["Date", dateText(header.doc_date)],
+      ["Due Date", header.due_date ? dateText(header.due_date) : ""],
+    ],
+    2
+  );
+}
+
+function invoiceTaxDetailPairs(header: InvoiceHeader): KvPair[] {
+  return [
+    ["Doc No", header.doc_no],
+    ["Date", dateText(header.doc_date)],
+    ["Tax Reg No", header.tax_reg_no],
+  ];
 }
 
 // ─── Body 1: Purchase Invoice ───────────────────────────────────────────
 
-function renderPurchaseInvoiceBody(rows: ReportRow[], loginId: string): string {
-  const printDateTime = new Date().toLocaleString("en-GB", {
-    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-  });
-
+function renderPurchaseInvoiceBody(rows: ReportRow[], _loginId: string): string {
   const header = buildInvoiceHeader(rows);
   const t = computeInvoiceTotals(rows, header);
 
-  const bodyRows = rows.map((r, i) => `
-  <tr>
-    <td>${i + 1}</td>
-    <td>${escapeHtml(r.prod_code)} ${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-    <td>${escapeHtml(r.p_uom)}</td>
-    <td class="right">${qtyFmt(r.quantity)}</td>
-    <td class="right">${amtFmt(r.unit_price)}</td>
-    <td class="right">${amtFmt(lineDiscOf(r))}</td>
-    <td class="right amount">${amtFmt(r.amount)}</td>
-  </tr>`).join("");
+  const bodyRows = rows.map((r, i) => {
+    const discAmt = lineDiscOf(r);
+    return `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
+               <td>${num(r.quantity) > 0 ? escapeHtml(r.p_uom) : ""}</td>
+        <td class="right">${num(r.quantity) > 0 ? qtyFmt(r.quantity) : ""}</td>
+        <td class="right">${amtFmt(r.unit_price)}</td>
+        
+   
+        <td class="right">${discAmt > 0 ? amtFmt(discAmt) : ""}</td>
+        
+        <td class="right amount">${amtFmt(r.amount)}</td>
+      </tr>`;
+  }).join("");
 
   return `
-    ${printMetaHtml("Purchase Invoice", `Invoice Document — ${header.div_name}`, printDateTime, loginId)}
+    ${reportTitleHtml("Purchase Invoice")}
+    ${kvTwoBoxesHtml("To", partyPairs(header), "Invoice Details", invoiceDetailPairs(header))}
+    ${invoiceTermsStripHtml(header)}
 
-    <div class="info-grid">
-      ${partyInfoBlockHtml(header)}
-      <div class="info-block">
-        <div class="label">Invoice Details</div>
-        <div class="value-line">Doc No: <strong>${escapeHtml(header.doc_no)}</strong></div>
-        <div class="value-line">Date: ${escapeHtml(dateText(header.doc_date))}</div>
-        <div class="value-line">A/C Code: ${escapeHtml(header.ac_code)}</div>
-        <div class="value-line">Payment Term: ${escapeHtml(header.payment_terms)}</div>
-        ${header.due_date ? `<div class="value-line">Due Date: ${escapeHtml(dateText(header.due_date))}</div>` : ""}
-      </div>
-    </div>
-
-    <table class="data-table">
-      
+    <table class="data-table pi-items po-items">
       <thead>
         <tr>
-          <th>S.No.</th>
+          <th>S.No</th>
           <th>Product / Description</th>
           <th>Unit</th>
           <th class="right">Qty</th>
-<th class="right">Unit Rate</th>
-<th class="right">Disc</th>
-<th class="right">Amount</th>
+          <th class="right">Unit Rate</th>
+          <th class="right">Disc</th>
+          <th class="right">Amount</th>
         </tr>
       </thead>
       <tbody>${bodyRows}</tbody>
@@ -465,24 +636,23 @@ function renderPurchaseInvoiceBody(rows: ReportRow[], loginId: string): string {
 
     <div class="totals-box">
       <div class="row"><span>Total Quantity</span><span>${qtyFmt(t.totalQty)}</span></div>
-<div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>
-<div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
-<div class="row grand"><span>Grand Total</span><span>${amtFmt(t.grandTotal)}</span></div>
-    </div>`;
-}
+      <div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>
+      <div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
+      <div class="row grand"><span>Grand Total</span><span>${amtFmt(t.grandTotal)}</span></div>
+        ${amountInWordsHtml(t.grandTotal)} 
+    </div>
+     
 
+    ${invoiceSignHtml(header)}`;
+}
 // ─── Body 2: Purchase Invoice (Tax) ─────────────────────────────────────
 
 function renderPurchaseInvoiceTaxBody(
   rows: ReportRow[],
-  loginId: string,
+  _loginId: string,
   orientation: "portrait" | "landscape" = "landscape"
 ): string {
   const isPortrait = orientation === "portrait";
-
-  const printDateTime = new Date().toLocaleString("en-GB", {
-    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-  });
 
   const header = buildInvoiceHeader(rows);
   const t = computeInvoiceTotals(rows, header);
@@ -490,75 +660,100 @@ function renderPurchaseInvoiceTaxBody(
 
   const bodyRows = rows
     .map((r, i) => {
-      const amountInclTax = num(r.amount) + num(r.tx_compnt_amt_1);
+      const pQty = num(r.quantity);
+      const pUom = text(r.p_uom);
+      const lQty = num(r.qty_luom) || 0;
+      const lUom = text(r.l_uom) || "";
+
+      const unitPrice = num(r.unit_price);
+      const lineValue = pQty * unitPrice;
+      const discAmt = lineDiscOf(r);
+      const netAmt = lineValue - discAmt;
+      const taxPerc = num(r.tx_compnt_perc_1);
+      const taxAmt = num(r.tx_compnt_amt_1);
+      const grandTotal = netAmt + taxAmt;
+
+
+
+           const pLine = pQty > 0 ? `${qtyFmt(pQty)} ${escapeHtml(pUom)}` : "";
+      const lLine = lQty > 0 ? `${qtyFmt(lQty)} ${escapeHtml(lUom)}` : "";
+      const qtyHtml = [pLine, lLine].filter(Boolean).map((l) => `<div>${l}</div>`).join("");
+
+
+      const taxHtml = `
+        <div style="white-space: nowrap;">
+          ${taxAmt > 0 ? amtFmt(taxAmt) : ""} 
+          ${taxPerc > 0 ? `<span style="color: #64748b; font-size: 0.9em;">&nbsp;&nbsp;${amtFmt(taxPerc)}%</span>` : ""}
+        </div>
+      `;
+
       return `
         <tr>
-          <td>${i + 1}</td>
-          <td>${escapeHtml(r.prod_code)} ${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-          <td>${escapeHtml(r.p_uom)}</td>
-          <td class="right">${qtyFmt(r.quantity)}</td>
-          <td class="right">${amtFmt(r.unit_price)}</td>
-          <td class="right">${amtFmt(lineDiscOf(r))}</td> 
-          <td class="right">${amtFmt(r.amount)}</td>
-          <td class="right">${amtFmt(r.tx_compnt_perc_1)}%</td>
-          <td class="right">${amtFmt(r.tx_compnt_amt_1)}</td>
-          <td class="right amount">${amtFmt(amountInclTax)}</td>
+          <td class="center">${i + 1}</td>
+          <td>${escapeHtml(r.full_prod_name || r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
+          <td class="center">${qtyHtml}</td>
+          <td class="right">${unitPrice > 0 ? amtFmt(unitPrice) : ""}</td>
+          <td class="right">${lineValue > 0 ? amtFmt(lineValue) : ""}</td>
+          <td class="right">${discAmt > 0 ? amtFmt(discAmt) : ""}</td>
+          <td class="center">${taxHtml}</td>
+          <td class="right">${netAmt > 0 ? amtFmt(netAmt) : ""}</td>
+          <td class="right amount">${grandTotal > 0 ? amtFmt(grandTotal) : ""}</td>
         </tr>`;
     })
     .join("");
 
   return `
     ${isPortrait ? TAX_TABLE_FIX_HTML_PORTRAIT : TAX_TABLE_FIX_HTML}
-    ${printMetaHtml("Purchase Invoice (Tax)", `Invoice Document — ${header.div_name}`, printDateTime, loginId)}
+    ${reportTitleHtml("Purchase Invoice (Tax)")}
+    ${kvTwoBoxesHtml("To", partyPairs(header), "Invoice Details", invoiceTaxDetailPairs(header))}
+    ${invoiceTermsStripHtml(header)}
 
-    <div class="info-grid">
-      ${partyInfoBlockHtml(header)}
-      <div class="info-block">
-        <div class="label">Invoice Details</div>
-        <div class="value-line">Doc No: <strong>${escapeHtml(header.doc_no)}</strong></div>
-        <div class="value-line">Date: ${escapeHtml(dateText(header.doc_date))}</div>
-        <div class="value-line">A/C Code: ${escapeHtml(header.ac_code)}</div>
-        <div class="value-line">Payment Term: ${escapeHtml(header.payment_terms)}</div>
-        <div class="value-line">Tax Reg No: ${escapeHtml(header.tax_reg_no)}</div>
+    <table class="data-table pi-portrait pi-items-tax po-items po-items-ext" style="${isPortrait ? "" : "width:100%;table-layout:fixed;"}">
+      <colgroup>
+        ${isPortrait
+      ? `<col style="width:5%"><col style="width:35%"><col style="width:13%"><col style="width:9%">
+             <col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:6%">`
+      : `<col style="width:5%"><col style="width:35%"><col style="width:14%"><col style="width:9%">
+             <col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:5%">`}
+      </colgroup>
+      <thead>
+     
+        <tr>
+          <th class="center">S.No</th>
+          <th>Product / Description</th>
+          <th class="center">QTY</th>
+          <th class="right">Unit Price</th>
+          <th class="right">Line Value</th>
+          <th class="right">Disc Amt</th>
+          <th class="right">TAX</th>
+          <th class="right">Net Amt</th>
+          <th class="right">Grand Total</th>
+        </tr>
+      </thead>
+      <tbody>${bodyRows}</tbody>
+    </table>
+    <div class="totals-box">
+      <div class="row"><span>Total Quantity</span><span>${qtyFmt(t.totalQty)}</span></div>
+      <div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>
+      <div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
+      <div class="row"><span>TAX Amount</span><span>${amtFmt(t.totalTax)}</span></div>
+      
+      <div class="row grand" style="background-color: #0b4ca1; color: #ffffff; border-bottom: none;">
+        <span>Net Total</span>
+        <span>${amtFmt(netTotal)}</span>
+      </div>
+      
+    
+      <div class="row" style="padding: 6px 14px; font-size: 10px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-weight: bold; color: #475569; white-space: nowrap;">Amount in Words:</span>
+        <span style="font-weight: bold; color: #0b4ca1; text-align: right;">${numberToWords(netTotal)}</span>
       </div>
     </div>
 
-        <table class="data-table pi-portrait" style="${isPortrait ? "" : "width:100%;table-layout:fixed;"}">
-  <colgroup>
-    ${isPortrait
-      ? `<col style="width:5%"><col style="width:21%"><col style="width:6%"><col style="width:6%">
-         <col style="width:9%"><col style="width:10%"><col style="width:11%"><col style="width:7%">
-         <col style="width:9%"><col style="width:16%">`
-      : `<col style="width:5%"><col style="width:21%"><col style="width:6%"><col style="width:7%">
-         <col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:7%">
-         <col style="width:10%"><col style="width:15%">`}
-  </colgroup>
-  <thead>
-    <tr>
-      <th>S.No.</th>
-      <th>Product / Description</th>
-      <th>Unit</th>
-      <th class="right">Qty</th>
-      <th class="right">${isPortrait ? "Rate" : "Unit Rate"}</th>
-      <th class="right">${isPortrait ? "Disc." : "Discount"}</th>
-      <th class="right">Amount</th>
-      <th class="right">VAT %</th>
-      <th class="right">${isPortrait ? "Tax Amt" : "Amount Tax"}</th>
-      <th class="right">${isPortrait ? "Total" : "Amount (Incl. Tax)"}</th>
-    </tr>
-  </thead>
-  <tbody>${bodyRows}</tbody>
-</table>
+    
 
-    <div class="totals-box">
-      <div class="row"><span>Total Quantity</span><span>${qtyFmt(t.totalQty)}</span></div>
-<div class="row"><span>Total Amount</span><span>${amtFmt(t.totalAmount)}</span></div>
-<div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
-<div class="row"><span>TAX Amount</span><span>${amtFmt(t.totalTax)}</span></div>
-<div class="row grand"><span>Net Total</span><span>${amtFmt(netTotal)}</span></div>
-    </div>`;
+    ${invoiceSignHtml(header)}`;
 }
-
 // ─── Body 3: Account Details ─────────────────────────────────────────────
 
 function renderAccountDetailsBody(rows: ReportRow[], loginId: string): string {
@@ -635,18 +830,17 @@ export const getPurchaseInvoiceReportHtml = async (req: RequestWithUser, res: Re
       userName: params.loginid,
       endLabel: "Powered by Bayanat Technology",
     });
-    const bodyHtml = renderPurchaseInvoiceBody(rows, params.loginid);
+    const bodyHtml = renderPurchaseInvoiceBody(rows, params.loginid).replace(/>\s+</g, "><");
 
     const html = buildReportDocument({
-  title: "Purchase Invoice",                  
-  headerHtml,
-  bodyHtml,
-  footerHtml,
-  extraCss: PURCHASE_INVOICE_EXTRA_CSS,         
-  autoPrint: false,
-  showPrintButton: true,
-                                               
-});
+      title: "Purchase Invoice",
+      headerHtml,
+      bodyHtml,
+      footerHtml,
+      extraCss: PURCHASE_INVOICE_EXTRA_CSS,
+      autoPrint: false,
+      showPrintButton: true,
+    });
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
@@ -675,18 +869,18 @@ export const getPurchaseInvoiceTaxReportHtml = async (req: RequestWithUser, res:
       userName: params.loginid,
       endLabel: "Powered by Bayanat Technology",
     });
-    const bodyHtml = renderPurchaseInvoiceTaxBody(rows, params.loginid, orientation);
+    const bodyHtml = renderPurchaseInvoiceTaxBody(rows, params.loginid, orientation).replace(/>\s+</g, "><");
 
     const html = buildReportDocument({
-  title: "Purchase Invoice (Tax)",
-  headerHtml,
-  bodyHtml,
-  footerHtml,
-  extraCss: orientation === "portrait" ? PURCHASE_INVOICE_TAX_PORTRAIT_CSS : PURCHASE_INVOICE_TAX_EXTRA_CSS,
-  autoPrint: false,
-  showPrintButton: true,
-  ...(orientation === "landscape" ? { orientation } : {}),
-});
+      title: "Purchase Invoice (Tax)",
+      headerHtml,
+      bodyHtml,
+      footerHtml,
+      extraCss: orientation === "portrait" ? PURCHASE_INVOICE_TAX_PORTRAIT_CSS : PURCHASE_INVOICE_TAX_EXTRA_CSS,
+      autoPrint: false,
+      showPrintButton: true,
+      ...(orientation === "landscape" ? { orientation } : {}),
+    });
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
@@ -712,7 +906,7 @@ export const getPurchaseInvoiceAccountDetailsReportHtml = async (req: RequestWit
       userName: params.loginid,
       endLabel: "Powered by Bayanat Technology",
     });
-    const bodyHtml = renderAccountDetailsBody(rows, params.loginid);
+    const bodyHtml = renderAccountDetailsBody(rows, params.loginid).replace(/>\s+</g, "><");
 
     const html = buildReportDocument({
       title: "Account Details",
@@ -997,6 +1191,11 @@ function buildXlsxBuffer(sheetName: string, colCount: number, colWidth: number, 
   return zip.toBuffer();
 }
 
+/** Payment / Delivery / Remarks line used in both invoice Excel files. */
+function termsLine(header: InvoiceHeader): string {
+  return `Payment Term: ${header.payment_terms || "-"}   Delivery Term / Period: ${header.dlvr_term || "-"}   Remarks: ${header.remarks || "-"}`;
+}
+
 // ─── Excel builder 1: Purchase Invoice ─────────────────────────────────────
 
 function buildPurchaseInvoiceExcelBuffer(rows: ReportRow[]): Buffer {
@@ -1016,6 +1215,10 @@ function buildPurchaseInvoiceExcelBuffer(rows: ReportRow[]): Buffer {
   merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 2 } });
   merges.push({ s: { r: 1, c: 3 }, e: { r: 1, c: 6 } });
 
+  // Payment Term / Delivery Term / Remarks
+  rows_.push([xlCell(termsLine(header), "meta"), ...new Array(COL_COUNT - 1).fill(null)]);
+  merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: COL_COUNT - 1 } });
+
   rows_.push(new Array(COL_COUNT).fill(null));
 
   rows_.push([
@@ -1026,9 +1229,9 @@ function buildPurchaseInvoiceExcelBuffer(rows: ReportRow[]): Buffer {
   rows.forEach((r, i) => {
     rows_.push([
       xlCell(i + 1, "data"),
-      xlCell(`${text(r.prod_code)} ${text(r.full_prod_name || r.prod_name)}`, "data"),
-      xlCell(text(r.p_uom), "data"),
-      xlCell(num(r.quantity), "dataNum"),
+      xlCell(text(r.full_prod_name || r.prod_name), "data"),
+          xlCell(num(r.quantity) > 0 ? text(r.p_uom) : "", "data"),
+      xlCell(num(r.quantity) > 0 ? num(r.quantity) : "", "dataNum"),
       xlCell(num(r.unit_price), "dataNum"),
       xlCell(lineDiscOf(r), "dataNum"),
       xlCell(num(r.amount), "dataNum"),
@@ -1062,7 +1265,7 @@ function buildPurchaseInvoiceTaxExcelBuffer(rows: ReportRow[]): Buffer {
   const header = buildInvoiceHeader(rows);
   const t = computeInvoiceTotals(rows, header);
   const netTotal = round2(t.grandTotal + t.totalTax);
-  const COL_COUNT = 10; // S.No, Desc, Unit, Qty, Rate, Disc, Amount, VAT%, Tax, Amount(Incl Tax)
+  const COL_COUNT = 13;
   const rows_: XlRow[] = [];
   const merges: XlMerge[] = [];
 
@@ -1070,34 +1273,51 @@ function buildPurchaseInvoiceTaxExcelBuffer(rows: ReportRow[]): Buffer {
   merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: COL_COUNT - 1 } });
 
   rows_.push([
-    xlCell(`To: ${header.party_name}, ${header.party_address}`, "meta"), null, null,
+    xlCell(`To: ${header.party_name}, ${header.party_address}`, "meta"), null, null, null, null,
     xlCell(`Date: ${dateText(header.doc_date)}   A/C: ${header.ac_code}   Tax Reg No: ${header.tax_reg_no}`, "meta"),
-    ...new Array(COL_COUNT - 4).fill(null),
+    ...new Array(COL_COUNT - 7).fill(null),
   ]);
-  merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 2 } });
-  merges.push({ s: { r: 1, c: 3 }, e: { r: 1, c: COL_COUNT - 1 } });
+  merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 4 } });
+  merges.push({ s: { r: 1, c: 5 }, e: { r: 1, c: COL_COUNT - 1 } });
+
+  rows_.push([xlCell(termsLine(header), "meta"), ...new Array(COL_COUNT - 1).fill(null)]);
+  merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: COL_COUNT - 1 } });
 
   rows_.push(new Array(COL_COUNT).fill(null));
 
   rows_.push([
-    xlCell("S.No", "header"), xlCell("Product / Description", "header"), xlCell("Unit", "header"),
-    xlCell("Qty", "header"), xlCell("Unit Rate", "header"), xlCell("Disc", "header"),
-    xlCell("Amount", "header"), xlCell("VAT %", "header"), xlCell("Amount Tax", "header"),
-    xlCell("Amount (Incl. Tax)", "header"),
+    xlCell("S.No", "header"), xlCell("Product / Description", "header"), xlCell("P.Qty", "header"),
+    xlCell("P.UOM", "header"), xlCell("L.Qty", "header"), xlCell("L.UOM", "header"),
+    xlCell("Unit Price", "header"), xlCell("Line Value", "header"), xlCell("Disc Amt", "header"),
+    xlCell("Net Amt", "header"), xlCell("VAT %", "header"), xlCell("VAT Amt", "header"),
+    xlCell("Grand Total", "header"),
   ]);
 
   rows.forEach((r, i) => {
+    const pQty = num(r.quantity);
+      const lQty = num(r.qty_luom);
+    const unitPrice = num(r.unit_price);
+    const lineValue = pQty * unitPrice;
+    const discAmt = lineDiscOf(r);
+    const netAmt = lineValue - discAmt;
+    const taxPerc = num(r.tx_compnt_perc_1);
+    const taxAmt = num(r.tx_compnt_amt_1);
+    const grandTotal = netAmt + taxAmt;
+
     rows_.push([
       xlCell(i + 1, "data"),
-      xlCell(`${text(r.prod_code)} ${text(r.full_prod_name || r.prod_name)}`, "data"),
-      xlCell(text(r.p_uom), "data"),
-      xlCell(num(r.quantity), "dataNum"),
-      xlCell(num(r.unit_price), "dataNum"),
-      xlCell(lineDiscOf(r), "dataNum"),
-      xlCell(num(r.amount), "dataNum"),
-      xlCell(num(r.tx_compnt_perc_1), "dataNum"),
-      xlCell(num(r.tx_compnt_amt_1), "dataNum"),
-      xlCell(num(r.amount) + num(r.tx_compnt_amt_1), "dataNum"),
+      xlCell(text(r.full_prod_name || r.prod_name), "data"),
+           xlCell(pQty > 0 ? pQty : "", "dataNum"),
+      xlCell(pQty > 0 ? text(r.p_uom) : "", "data"),
+      xlCell(lQty > 0 ? lQty : "", "dataNum"),
+      xlCell(lQty > 0 ? text(r.l_uom) : "", "data"),
+      xlCell(unitPrice, "dataNum"),
+      xlCell(lineValue, "dataNum"),
+      xlCell(discAmt, "dataNum"),
+      xlCell(netAmt, "dataNum"),
+      xlCell(taxPerc, "dataNum"),
+      xlCell(taxAmt, "dataNum"),
+      xlCell(grandTotal, "dataNum"),
     ]);
   });
 

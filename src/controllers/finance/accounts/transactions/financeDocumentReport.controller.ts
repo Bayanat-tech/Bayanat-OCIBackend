@@ -111,6 +111,9 @@ function titleFor(docType: string): string {
     DN: "Debit Note",
     CN: "Credit Note",
     JV: "Journal Voucher",
+    RJV: "Provisional / Reverse Journal Voucher",
+    EJV: "Year End JV",
+    PJV: "PDC Journal Voucher",
   };
   return map[docType] || `${docType} Document`;
 }
@@ -145,7 +148,8 @@ async function loadReportData(
 
     const headerSql = `
       SELECT h.*,
-             a.ac_name
+             a.ac_name,
+             a.trn_no AS party_trn_no
       FROM ${headerTable} h
       LEFT JOIN MS_ACCODES a
              ON a.company_code = h.company_code
@@ -216,7 +220,7 @@ async function loadReportData(
 
       company = normalize(companyResult.rows as any[])[0] || company;
       company.address = [company.address1, company.address2, company.address3].filter(Boolean).join(', ');
-      company.trn_no = company.tax_num || company.trn_no;
+      company.trn_no = company.trn_no || company.tax_num;
     } catch (companyError) {
       console.warn(
         "Company information lookup failed for finance report:",
@@ -471,7 +475,7 @@ function renderFinanceBody(
   docType: string,
   printUser = ""
 ): string {
-  if (['JV','RJV'].includes(docType)) return renderJournalBody(data,docType);
+  if (['JV','RJV','EJV','PJV'].includes(docType)) return renderJournalBody(data,docType);
   const { company, header, details } = data;
   const visibleDetails = details.filter((row) => Number(row.serial_no) < 9000);
   const baseSign = -Number(details.find(d=>Number(d.serial_no)===9001)?.sign_ind || (['BP','CP','PI','PO','CN'].includes(docType)?-1:1));
@@ -491,6 +495,10 @@ function renderFinanceBody(
   const partyAddress = text(header.party_address);
   const partyPhone = text(header.party_phone);
   const partyFax = text(header.party_fax);
+  const partyTrn = text(header.party_trn_no || header.trn_no).trim();
+  const partyVatLine = partyTrn
+    ? (/^(vat|trn|gst)/i.test(partyTrn) ? escapeHtml(partyTrn) : `VAT No: ${escapeHtml(partyTrn)}`)
+    : "";
   const documentNo = text(
     header.invoice_no || header.inv_no || header.ref_no || header.doc_no
   );
@@ -547,6 +555,7 @@ function renderFinanceBody(
             ${partyAddress ? `<div class="party-line">${escapeHtml(partyAddress)}</div>` : ""}
             <div class="party-line">${partyPhone ? `Tel: ${escapeHtml(partyPhone)}` : "Tel: —"}</div>
             ${partyFax ? `<div class="party-line">Fax: ${escapeHtml(partyFax)}</div>` : ""}
+            ${partyVatLine ? `<div class="party-line">${partyVatLine}</div>` : ""}
           </div>
         </div>
         <div class="box">
@@ -770,7 +779,7 @@ function buildReportSheet(
   data: Awaited<ReturnType<typeof loadReportData>>,
   docType: string
 ) {
-  if (['JV','RJV'].includes(docType)) {
+  if (['JV','RJV','EJV','PJV'].includes(docType)) {
     const t=journalFigures(data);
     const rows:any[][]=[[data.company.company_name || '',titleFor(docType),data.header.doc_no,t.currency],[],['Line','Account','Description','Debit','Credit'],...data.details.map(d=>[d.serial_no,d.ac_code,d.ac_name || d.remarks,Number(d.sign_ind)>0?amount(d.lcur_amount):0,Number(d.sign_ind)<0?amount(d.lcur_amount):0]),['','','Total',t.dr,t.cr],['','','Difference',t.dr-t.cr],[],['GST line','Direction','Supplier state','Place of supply','HSN / SAC','CGST','SGST / UTGST','IGST'],...data.gstLines.map(g=>[g.serial_no,String(g.tax_direction)+' / '+String(g.treatment_label || g.tax_treatment || ''),g.supplier_state,g.place_of_supply,g.hsn_sac,g.cgst_amt,g.sgst_amt,g.igst_amt])];
     const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:10},{wch:18},{wch:40},{wch:18},{wch:18},{wch:18},{wch:18},{wch:18}];return ws;
@@ -794,6 +803,10 @@ function buildReportSheet(
   const partyAddress = text(header.party_address);
   const partyPhone = text(header.party_phone);
   const partyFax = text(header.party_fax);
+  const partyTrn = text(header.party_trn_no || header.trn_no).trim();
+  const partyVatLine = partyTrn
+    ? (/^(vat|trn|gst)/i.test(partyTrn) ? escapeHtml(partyTrn) : `VAT No: ${escapeHtml(partyTrn)}`)
+    : "";
   const documentNo = text(
     header.invoice_no || header.inv_no || header.ref_no || header.doc_no
   );
@@ -1141,9 +1154,13 @@ export const getFinanceDocumentReportHtml = async (
     const userName = text(
       req.user?.loginid || (req.user as any)?.username || ""
     );
-    const registration = text(data.company.tax_num || data.company.trn_no);
-    const registrationLabel = String(data.company.country || '').toUpperCase() === 'INDIA' ? 'GSTIN' : 'TRN';
-    const bodyHtml = (registration ? `<p>${registrationLabel}: ${escapeHtml(registration)}</p>` : '')
+    const trnVal = text(data.company.trn_no).trim();
+    const crVal = text(data.company.tax_num).trim();
+    const registrationLabel = String(data.company.country || '').toUpperCase() === 'INDIA' ? 'GSTIN' : 'VAT / TRN';
+    const regParts: string[] = [];
+    if (trnVal) regParts.push(`${registrationLabel}: ${escapeHtml(trnVal)}`);
+    if (crVal && crVal !== trnVal) regParts.push(`CR / Unified No: ${escapeHtml(crVal)}`);
+    const bodyHtml = (regParts.length ? `<p>${regParts.join(' &nbsp;|&nbsp; ')}</p>` : '')
       + renderFinanceBody(data, docType, userName);
 
     const html = buildReportDocument({

@@ -406,11 +406,11 @@ export const procBulkAccountEntry = async (
              WHERE d.company_code = h.company_code
                AND (d.ac_code = h.ac_code OR pay_h.ac_code = h.ac_code)
                AND (
-                 (h.doc_type IN ('PI', 'PO') AND pay_h.doc_type IN ('BP', 'CP', 'PJV', 'DN', 'JV', 'UJV', 'CN'))
-                 OR (h.doc_type IN ('SI', 'SV', 'IV') AND pay_h.doc_type IN ('BR', 'CR', 'RJV', 'CN', 'JV', 'UJV', 'DN'))
+                 (h.doc_type IN ('PI', 'PO') AND pay_h.doc_type IN ('BP', 'CP', 'PJV', 'DN', 'JV', 'UJV', 'CN', 'EJV'))
+                 OR (h.doc_type IN ('SI', 'SV', 'IV') AND pay_h.doc_type IN ('BR', 'CR', 'RJV', 'CN', 'JV', 'UJV', 'DN', 'EJV'))
                  OR (h.doc_type NOT IN ('PI', 'PO', 'SI', 'SV', 'IV'))
                )
-               AND (d.inv_no = h.doc_no OR (h.ref_no IS NOT NULL AND d.inv_no = h.ref_no))
+               AND (TRIM(d.inv_no) = TRIM(h.doc_no) OR (h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(h.ref_no)))
                AND NVL(d.indicator_origin, 'N') = 'N'
                AND NVL(d.lcur_amount, 0) <> 0
            ), 0) AS paid_amount
@@ -493,7 +493,7 @@ export const procBulkAccountEntry = async (
               DOC_NO: header.doc_no || '0',
               DOC_DATE: header.doc_date ? new Date(header.doc_date) : null,
               AC_CODE: header.ac_code,
-              AC_PAYEE: header.ac_payee,
+              AC_PAYEE: header.ac_payee ? String(header.ac_payee).slice(0, 400) : null,
               BANK_AC_CODE: header.bank_ac_code,
               REMARKS: header.remarks,
               CURR_CODE: header.curr_code,
@@ -524,16 +524,18 @@ export const procBulkAccountEntry = async (
               PDO_TYPE: oneChar(header.pdo_type, "N"),
               CREATED_BY: user.loginid,
               UPDATED_BY: user.loginid,
-              INV_NO: header.inv_no || header.invoice_no || null,
+              INV_NO: (header.inv_no || header.invoice_no) ? String(header.inv_no || header.invoice_no).trim() : null,
               INV_DATE: header.inv_date || header.invoice_date
                 ? new Date(header.inv_date || header.invoice_date)
                 : null,
-              REF_NO: header.ref_no || header.inv_no || header.invoice_no || null,
+              REF_NO: (header.ref_no || header.inv_no || header.invoice_no) ? String(header.ref_no || header.inv_no || header.invoice_no).trim() : null,
               REF_DATE: header.ref_date || header.inv_date || header.invoice_date
                 ? new Date(header.ref_date || header.inv_date || header.invoice_date)
                 : null,
               REF_DOC_NO: header.ref_doc_no || null,
-              PARTY_NAME: header.party_name || header.ac_name || null,
+              PARTY_NAME: (header.party_name || header.ac_name)
+                ? String(header.party_name || header.ac_name).slice(0, 400)
+                : null,
               PARTY_ADDRESS: header.party_address || null,
               PARTY_PHONE: header.party_phone || null,
               PARTY_FAX: header.party_fax || null,
@@ -619,7 +621,7 @@ export const procBulkAccountEntry = async (
             DTL_SR_NO: d.dtl_sr_no,
             DOC_DATE: d.doc_date ? new Date(d.doc_date) : null,
             AC_CODE: d.ac_code,
-            INV_NO: d.inv_no,
+            INV_NO: d.inv_no != null ? String(d.inv_no).trim() : d.inv_no,
             INV_DATE: d.inv_date ? new Date(d.inv_date) : (header.inv_date ? new Date(header.inv_date) : null),
             AMOUNT: d.amount,
             LCUR_AMOUNT: d.lcur_amount,
@@ -628,6 +630,7 @@ export const procBulkAccountEntry = async (
             EX_RATE: d.ex_rate,
             EX_RATE_ORIGIN: d.ex_rate_origin,
             CURR_CODE_ORIGIN: d.curr_code_origin,
+            AMOUNT_ORIGIN: Number(d.amount_origin ?? d.amount ?? 0),
             INDICATOR_ORIGIN: oneChar(
               d.indicator_origin,
               (header.doc_type === 'SI' || header.doc_type === 'PI' || header.doc_type === 'SV' || header.doc_type === 'PO') ? 'Y' : 'N'

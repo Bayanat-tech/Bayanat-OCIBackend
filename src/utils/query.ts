@@ -9,7 +9,9 @@ export const userPermissionQuery = `
     b.LOGINID
 FROM SEC_ROLE_APP_ACCESS a
 JOIN SEC_ROLE_FUNCTION_ACCESS_USER b ON a.ROLE_ID = b.SERIAL_NO_OR_ROLE_ID
-WHERE b.LOGINID = :loginid
+WHERE (UPPER(TRIM(b.LOGINID)) = UPPER(TRIM(:loginid)) OR UPPER(TRIM(b.USERID)) = UPPER(TRIM(:loginid)))
+  AND (UPPER(TRIM(b.COMPANY_CODE)) = UPPER(TRIM(:company_code)) OR b.COMPANY_CODE IS NULL)
+  AND (UPPER(TRIM(a.COMPANY_CODE)) = UPPER(TRIM(:company_code)) OR a.COMPANY_CODE IS NULL)
 
 UNION
 
@@ -22,7 +24,8 @@ SELECT
     USER_DT, USERID, CREATE_USER, CREATE_DATE,
     LOGINID
 FROM SEC_ROLE_FUNCTION_ACCESS_USER 
-WHERE LOGINID = :loginid
+WHERE (UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid)) OR UPPER(TRIM(USERID)) = UPPER(TRIM(:loginid)))
+  AND (UPPER(TRIM(COMPANY_CODE)) = UPPER(TRIM(:company_code)) OR COMPANY_CODE IS NULL)
   AND SERIAL_NO_OR_ROLE_ID < 90001
 `;
 export const permissionsListQuery = `
@@ -33,6 +36,7 @@ SELECT
   app_code 
 FROM SEC_MODULE_DATA 
 WHERE (LTRIM(RTRIM(level1)) IS NULL OR LTRIM(RTRIM(level1)) = ' ' OR LENGTH(LTRIM(RTRIM(level1))) = 0)
+  AND NVL(is_active, 'Y') = 'Y'
 
 UNION ALL
 
@@ -44,6 +48,7 @@ SELECT
 FROM SEC_MODULE_DATA 
 WHERE (LTRIM(RTRIM(level1)) IS NOT NULL AND LTRIM(RTRIM(level1)) != ' ')
   AND (LTRIM(RTRIM(level2)) IS NULL OR LTRIM(RTRIM(level2)) = ' ' OR LENGTH(LTRIM(RTRIM(level2))) = 0)
+  AND NVL(is_active, 'Y') = 'Y'
 
 UNION ALL
 
@@ -55,6 +60,7 @@ SELECT
 FROM SEC_MODULE_DATA 
 WHERE (LTRIM(RTRIM(level2)) IS NOT NULL AND LTRIM(RTRIM(level2)) != ' ')
   AND (LTRIM(RTRIM(level3)) IS NULL OR LTRIM(RTRIM(level3)) = ' ' OR LENGTH(LTRIM(RTRIM(level3))) = 0)
+  AND NVL(is_active, 'Y') = 'Y'
 
 UNION ALL
 
@@ -65,6 +71,7 @@ SELECT
   app_code 
 FROM SEC_MODULE_DATA 
 WHERE (LTRIM(RTRIM(level3)) IS NOT NULL AND LTRIM(RTRIM(level3)) != ' ')
+  AND NVL(is_active, 'Y') = 'Y'
 `;
 
 export const getChequePaymentInvoiceDetail = `
@@ -78,7 +85,9 @@ SELECT
   1 AS sign_ind,
   inv.ac_code,
   inv.company_code,
-  SUM(CASE WHEN inv.indicator_origin = 'Y' THEN ABS(inv.lcur_amount) ELSE 0 END) AS inv_amt,
+  SUM(CASE WHEN inv.indicator_origin = 'Y' THEN NVL(ABS(inv.amount), ABS(inv.lcur_amount)) ELSE 0 END) AS inv_amt,
+  SUM(CASE WHEN inv.indicator_origin = 'Y' THEN ABS(inv.lcur_amount) ELSE 0 END) AS lcur_original_amount,
+  (SUM(CASE WHEN inv.indicator_origin = 'Y' THEN ABS(inv.lcur_amount) ELSE 0 END) - SUM(CASE WHEN NVL(inv.indicator_origin, 'N') IN ('N', NULL) THEN ABS(inv.lcur_amount) ELSE 0 END)) AS lcur_outstanding,
   ' ' AS c_curr_code,
   0.0 AS c_curr_amt,
   'N' AS c_indicator_origin,
@@ -100,7 +109,7 @@ WHERE inv.company_code = :company_code
   AND NVL(h.canceled, 'N') = 'N'
   AND (TRIM(inv.doc_type) || TRIM(TO_CHAR(inv.doc_no)) || TRIM(TO_CHAR(inv.serial_no)) <> :invrsno)
 GROUP BY inv.company_code, inv.ac_code, inv.inv_no, inv.div_code
-HAVING (SUM(CASE WHEN inv.indicator_origin = 'Y' THEN ABS(inv.lcur_amount) ELSE 0 END) - SUM(CASE WHEN NVL(inv.indicator_origin, 'N') IN ('N', NULL) THEN ABS(inv.lcur_amount) ELSE 0 END)) > 0
+HAVING (SUM(CASE WHEN inv.indicator_origin = 'Y' THEN ABS(inv.lcur_amount) ELSE 0 END) - SUM(CASE WHEN NVL(inv.indicator_origin, 'N') IN ('N', NULL) THEN ABS(inv.lcur_amount) ELSE 0 END)) > 0.01
 `;
 
 export const getWareHouseUtilization = `SELECT 

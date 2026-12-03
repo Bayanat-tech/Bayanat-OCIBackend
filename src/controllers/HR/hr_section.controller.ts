@@ -3,12 +3,22 @@ import * as fastCsv from "fast-csv";
 import constants from "../../helpers/constants";
 import { RequestWithUser } from "../../interfaces/common.interface";
 import { IUser } from "../../interfaces/user.interface";
-import { IHrSection } from "../../interfaces/Hr/hr_section"; 
+import { IHrSection } from "../../interfaces/Hr/hr_section";
 import { getRepository } from "../../database/connection";
-import { sectionSchema } from "../../validation/HR/hrSection_validation"; 
+import { sectionSchema } from "../../validation/HR/hrSection_validation";
 import HrCsvHeaders from "../../utils/exportCsv/HrCsvHeaders";
 import { In } from "typeorm";
 import { HrSection } from "../../models/Hr/hr_section";
+
+//REPLCAE  UPDATED_BY / CREATED_BY TO  USER_ID AND USER_DT 
+const withAudit = (data: any, loginid: string) => {
+  const { created_by, updated_by, created_at, updated_at, ...rest } = data;
+  return {
+    ...rest,
+    user_id: String(loginid ?? "").slice(0, 10), // USER_ID max 10 characters
+    user_dt: new Date(),
+  };
+};
 
 export const createSection = async (req: RequestWithUser, res: Response) => {
   try {
@@ -40,11 +50,9 @@ export const createSection = async (req: RequestWithUser, res: Response) => {
       return;
     }
 
-    const newSection = sectionRepository.create({
-      ...req.body,
-      created_by: requestUser.loginid,
-      updated_by: requestUser.loginid,
-    });
+    const newSection = sectionRepository.create(
+      withAudit(req.body, requestUser.loginid)
+    );
 
     const savedSection = await sectionRepository.save(newSection);
 
@@ -101,10 +109,7 @@ export const updateSection = async (req: RequestWithUser, res: Response) => {
         company_code: company_code,
         section_code: section_code,
       },
-      {
-        ...req.body,
-        updated_by: requestUser.loginid,
-      }
+      withAudit(req.body, requestUser.loginid)
     );
 
     if (updateResult.affected === 0) {
@@ -138,12 +143,10 @@ export const createBulkSections = async (req: RequestWithUser, res: Response) =>
     }
 
     const sectionRepository = getRepository(HrSection);
-    
-    const sectionsWithUser = req.body.map((section: IHrSection) => ({
-      ...section,
-      updated_by: requestUser.loginid,
-      created_by: requestUser.loginid,
-    }));
+
+    const sectionsWithUser = req.body.map((section: IHrSection) =>
+      withAudit(section, requestUser.loginid)
+    );
 
     // Using insert with conflict handling (similar to ignoreDuplicates)
     await sectionRepository
@@ -168,7 +171,7 @@ export const createBulkSections = async (req: RequestWithUser, res: Response) =>
 export const exportSection = async (req: RequestWithUser, res: Response) => {
   try {
     const sectionRepository = getRepository(HrSection);
-    
+
     let fetchedData: any[] = [];
     let csvTransform: fastCsv.CsvFormatterStream<
       fastCsv.FormatterRow,
@@ -215,6 +218,7 @@ export const deleteSections = async (req: RequestWithUser, res: Response) => {
     }
 
     const deleteResult = await sectionRepository.delete({
+      company_code: req.user.company_code, // sirf apni company ka section delete ho
       section_code: In(sectionsCode),
     });
 
@@ -230,8 +234,8 @@ export const deleteSections = async (req: RequestWithUser, res: Response) => {
       success: true,
       message: constants.MESSAGES.HR_SECTION.SECTION_DELETED_SUCCESSFULLY,
       data: {
-        deletedCount: deleteResult.affected
-      }
+        deletedCount: deleteResult.affected,
+      },
     });
   } catch (error: any) {
     res
