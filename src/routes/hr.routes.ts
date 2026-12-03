@@ -18,6 +18,7 @@ import { getHrMasterReportHtml } from "../controllers/HR/Hr-Reports/Hrmasterrepo
 import { getGradeMasterReportHtml } from "../controllers/HR/Hr-Reports/Grademasterreport";
 import { leaveRequestFlow } from "../controllers/HR/leave_request_flow";
 import {updateConsolidateCancelFlag} from "../controllers/HR/updConsolidateCancelFlag.hr.controller"
+import { hrRequestFlow } from "../controllers/HR/hr_request_flow";
 // Initialize the Express router
 const router = express.Router();
 
@@ -25,6 +26,7 @@ console.log("HR Routes Loaded");
 
 const workflowAuth = [passport.authenticate('jwt', { session: false }), tenantContextMiddleware, checkUserAuthorization];
 router.post('/workflow/leaveRequestFlow', ...workflowAuth, leaveRequestFlow); // /api/hr/workflow/leaveRequestFlow
+router.post('/workflow/hrRequestFlow', ...workflowAuth, hrRequestFlow); // /api/hr/workflow/leaveRequestFlow/:requestNumber
 router.get('/workflow/identity', ...workflowAuth, getLeaveWorkflowIdentity);
 router.get('/workflow/leave/request/:requestNumber', ...workflowAuth, getLeaveWorkflowRequest);
 router.get('/workflow/leave/:requestNumber/targets', ...workflowAuth, getLeaveWorkflowTargets);
