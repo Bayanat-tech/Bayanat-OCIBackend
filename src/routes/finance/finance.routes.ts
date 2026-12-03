@@ -70,6 +70,7 @@ router.use(tenantContextMiddleware);
 import { getFinanceDashboardData } from "../../controllers/finance/financeDashboard.controller";
 import { upsertMsAcBankCode } from "../../models/finance/accounts/masters/controller_bank_code";
 import { insUpdHrManReq } from "../../controllers/HR/insUpdHrManReq";
+import { insUpdHrApptLetter } from "../../controllers/HR/insUpdHrApptLetter";
 
 router.post("/dashboard", getFinanceDashboardData);
 router.post("/workspace/dashboard", getFinanceDashboardData);
@@ -219,6 +220,8 @@ router.post(
 router.post(
   "/insUpdHrSalaryAdvDed", 
   insUpdHrSalaryAdvDed)
+
+router.post("/hr-appointment-letter", insUpdHrApptLetter)
 
 // hr
 router.post(
