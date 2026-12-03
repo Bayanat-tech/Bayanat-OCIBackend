@@ -154,6 +154,8 @@ import { getSalesOrderListingReportExcel } from "../../../interfaces/Purchaseflo
 import { getSalesOrderListingReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/SalesOrderListingReport";
 import { getPurchaseOrderReportExcel, getPurchaseOrderReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/PurchaseOrderReport";
 import { getApplicantInfoReport } from "../../../controllers/HR/Hr-Reports/applicantInfoReport";
+import { getPurchaseReturnReportExcel, getPurchaseReturnReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/purchase_return_report";
+import { getSalesReturnReportExcel, getSalesReturnReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/sales_return_report";
 
 
 
@@ -367,6 +369,16 @@ router.post('/reports/SalesDNListingReport/excel', getSalesDnListingReportExcel)
 
 router.post('/reports/SalesOrderReport/html', getSalesOrderReportHtml);
 router.post('/reports/SalesOrderReport/excel', getSalesOrderReportExcel);
+
+// purchase return report routes
+
+router.post('/reports/PurchaseReturnReport/html', getPurchaseReturnReportHtml);
+router.post('/reports/PurchaseReturnReport/excel', getPurchaseReturnReportExcel);
+
+//sales return report routes
+
+router.post('/reports/SalesReturnReport/html', getSalesReturnReportHtml);
+router.post('/reports/SalesReturnReport/excel', getSalesReturnReportExcel);
 
 
 
