@@ -223,9 +223,20 @@ const PR_S = {
   tdR: "padding:4px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;word-break:break-word;",
 };
 
+const PR_BOX_BASE =
+  "background:#dbeafe !important;color:#0b3d91 !important;font-weight:700;padding:8px 6px;font-size:11px;" +
+  "border-top:1.5px solid #0b4ca1;border-bottom:1.5px solid #0b4ca1;" +
+  "-webkit-print-color-adjust:exact;print-color-adjust:exact;";
+const PR_BOX_L = PR_BOX_BASE + "border-left:1.5px solid #0b4ca1;";
+const PR_BOX_R = PR_BOX_BASE + "border-right:1.5px solid #0b4ca1;";
+
 const PR_WRAP = "font-size:9.5px;line-height:1.25;color:#1e293b;";
 const PR_TITLE = "margin:0;padding:0;font-size:15px;font-weight:800;color:#0b4ca1;line-height:1.2;";
 const PR_EMPTY = "padding:28px;margin-top:8px;font-size:11px;text-align:center;color:#64748b;";
+
+function prTitleHtml(title: string): string {
+  return `<h1 class="center prr-title" style="margin:0 0 8px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;"><u>${escapeHtml(title)}</u></h1>`;
+}
 
 /** Summary body only – single table, one <tbody> per Purchase Status */
 function renderSummaryBody(rows: ReportRow[], loginId: string): string {
@@ -251,7 +262,7 @@ function renderSummaryBody(rows: ReportRow[], loginId: string): string {
 
       return `
       <tbody style="break-inside:avoid;page-break-inside:avoid;">
-        <tr class="grand-total-row">
+      <tr class="group-head-row">
           <td colspan="7" style="${S.head}">Purchase Status: ${escapeHtml(g.status)}</td>
         </tr>
         ${lines}
@@ -265,7 +276,7 @@ function renderSummaryBody(rows: ReportRow[], loginId: string): string {
 
   return `
   <div class="pr-register">
-    <table class="pr-title-line pr-title-tight"><tbody><tr><td><h1 class="report-title">${escapeHtml(REPORT_TITLE)}</h1></td></tr></tbody></table>${rows.length === 0
+   ${prTitleHtml(REPORT_TITLE)}${rows.length === 0
             ? `<div class="empty">No records found for the selected criteria.</div>`
       : `
                  <table class="data-table pr-reg-summary" style="margin-top:8px;border-collapse:collapse;width:100%;table-layout:fixed;">
@@ -284,9 +295,9 @@ function renderSummaryBody(rows: ReportRow[], loginId: string): string {
         ${groupsHtml}
         <tbody>
           <tr class="grand-total-row">
-            <td colspan="6" style="${S.grand}">Grand Total Amount</td>
-            <td class="right num" style="${S.grand} text-align:right;">${amtFmt(grandAmount)}</td>
-          </tr>
+  <td colspan="6" style="${PR_BOX_L}">Grand Total Amount</td>
+  <td class="right num" style="${PR_BOX_R} text-align:right;">${amtFmt(grandAmount)}</td>
+</tr>
         </tbody>
       </table>`
     }
@@ -355,8 +366,8 @@ function renderDetailsBody(rows: ReportRow[], loginId: string): string {
 
       return `
       <tbody style="break-inside:avoid;page-break-inside:avoid;">
-        <tr class="grand-total-row">
-          <td colspan="8" style="${S.head}">
+        <tr class="group-head-row">
+  <td colspan="8" style="${S.head}">
             Request No. ${escapeHtml(g.request_number)}
             &nbsp;|&nbsp; ${escapeHtml(dateText(g.request_date))}
             &nbsp;|&nbsp; ${escapeHtml(g.purch_status)}
@@ -373,7 +384,7 @@ function renderDetailsBody(rows: ReportRow[], loginId: string): string {
 
   return `
   <div class="pr-register" style="${PR_WRAP}">
-          <table class="pr-title-line pr-title-tight"><tbody><tr><td><h1 class="report-title">${escapeHtml(DETAILS_REPORT_TITLE)}</h1></td></tr></tbody></table>${rows.length === 0
+        ${prTitleHtml(DETAILS_REPORT_TITLE)}${rows.length === 0
            ? `<div class="empty">No records found for the selected criteria.</div>`
       : `
            <table class="data-table pr-reg-details" style="margin-top:8px;border-collapse:collapse;width:100%;table-layout:fixed;">
@@ -393,9 +404,9 @@ function renderDetailsBody(rows: ReportRow[], loginId: string): string {
         ${groupsHtml}
         <tbody>
           <tr class="grand-total-row">
-            <td colspan="7" style="${S.grand}">Grand Total Amount</td>
-            <td class="right num" style="${S.grand} text-align:right;">${amtFmt(grandAmount)}</td>
-          </tr>
+  <td colspan="7" style="${PR_BOX_L}">Grand Total Amount</td>
+  <td class="right num" style="${PR_BOX_R} text-align:right;">${amtFmt(grandAmount)}</td>
+</tr>
         </tbody>
       </table>`
     }
@@ -846,10 +857,7 @@ export const getPrRegisterSummaryReportHtml = async (req: RequestWithUser, res: 
     const rows = await loadPrRegisterData(req, params, PARAM_SUMMARY);
     console.log(`[PR] load data total: ${Date.now() - t0} ms`);
 
-    // if (!rows.length) {
-    //   res.status(200).json({ success: false, message: "No data found for the selected criteria." });
-    //   return;
-    // }
+   
 
     const companyCode =
       params.company_code ||
@@ -910,10 +918,7 @@ export const getPrRegisterDetailReportHtml = async (req: RequestWithUser, res: R
   try {
     const params = extractParams(req);
     const rows = await loadPrRegisterData(req, params, PARAM_DETAILS);
-    // if (!rows.length) {
-    //   res.status(200).json({ success: false, message: "No data found for the selected criteria." });
-    //   return;
-    // }
+    
 
     const companyCode =
       params.company_code ||

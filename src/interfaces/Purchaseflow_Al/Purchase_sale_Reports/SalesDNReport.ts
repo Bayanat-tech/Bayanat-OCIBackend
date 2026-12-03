@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -368,6 +368,7 @@ function renderSalesDnBody(rows: ReportRow[]): string {
 
     <div class="totals-box">
       <div class="row grand"><span>Total Quantity</span><span>${qtyFmt(totalQty)}</span></div>
+      ${amountInWordsHtml(totalQty)}
     </div>
 
     ${header.ref_no ? `<p><strong>Reference:</strong> ${escapeHtml(header.ref_no)}</p>` : ""}

@@ -22,6 +22,35 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#039;");
 }
 
+
+/* ------------------------------------------------------------------ */
+/*  Amount in Words helper                                             */
+/* ------------------------------------------------------------------ */
+export function numberToWords(n: number): string {
+  if (!Number.isFinite(n) || n === 0) return "Zero";
+  n = Math.abs(Math.floor(n));
+  const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+  
+  const chunk = (x: number): string => {
+    if (x === 0) return "";
+    if (x < 20) return ones[x];
+    if (x < 100) return tens[Math.floor(x / 10)] + (x % 10 ? " " + ones[x % 10] : "");
+    return ones[Math.floor(x / 100)] + " Hundred" + (x % 100 ? " " + chunk(x % 100) : "");
+  };
+
+  let r = "";
+  const m = Math.floor(n / 1_000_000);
+  const t = Math.floor((n % 1_000_000) / 1000);
+  const rem = n % 1000;
+  
+  if (m) r += chunk(m) + " Million";
+  if (t) r += (r ? " " : "") + chunk(t) + " Thousand";
+  if (rem) r += (r ? " " : "") + chunk(rem);
+  
+  return r || "Zero";
+}
+
 function normalizeRow(row: Record<string, any> | undefined): CompanyHeaderRow | null {
   if (!row) return null;
   const out: Record<string, any> = {};
@@ -579,15 +608,9 @@ export function commonReportCss(orientation?: ReportOrientation): string {
 `;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Backward-compat: legacy COMMON_REPORT_CSS constant                 */
-/*  (no orientation; keep any existing imports working)                */
-/* ------------------------------------------------------------------ */
 export const COMMON_REPORT_CSS = commonReportCss();
 
-/* ------------------------------------------------------------------ */
-/*  Forced font size (only when fontMode === "fixed")                  */
-/* ------------------------------------------------------------------ */
+
 export const REPORT_FONT_CSS = `
   body,
   body *:not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(script):not(style):not(.company-name):not(.group-title) {
@@ -699,6 +722,18 @@ export function reportFooter(options: ReportFooterOptions = {}): string {
       <div class="footer-left">${left}</div>
       <div class="footer-right">${right}</div>
     </div>`;
+}
+
+
+export function amountInWordsHtml(amount: number): string {
+  const words = numberToWords(amount);
+  
+ return `
+  <div class="row grand" style="background-color: #0b4ca1; color: #ffffff; border-bottom: none; font-size: 10px;">
+    <span style="white-space: nowrap;">Amount in Words:&nbsp;</span>
+    <span style="text-align: right;">${words}</span>
+  </div>
+`;
 }
 
 /* ------------------------------------------------------------------ */
