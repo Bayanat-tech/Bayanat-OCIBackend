@@ -4,6 +4,8 @@ import TenantManager from "../../../src/database/TenantManager";
 import { getCurrentTenantId } from "../../../src/middleware/tenantContext.middleware";
 import { sendTrackerStageEmail } from "../../services/Freight/freightTrackerNotificationService";
 import { parseShippingDocumentPdf } from "../../services/Freight/freightDocumentAiService";
+import { uploadPdfBufferToOci } from "../../services/ociUpload.service";
+import { PDFDocument } from "pdf-lib";
 
 type Connection = oracledb.Connection;
 
@@ -2110,6 +2112,283 @@ export const trkSmartJobCreate = async (req: Request, res: Response): Promise<vo
         containers: containers.map(c => c.container_no),
         job_type: jobType,
         is_cfs: jobFlag === "C",
+      },
+    });
+  });
+};
+
+// =============================================================================
+// 19. PDF BUNDLE SPLITTER (AI Detect Page Ranges + Split & Attach to Job)
+// =============================================================================
+function parsePdfPageRange(input: string, totalPages: number): number[] {
+  const pages = new Set<number>();
+  const parts = String(input || "").split(",").map((s) => s.trim()).filter(Boolean);
+  for (const part of parts) {
+    if (part.includes("-")) {
+      const [rawA, rawB] = part.split("-").map((s) => parseInt(s.trim(), 10));
+      if (!Number.isNaN(rawA) && !Number.isNaN(rawB) && rawA >= 1 && rawB >= rawA) {
+        const end = Math.min(rawB, totalPages);
+        for (let p = rawA; p <= end; p++) pages.add(p - 1);
+      }
+    } else {
+      const n = parseInt(part, 10);
+      if (!Number.isNaN(n) && n >= 1 && n <= totalPages) {
+        pages.add(n - 1);
+      }
+    }
+  }
+  return Array.from(pages).sort((a, b) => a - b);
+}
+
+function classifyPageText(text: string): { doc_key: string; label: string } | null {
+  const upper = String(text || "").toUpperCase();
+  if (!upper.trim()) return null;
+  if (upper.includes("BAYAN") || upper.includes("CUSTOMS DECLARATION") || upper.includes("ROYAL OMAN POLICE CUSTOMS") || upper.includes("DECLARATION NO")) {
+    return { doc_key: "BAYAN", label: "Customs Bayan Declaration" };
+  }
+  if (upper.includes("DELIVERY ORDER") || upper.includes("D/O NO") || upper.includes("DO VALIDITY")) {
+    return { doc_key: "DO", label: "Delivery Order (DO)" };
+  }
+  if (upper.includes("COMMERCIAL INVOICE") || (upper.includes("INVOICE NO") && upper.includes("TOTAL AMOUNT"))) {
+    return { doc_key: "COMMERCIAL_INVOICE", label: "Commercial Invoice" };
+  }
+  if (upper.includes("PACKING LIST") || (upper.includes("GROSS WEIGHT") && upper.includes("NET WEIGHT") && upper.includes("PACKAGES"))) {
+    return { doc_key: "PACKING_LIST", label: "Packing List" };
+  }
+  if (upper.includes("BILL OF LADING") || upper.includes("AIR WAYBILL") || upper.includes("SHIPPER") && upper.includes("CONSIGNEE") && upper.includes("PORT OF LOADING")) {
+    return { doc_key: "BILL_OF_LADING", label: "Bill of Lading / Airway Bill" };
+  }
+  if (upper.includes("CERTIFICATE OF ORIGIN") || upper.includes("CHAMBER OF COMMERCE")) {
+    return { doc_key: "CERTIFICATE_OF_ORIGIN", label: "Certificate of Origin" };
+  }
+  if (upper.includes("IMPORT PERMIT") || upper.includes("HEALTH CERTIFICATE") || upper.includes("MINISTRY OF AGRICULTURE")) {
+    return { doc_key: "PERMIT", label: "Ministry Import Permit" };
+  }
+  if (upper.includes("CCRO") || upper.includes("PORT POLICE") || upper.includes("CONTAINER RELEASE")) {
+    return { doc_key: "CCRO", label: "Port Police / CCRO Pass" };
+  }
+  if (upper.includes("DC RECEIVING") || upper.includes("GATE IN") || upper.includes("OFFLOADED")) {
+    return { doc_key: "DC_OFFLOAD", label: "DC Receiving Inspection" };
+  }
+  return null;
+}
+
+export const trkAiDetectPdfSplits = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const file = (req as any).file;
+    if (!file || !file.buffer) {
+      res.status(400).json({ success: false, message: "PDF file is required" });
+      return;
+    }
+
+    const pdfDoc = await PDFDocument.load(file.buffer, { ignoreEncryption: true });
+    const totalPages = pdfDoc.getPageCount();
+
+    const pageTexts: string[] = [];
+    try {
+      // Split each page and extract text via pdf-parse for accurate per-page classification
+      const pdfParseLib = require("pdf-parse");
+      const PDFParseClass = pdfParseLib.PDFParse || pdfParseLib.default?.PDFParse || pdfParseLib;
+      for (let i = 0; i < totalPages; i++) {
+        const singleDoc = await PDFDocument.create();
+        const [copied] = await singleDoc.copyPages(pdfDoc, [i]);
+        singleDoc.addPage(copied);
+        const singleBuf = Buffer.from(await singleDoc.save());
+        let txt = "";
+        try {
+          if (typeof PDFParseClass === "function" && PDFParseClass.toString().includes("class")) {
+            const parser = new PDFParseClass({ data: new Uint8Array(singleBuf) });
+            const out = await parser.getText();
+            txt = out?.text || "";
+          } else if (typeof pdfParseLib === "function") {
+            const out = await pdfParseLib(singleBuf);
+            txt = out?.text || "";
+          }
+        } catch {
+          txt = "";
+        }
+        pageTexts.push(txt);
+      }
+    } catch {
+      // Fallback if per-page text extraction is unavailable
+    }
+
+    // Group consecutive pages with matching document classification
+    const groups: Array<{ doc_key: string; label: string; startPage: number; endPage: number }> = [];
+    for (let i = 0; i < totalPages; i++) {
+      const detected = classifyPageText(pageTexts[i] || "");
+      const pageNum = i + 1;
+      if (!detected) continue;
+      const prev = groups[groups.length - 1];
+      if (prev && prev.doc_key === detected.doc_key && prev.endPage === pageNum - 1) {
+        prev.endPage = pageNum;
+      } else {
+        groups.push({ doc_key: detected.doc_key, label: detected.label, startPage: pageNum, endPage: pageNum });
+      }
+    }
+
+    const suggestions = groups.map((g) => ({
+      doc_key: g.doc_key,
+      label: g.label,
+      pages: g.startPage === g.endPage ? `${g.startPage}` : `${g.startPage}-${g.endPage}`,
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        total_pages: totalPages,
+        suggestions,
+      },
+    });
+  } catch (error: any) {
+    console.error("[trkAiDetectPdfSplits] error:", error);
+    res.status(500).json({ success: false, message: error?.message || "Failed to analyze PDF pages" });
+  }
+};
+
+export const trkPdfBundleSplit = async (req: Request, res: Response): Promise<void> => {
+  await withConnection(res, async (connection) => {
+    const file = (req as any).file;
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE);
+    const jobNo = value(req.body.job_no ?? req.body.JOB_NO);
+    const prinCode = await resolvePrinCode(connection, companyCode, jobNo, req.body.prin_code ?? req.body.PRIN_CODE);
+    const userId = value(req.body.user_id ?? req.body.USER_ID ?? (req as any).user?.loginid ?? "SYSTEM") || "SYSTEM";
+
+    if (!file || !file.buffer) {
+      res.status(400).json({ success: false, message: "Bundled PDF file is required" });
+      return;
+    }
+    if (!companyCode || !jobNo || !prinCode) {
+      res.status(400).json({ success: false, message: "company_code, prin_code, and job_no are required" });
+      return;
+    }
+
+    let splits: Array<{ doc_nr?: string; doc_type: string; pages: string; flow_level?: number }> = [];
+    try {
+      const rawSplits = typeof req.body.splits === "string" ? JSON.parse(req.body.splits) : req.body.splits;
+      if (Array.isArray(rawSplits)) splits = rawSplits;
+    } catch {
+      res.status(400).json({ success: false, message: "Invalid splits JSON payload" });
+      return;
+    }
+
+    if (splits.length === 0) {
+      res.status(400).json({ success: false, message: "Specify at least one document page range to split" });
+      return;
+    }
+
+    const sourcePdf = await PDFDocument.load(file.buffer, { ignoreEncryption: true });
+    const totalPages = sourcePdf.getPageCount();
+    const createdDocs: any[] = [];
+
+    for (const item of splits) {
+      const indices = parsePdfPageRange(item.pages, totalPages);
+      if (indices.length === 0) continue;
+
+      const subPdf = await PDFDocument.create();
+      const copiedPages = await subPdf.copyPages(sourcePdf, indices);
+      for (const p of copiedPages) subPdf.addPage(p);
+      const splitBuffer = Buffer.from(await subPdf.save());
+
+      const safeDocName = String(item.doc_type || item.doc_nr || "Document")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      const splitFileName = `${jobNo}_${safeDocName}_p${item.pages.replace(/[^0-9,-]/g, "")}.pdf`;
+      const docNr = value(item.doc_nr) || safeDocName;
+      const requestNumber = `${jobNo}-${docNr}`;
+      const fileUrl = await uploadPdfBufferToOci(splitBuffer, requestNumber, splitFileName);
+
+      const saveRes = await connection.execute(
+        `BEGIN
+           PROC_FRT_ATTACHMENT_SAVE(
+             :p_company_code,
+             :p_prin_code,
+             :p_job_no,
+             :p_context,
+             :p_doc_nr,
+             :p_file_name,
+             :p_org_file_name,
+             :p_aws_file_locn,
+             :p_extensions,
+             :p_user_file_name,
+             :p_modules,
+             :p_file_type,
+             :p_flow_level,
+             :p_user_id,
+             :p_sr_no_out
+           );
+         END;`,
+        {
+          p_company_code: companyCode,
+          p_prin_code: prinCode,
+          p_job_no: jobNo,
+          p_context: "DOC",
+          p_doc_nr: docNr,
+          p_file_name: splitFileName,
+          p_org_file_name: file.originalname || splitFileName,
+          p_aws_file_locn: fileUrl,
+          p_extensions: "pdf",
+          p_user_file_name: `${item.doc_type || docNr} (Pages ${item.pages})`,
+          p_modules: "FREIGHT",
+          p_file_type: "application/pdf",
+          p_flow_level: item.flow_level ?? null,
+          p_user_id: userId,
+          p_sr_no_out: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
+        },
+        { autoCommit: true }
+      );
+
+      // Sync with TF_JOB_DOCUMENTS checklist
+      try {
+        await connection.execute(
+          `UPDATE TF_JOB_DOCUMENTS
+              SET COLLECTED = 'Y',
+                  DOC_PATH = :locn,
+                  DOC_RECEIVED_DT = NVL(DOC_RECEIVED_DT, SYSDATE),
+                  DOC_RECEIVED_BY = NVL(DOC_RECEIVED_BY, :usr),
+                  DOC_RECEIVED_MODE = 'SPLIT_UPLOAD',
+                  USER_ID = :usr,
+                  USER_DT = SYSDATE
+            WHERE COMPANY_CODE = :comp
+              AND PRIN_CODE = :prin
+              AND JOB_NO = :job
+              AND (
+                DOC_NR = :dnr
+                OR UPPER(DOCUMENT_TYPE) LIKE '%' || UPPER(:dtype) || '%'
+              )`,
+          {
+            locn: fileUrl,
+            usr: userId,
+            comp: companyCode,
+            prin: prinCode,
+            job: jobNo,
+            dnr: docNr,
+            dtype: String(item.doc_type || docNr),
+          },
+          { autoCommit: true }
+        );
+      } catch (syncErr) {
+        console.warn("[trkPdfBundleSplit] TF_JOB_DOCUMENTS sync warning:", syncErr);
+      }
+
+      createdDocs.push({
+        doc_nr: docNr,
+        doc_type: item.doc_type,
+        pages: item.pages,
+        page_count: indices.length,
+        file_name: splitFileName,
+        url: fileUrl,
+        sr_no: (saveRes.outBinds as any)?.p_sr_no_out ?? null,
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Successfully split and attached ${createdDocs.length} PDF document(s) to Job ${jobNo}.`,
+      data: {
+        total_pages: totalPages,
+        count: createdDocs.length,
+        documents: createdDocs,
       },
     });
   });

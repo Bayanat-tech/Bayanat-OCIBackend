@@ -90,6 +90,8 @@ import {
   trkWorkflowConfigSave,
   trkSmartDocumentParse,
   trkSmartJobCreate,
+  trkAiDetectPdfSplits,
+  trkPdfBundleSplit,
 } from "../../controllers/Freight/freightTrackerProcedures";
 import {
   frtPacklistDelete,
@@ -231,6 +233,8 @@ router.post("/tracker/admin/workflow-config/get", trkWorkflowConfigGet);
 router.post("/tracker/admin/workflow-config/save", trkWorkflowConfigSave);
 router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), trkSmartDocumentParse);
 router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), trkSmartJobCreate);
+router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), trkAiDetectPdfSplits);
+router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), trkPdfBundleSplit);
 router.post("/tax/categories", frtTaxCategoryList);
 router.post("/tax/components", frtTaxComponentList);
 
