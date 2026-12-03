@@ -139,16 +139,16 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     }
 
     // Step C: Query User's Permissions via SEC_MODULE_DATA & SEC_ROLE_FUNCTION_ACCESS_USER
-    // Matches by serial numbers (539-545) or URL_PATH
+    // Matches by serial numbers (FMS screens + tracker stages 539-545) or URL_PATH
     const permissionsResult = await connection.execute(
       `SELECT m.URL_PATH, m.SERIAL_NO, a.SSEARCH, a.SSAVE, a.SMODIFY, a.SDELETE, a.SUPLOAD
          FROM SEC_MODULE_DATA m
          LEFT JOIN SEC_ROLE_FUNCTION_ACCESS_USER a
            ON a.SERIAL_NO_OR_ROLE_ID = m.SERIAL_NO
-          AND a.COMPANY_CODE = :company_code
-          AND a.LOGINID = :loginid
-        WHERE m.SERIAL_NO IN (539, 540, 541, 542, 543, 544, 545)
-           OR m.URL_PATH LIKE '%freight/tracker/%'`,
+          AND UPPER(TRIM(a.COMPANY_CODE)) = UPPER(TRIM(:company_code))
+          AND UPPER(TRIM(a.LOGINID)) = UPPER(TRIM(:loginid))
+        WHERE m.SERIAL_NO IN (270, 272, 274, 280, 282, 284, 499, 539, 540, 541, 542, 543, 544, 545, 591)
+           OR LOWER(m.URL_PATH) LIKE '%freight/tracker/%'`,
       { company_code: companyCode, loginid: loginId || "" },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
@@ -163,13 +163,20 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       }
     }
 
-    const isAdmin = String(loginId || "").toLowerCase() === "admin";
+    const isAdmin = ["admin", "prodadmin", "qaadmin"].includes(String(loginId || "").toLowerCase().trim());
 
-    // Step C.1: Query user's role from security access tables if available
+    // Step C.1: Determine User's Role from SEC_ROLE_FUNCTION_ACCESS_USER -> SEC_ROLE_MASTER if assigned
     let userRole = "";
     try {
       const userRoleRes = await connection.execute(
-        `SELECT NVL(ROLE_ID, 'USER') AS ROLE_ID FROM SEC_LOGIN_ROLE_ACCESS WHERE UPPER(LOGINID) = UPPER(:loginid) AND COMPANY_CODE = :comp AND ROWNUM = 1`,
+        `SELECT r.ROLE_DESC AS ROLE_ID
+           FROM SEC_ROLE_FUNCTION_ACCESS_USER u
+           JOIN SEC_ROLE_MASTER r
+             ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
+            AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
+          WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
+            AND ROWNUM = 1`,
         { loginid: loginId || "", comp: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
@@ -178,13 +185,13 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         userRole = String(rRow.ROLE_ID).toUpperCase().trim();
       }
     } catch {
-      // Fallback if table not present in current schema
+      // Fallback if role master mapping is not used for this user
     }
 
     // Step C.2: Determine User's Operational Team
     let userTeam = "FFD";
-    const normLogin = String(loginId || "").toLowerCase();
-    const normRole = String(userRole || "").toLowerCase();
+    const normLogin = String(loginId || "").toLowerCase().trim();
+    const normRole = String(userRole || "").toLowerCase().trim();
 
     if (isAdmin || normLogin === "admin" || normRole.includes("admin") || normRole.includes("management") || normRole.includes("manager")) {
       userTeam = "ADMIN";
@@ -192,7 +199,7 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       userTeam = "PRO";
     } else if (normRole.includes("bayan") || normRole.includes("custom") || normLogin.includes("bayan")) {
       userTeam = "BAYAN";
-    } else if (normRole.includes("line") || normRole.includes("shipping") || normLogin.includes("line")) {
+    } else if (normRole.includes("line") || normRole.includes("shipping") || normLogin.includes("line") || normLogin === "user_do" || normLogin.endsWith("_do")) {
       userTeam = "LINE";
     } else if (normRole.includes("ccro") || normRole.includes("rop") || normRole.includes("police") || normLogin.includes("ccro")) {
       userTeam = "CCRO";
@@ -204,13 +211,13 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       userTeam = "FINANCE";
     } else {
       // Deduce from active tracker module permissions
-      const hasFfd = userPermsMap.has(539) || userPermsMap.has("freight/tracker/ffd");
-      const hasPro = userPermsMap.has(540) || userPermsMap.has("freight/tracker/permit");
-      const hasBayan = userPermsMap.has(541) || userPermsMap.has("freight/tracker/bayan");
-      const hasLine = userPermsMap.has(542) || userPermsMap.has("freight/tracker/do");
-      const hasCcro = userPermsMap.has(543) || userPermsMap.has("freight/tracker/ccro");
-      const hasTransport = userPermsMap.has(544) || userPermsMap.has("freight/tracker/transport");
-      const hasDc = userPermsMap.has(545) || userPermsMap.has("freight/tracker/dc");
+      const hasFfd = userPermsMap.get(539)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ffd")?.SSEARCH === "Y";
+      const hasPro = userPermsMap.get(540)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/permit")?.SSEARCH === "Y";
+      const hasBayan = userPermsMap.get(541)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/bayan")?.SSEARCH === "Y";
+      const hasLine = userPermsMap.get(542)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/do")?.SSEARCH === "Y";
+      const hasCcro = userPermsMap.get(543)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ccro")?.SSEARCH === "Y";
+      const hasTransport = userPermsMap.get(544)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/transport")?.SSEARCH === "Y";
+      const hasDc = userPermsMap.get(545)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/dc")?.SSEARCH === "Y";
 
       if (hasPro && !hasFfd && !hasBayan && !hasTransport && !hasDc) userTeam = "PRO";
       else if (hasBayan && !hasFfd && !hasTransport && !hasDc) userTeam = "BAYAN";
@@ -222,38 +229,52 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       else userTeam = "ADMIN";
     }
 
-    // Step C.3: Workspace Tabs & Stage Scoping
+    // Step C.3: Workspace Tabs, Dashboard Tabs & Stage Scoping
     // Modern Smart Freight core tabs: Job, Packlist, Documents, Activities, Tracking
     let allowedWorkspaceTabs: string[] = ["job", "packlist", "documents", "activities", "tracking"];
     let readOnlyWorkspaceTabs: string[] = [];
     let defaultWorkspaceTab = "job";
     let userAssignedStage: number | null = null;
+    let allowedDashboardTabs: string[] = ["tracker", "pro-queue", "dc-station", "commercial"];
+    let defaultDashboardTab = "tracker";
+    let canAccessControlCenter = false;
+    let canManageSettings = false;
 
     switch (userTeam) {
       case "PRO":
         allowedWorkspaceTabs = ["tracking", "documents"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 2;
+        allowedDashboardTabs = ["pro-queue", "tracker"];
+        defaultDashboardTab = "pro-queue";
         break;
       case "BAYAN":
         allowedWorkspaceTabs = ["tracking", "documents"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 3;
+        allowedDashboardTabs = ["tracker"];
+        defaultDashboardTab = "tracker";
         break;
       case "LINE":
         allowedWorkspaceTabs = ["tracking", "documents"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 4;
+        allowedDashboardTabs = ["tracker"];
+        defaultDashboardTab = "tracker";
         break;
       case "CCRO":
         allowedWorkspaceTabs = ["tracking", "documents"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 5;
+        allowedDashboardTabs = ["tracker"];
+        defaultDashboardTab = "tracker";
         break;
       case "TRANSPORT":
         allowedWorkspaceTabs = ["tracking", "documents"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 6;
+        allowedDashboardTabs = ["tracker"];
+        defaultDashboardTab = "tracker";
         break;
       case "DC":
         // DC warehouse receives cargo: can inspect packlist in read-only mode to verify packages/weights
@@ -261,50 +282,58 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         readOnlyWorkspaceTabs = ["packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 7;
+        allowedDashboardTabs = ["dc-station", "tracker"];
+        defaultDashboardTab = "dc-station";
         break;
       case "FINANCE":
         // Finance audits billing rates, manages activities & job info
         allowedWorkspaceTabs = ["job", "packlist", "documents", "activities", "tracking"];
         readOnlyWorkspaceTabs = ["job", "packlist", "tracking"];
         defaultWorkspaceTab = "activities";
+        allowedDashboardTabs = ["commercial", "tracker"];
+        defaultDashboardTab = "commercial";
         break;
       case "FFD":
         allowedWorkspaceTabs = ["job", "packlist", "documents", "activities", "tracking"];
         defaultWorkspaceTab = "job";
         userAssignedStage = 1;
+        allowedDashboardTabs = ["tracker", "pro-queue", "dc-station", "commercial"];
+        defaultDashboardTab = "tracker";
+        canAccessControlCenter = true;
         break;
       case "ADMIN":
       default:
         allowedWorkspaceTabs = ["job", "packlist", "documents", "activities", "tracking"];
         defaultWorkspaceTab = "job";
         userAssignedStage = null;
+        allowedDashboardTabs = ["tracker", "pro-queue", "dc-station", "commercial"];
+        defaultDashboardTab = "tracker";
+        canAccessControlCenter = true;
+        canManageSettings = true;
         break;
     }
 
-    // Dynamic Database Override from SEC_ROLE_FUNCTION_ACCESS_USER if configured:
-    // If explicit permissions exist in SEC_ROLE_FUNCTION_ACCESS_USER for specific screens/serials:
-    const activitiesPerm = userPermsMap.get(591) || userPermsMap.get(499) || userPermsMap.get("freight/masters/activity") || userPermsMap.get("fms/freight_invoice/invoice");
-    const jobPerm = userPermsMap.get(280) || userPermsMap.get(282) || userPermsMap.get(284) || userPermsMap.get("freight/freight_sea/import");
+    // Dynamic Database Override from SEC_ROLE_FUNCTION_ACCESS_USER for FFD/FINANCE (operational teams stay strictly scoped)
+    if (userTeam === "FFD" || userTeam === "FINANCE") {
+      const activitiesPerm = userPermsMap.get(591) || userPermsMap.get(499) || userPermsMap.get("freight/masters/activity") || userPermsMap.get("fms/freight_invoice/invoice");
+      const jobPerm = userPermsMap.get(280) || userPermsMap.get(282) || userPermsMap.get(284) || userPermsMap.get("freight/freight_sea/import");
 
-    if (activitiesPerm) {
-      if (activitiesPerm.SSEARCH === "Y" && !allowedWorkspaceTabs.includes("activities")) {
-        allowedWorkspaceTabs.push("activities");
-      } else if (activitiesPerm.SSEARCH === "N") {
-        allowedWorkspaceTabs = allowedWorkspaceTabs.filter(t => t !== "activities");
+      if (activitiesPerm) {
+        if (activitiesPerm.SSEARCH === "N") {
+          allowedWorkspaceTabs = allowedWorkspaceTabs.filter(t => t !== "activities");
+        }
+        if (activitiesPerm.SSAVE === "N" && activitiesPerm.SMODIFY === "N" && !readOnlyWorkspaceTabs.includes("activities")) {
+          readOnlyWorkspaceTabs.push("activities");
+        }
       }
-      if (activitiesPerm.SSAVE === "N" && activitiesPerm.SMODIFY === "N" && !readOnlyWorkspaceTabs.includes("activities")) {
-        readOnlyWorkspaceTabs.push("activities");
-      }
-    }
 
-    if (jobPerm) {
-      if (jobPerm.SSEARCH === "Y" && !allowedWorkspaceTabs.includes("job")) {
-        allowedWorkspaceTabs.unshift("job");
-      } else if (jobPerm.SSEARCH === "N") {
-        allowedWorkspaceTabs = allowedWorkspaceTabs.filter(t => t !== "job");
-      }
-      if (jobPerm.SSAVE === "N" && jobPerm.SMODIFY === "N" && !readOnlyWorkspaceTabs.includes("job")) {
-        readOnlyWorkspaceTabs.push("job");
+      if (jobPerm) {
+        if (jobPerm.SSEARCH === "N") {
+          allowedWorkspaceTabs = allowedWorkspaceTabs.filter(t => t !== "job");
+        }
+        if (jobPerm.SSAVE === "N" && jobPerm.SMODIFY === "N" && !readOnlyWorkspaceTabs.includes("job")) {
+          readOnlyWorkspaceTabs.push("job");
+        }
       }
     }
 
@@ -347,20 +376,20 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         }
 
         const perm = userPermsMap.get(tab.url_path.toLowerCase()) || userPermsMap.get(tab.serial_no);
-        let canView = isAdmin || (perm?.SSEARCH === "Y");
+        const canView = true; // All configured milestone stages are visible in timeline for end-to-end tracking
         let canEdit = isAdmin || (perm?.SSAVE === "Y" || perm?.SMODIFY === "Y");
-        const canUpload = isAdmin || (perm?.SUPLOAD === "Y");
+        const canUpload = isAdmin || (perm?.SUPLOAD === "Y") || (userAssignedStage === tab.flow_level);
         const canDelete = isAdmin || (perm?.SDELETE === "Y");
 
         // Role-based operational stage scoping:
-        // Specialized operational teams can only edit/complete their own assigned stage.
+        // Specialized operational teams can ONLY edit/complete their own assigned stage.
         // Other stages remain visible for end-to-end visibility but strictly locked.
-        if (userAssignedStage !== null && userTeam !== "ADMIN" && userTeam !== "FFD") {
-          if (tab.flow_level !== userAssignedStage) {
-            canEdit = false;
-          }
-        } else if (userTeam === "FINANCE") {
+        if (userTeam === "FINANCE") {
           canEdit = false; // Finance has audit viewing access only on operational tracking
+        } else if (userTeam !== "ADMIN") {
+          if (userAssignedStage !== null) {
+            canEdit = tab.flow_level === userAssignedStage;
+          }
         }
 
         const roleKey = `LEVEL${tab.flow_level}_ROLE`;
@@ -400,6 +429,10 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         allowed_workspace_tabs: allowedWorkspaceTabs,
         read_only_workspace_tabs: readOnlyWorkspaceTabs,
         default_workspace_tab: defaultWorkspaceTab,
+        allowed_dashboard_tabs: allowedDashboardTabs,
+        default_dashboard_tab: defaultDashboardTab,
+        can_access_control_center: canAccessControlCenter,
+        can_manage_settings: canManageSettings,
         activeTabs,
         hiddenTabs,
       },
@@ -620,6 +653,35 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
       }
     } catch (tErr) {
       console.warn("[trkTaskUpdate] Task type resolution fallback:", tErr);
+    }
+
+    // Stage-level RBAC enforcement: non-admin operational users can only update their assigned stage
+    const actorLogin = String((req as any).user?.loginid || userId || "").toLowerCase().trim();
+    const isAdminActor = ["admin", "prodadmin", "qaadmin", "system"].includes(actorLogin);
+    if (!isAdminActor && actorLogin) {
+      const stageOwnerMap: Record<string, string[]> = {
+        FFD_REVIEW: ["ffd"],
+        PRO_PERMITS: ["pro"],
+        PERMIT: ["pro"],
+        CUSTOMS_BAYAN: ["bayan", "custom"],
+        BAYAN: ["bayan", "custom"],
+        SHIPPING_LINE_DO: ["line", "shipping", "user_do", "_do"],
+        DO: ["line", "shipping", "user_do", "_do"],
+        CCRO: ["ccro", "rop", "police"],
+        TRANSPORT: ["trans", "fleet", "driver"],
+        DC_OFFLOAD: ["dc", "warehouse"],
+        DC: ["dc", "warehouse"],
+      };
+      const expectedMarkers = stageOwnerMap[resolvedTaskType.toUpperCase()] || stageOwnerMap[taskType.toUpperCase()];
+      const allKnownMarkers = ["ffd", "pro", "bayan", "user_do", "ccro", "trans", "dc"];
+      const isKnownOperationalUser = allKnownMarkers.some((m) => actorLogin.includes(m));
+      if (isKnownOperationalUser && expectedMarkers && !expectedMarkers.some((m) => actorLogin.includes(m))) {
+        res.status(403).json({
+          success: false,
+          message: `Access denied: user '${actorLogin}' is not authorized to modify stage '${resolvedTaskType}'.`,
+        });
+        return;
+      }
     }
 
     // Call Procedure
