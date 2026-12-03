@@ -18,6 +18,9 @@ import { getHrMasterReportHtml } from "../controllers/HR/Hr-Reports/Hrmasterrepo
 import { getGradeMasterReportHtml } from "../controllers/HR/Hr-Reports/Grademasterreport";
 import { leaveRequestFlow } from "../controllers/HR/leave_request_flow";
 import {updateConsolidateCancelFlag} from "../controllers/HR/updConsolidateCancelFlag.hr.controller"
+import { generateAbsentMemoDaily } from "../controllers/HR/absentmemo";
+import { insUpdAbsentMemo } from "../controllers/HR/insUpdAbsentMemo";
+import { insUpdLeaveEntitlement } from "../controllers/HR/insUpdLeaveEntitlement";
 // Initialize the Express router
 const router = express.Router();
 
@@ -113,6 +116,22 @@ router.post(
   insUpdAccrualAcctSetup
 );
 
+router.post(
+  "/insUpdAbsentMemo",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  insUpdAbsentMemo
+);
+
+router.post(
+  "/insUpdLeaveEntitlement",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  insUpdLeaveEntitlement
+);
+
 // Define a POST API endpoint to create HR master data
 router.post(
   "/:master",
@@ -152,6 +171,10 @@ router.post(
   checkUserAuthorization,
   getEmployeeMasterPrint
 );
+
+router.post("/absentmemo", passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization, generateAbsentMemoDaily);
 
 // Export the router as the default module
 export default router;
