@@ -18,10 +18,11 @@ interface ReqParams {
   todate:       string;
   ac_code:      string; // "All" or supplier code
   prod_codes:   string; // "All" or comma separated product codes
+  report_type: string; // "SUMMARY" | "DETAILS"
 }
 
 const PROC_PARAM = "PQ_REGISTER_LISTING";
-const REPORT_TITLE = "Purchase Quotation Register";
+const REPORT_TITLE = "Purchase Quotation ";
 const REPORT_NAME = "rpt_pquotation_register";
 const NO_DATA_MESSAGE =
   "No quotations were found for the selected filters. Please adjust the date range, supplier, document type or product and try again.";
@@ -99,6 +100,7 @@ function extractParams(req: RequestWithUser): ReqParams {
     todate:       text(b.todate) || "All",
     ac_code:      text(b.ac_code) || "All",
     prod_codes:   text(b.prod_codes) || "All",
+   report_type: text(b.report_type).toUpperCase() === "DETAILS" ? "DETAILS" : "SUMMARY",
   };
 }
 
@@ -243,6 +245,50 @@ const S = {
 };
 
 const COLS = 6; // Product, UOM, Qty, Unit Rate, Disc Amt, Amount
+function reportTitleHtml(typeLabel: "Summary" | "Details"): string {
+  return `<h1 class="center pqr-title" style="margin:0 0 6px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;">
+    <u>${escapeHtml(REPORT_TITLE.toUpperCase())} - ${escapeHtml(typeLabel.toUpperCase())}</u>
+  </h1>`;
+}
+ const BOX = "background:#dbeafe !important;color:#0b3d91 !important;font-weight:700;padding:8px 10px;border:1.5px solid #0b4ca1;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact;";
+
+function renderQuotationSummaryBody(rows: ReportRow[]): string {
+  const { groups, currencyTotals } = groupByQuotation(rows);
+
+  const lines = groups.map((g) => `
+    <tr>
+      <td style="${S.td}">${escapeHtml(g.doc_no)}${g.cancelled ? " (Cancelled)" : ""}</td>
+      <td style="${S.td}">${escapeHtml(dateText(g.doc_date))}</td>
+      <td style="${S.td}">${escapeHtml(g.supplier)}</td>
+      <td style="${S.td}">${escapeHtml(g.ref)}</td>
+      <td style="${S.td}">${escapeHtml(g.curr_code)}</td>
+      <td class="right num" style="${S.tdR}">${amtFmt(g.amtTotal)}</td>
+    </tr>`).join("");
+
+
+
+const grand = currencyTotals.map((c) => `
+  <tr class="grand-total-row">
+    <td colspan="5" style="${BOX}border-right:none;">${escapeHtml(grandLabel(c.curr))}</td>
+    <td class="right num" style="${BOX}border-left:none;text-align:right;">${amtFmt(c.total)}</td>
+  </tr>`).join("");
+  return `
+  <div class="pq-register" style="font-size:9.5px;line-height:1.25;color:#1e293b;">
+    ${reportTitleHtml("Summary")}
+    <table class="data-table" style="margin-top:8px;border-collapse:collapse;width:100%;">
+      <thead><tr>
+        <th style="${S.th}">Quotation No</th>
+        <th style="${S.th}">Date</th>
+        <th style="${S.th}">Supplier</th>
+        <th style="${S.th}">Quot Ref</th>
+        <th style="${S.th}">Curr</th>
+        <th class="right" style="${S.thR}">Amount</th>
+      </tr></thead>
+      <tbody>${lines}</tbody>
+      <tbody>${grand}</tbody>
+    </table>
+  </div>`;
+}
 
 function renderQuotationRegisterBody(rows: ReportRow[]): string {
   const { groups, currencyTotals } = groupByQuotation(rows);
@@ -278,18 +324,18 @@ function renderQuotationRegisterBody(rows: ReportRow[]): string {
     .join("");
 
   const grandHtml = currencyTotals
-    .map(
-      (c) => `
-          <tr class="grand-total-row">
-            <td colspan="${COLS - 1}" style="${S.grand}">${escapeHtml(grandLabel(c.curr))}</td>
-            <td class="right num" style="${S.grand} text-align:right;">${amtFmt(c.total)}</td>
-          </tr>`
-    )
-    .join("");
+  .map(
+    (c) => `
+      <tr class="grand-total-row">
+        <td colspan="${COLS - 1}" style="${BOX}border-right:none;">${escapeHtml(grandLabel(c.curr))}</td>
+        <td class="right num" style="${BOX}border-left:none;text-align:right;">${amtFmt(c.total)}</td>
+      </tr>`
+  )
+  .join("");
 
   return `
   <div class="pq-register" style="font-size:9.5px;line-height:1.25;color:#1e293b;">
-       <h1 class="center pqr-title" style="margin:0 0 6px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;"><u>${escapeHtml(REPORT_TITLE.toUpperCase())}</u></h1>
+        ${reportTitleHtml("Details")}
 
     ${
       rows.length === 0
@@ -582,7 +628,7 @@ function buildXlsx(sheetName: string, colWidths: number[], rows_: XlRow[], merge
   return zip.toBuffer();
 }
 
-function buildQuotationRegisterExcel(rows: ReportRow[], loginId: string): Buffer {
+function buildQuotationRegisterExcel(rows: ReportRow[], loginId: string, reportType: string): Buffer {
   const printDateTime = new Date().toLocaleString("en-GB", {
     day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
   });
@@ -595,7 +641,9 @@ function buildQuotationRegisterExcel(rows: ReportRow[], loginId: string): Buffer
   const mergeRow = (r: number, c1 = 0, c2 = COL_COUNT - 1) => merges.push({ s: { r, c: c1 }, e: { r, c: c2 } });
 
   // Title
-  rows_.push([xlCell(REPORT_TITLE, "title"), ...blanks(COL_COUNT - 1)]);
+  const typeLabel = reportType === "DETAILS" ? "DETAILS" : "SUMMARY";
+rows_.push([xlCell(`${REPORT_TITLE} - ${typeLabel}`, "title"), ...blanks(COL_COUNT - 1)]);
+  mergeRow(0);
   mergeRow(0);
 
   // Meta
@@ -674,7 +722,10 @@ export const getPurchaseQuotationRegisterReportHtml = async (req: RequestWithUse
       userName: params.loginid,
       endLabel: "Powered by Bayanat Technology",
     });
-        const bodyHtml = renderQuotationRegisterBody(rows).replace(/>\s+</g, "><");
+      const bodyHtml = (params.report_type === "DETAILS"
+  ? renderQuotationRegisterBody(rows)
+  : renderQuotationSummaryBody(rows)
+).replace(/>\s+</g, "><");
 
     const html = buildReportDocument({
       title: REPORT_TITLE,
@@ -702,7 +753,7 @@ export const getPurchaseQuotationRegisterReportExcel = async (req: RequestWithUs
       res.status(200).json({ success: false, message: NO_DATA_MESSAGE });
       return;
     }
-    const buffer = buildQuotationRegisterExcel(rows, params.loginid);
+   const buffer = buildQuotationRegisterExcel(rows, params.loginid, params.report_type);
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", 'attachment; filename="Purchase_Quotation_Register.xlsx"');

@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 
 type ReportRow = Record<string, any>;
@@ -76,6 +76,9 @@ function amtFmt(value: unknown): string {
   if (!Number.isFinite(n)) return "0.00";
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+
+
 
 // Matches the original DataWindow computed field: doc_type + '-' + doc_no.
 function formatDocNo(docType: string, docNo: string): string {
@@ -412,17 +415,29 @@ async function renderHtml(data: GrnData, loginId: string, p: ReqParams, req: Req
   if (!rows.length) {
     itemsHtml = `<div class="empty">No line items found for this GRN.</div>`;
   } else {
-    let bodyRows = "";
+        let bodyRows = "";
     rows.forEach((r, i) => {
+  
+      const pQty = num(r.qty_puom);
+      const lQty = num(r.qty_luom);
+      const netQty = num(r.quantity);
+
       bodyRows += `
         <tr>
           <td class="center">${i + 1}</td>
           <td>${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
           <td class="center">${escapeHtml(r.p_uom)}</td>
-          <td class="num">${qtyFmt(r.qty_puom)}</td>
+          
+        
+          <td class="num">${pQty > 0 ? qtyFmt(pQty) : ""}</td>
+          
           <td class="center">${escapeHtml(r.l_uom)}</td>
-          <td class="num">${qtyFmt(r.qty_luom)}</td>
-          <td class="num strong">${qtyFmt(r.quantity)}</td>
+          
+        
+          <td class="num">${lQty > 0 ? qtyFmt(lQty) : ""}</td>
+          
+       
+          <td class="num strong">${netQty > 0 ? qtyFmt(netQty) : ""}</td>
         </tr>`;
     });
 
@@ -445,6 +460,7 @@ async function renderHtml(data: GrnData, loginId: string, p: ReqParams, req: Req
         <div class="row"><span>Total P. Qty</span><span>${qtyFmt(totals.totalPQty)}</span></div>
         <div class="row"><span>Total L. Qty</span><span>${qtyFmt(totals.totalLQty)}</span></div>
         <div class="row grand"><span>Net Qty</span><span>${qtyFmt(totals.totalQty)}</span></div>
+        ${amountInWordsHtml(totals.totalQty)}
       </div>`;
   }
 

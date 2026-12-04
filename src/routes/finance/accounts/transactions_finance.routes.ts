@@ -158,6 +158,12 @@ import { getSalesOrderListingReportExcel } from "../../../interfaces/Purchaseflo
 import { getSalesOrderListingReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/SalesOrderListingReport";
 import { getPurchaseOrderReportExcel, getPurchaseOrderReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/PurchaseOrderReport";
 import { getApplicantInfoReport } from "../../../controllers/HR/Hr-Reports/applicantInfoReport";
+import { getPurchaseReturnReportExcel, getPurchaseReturnReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/purchase_return_report";
+import { getSalesReturnReportExcel, getSalesReturnReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/sales_return_report";
+import { getInterviewEvalReport } from "../../../controllers/HR/Hr-Reports/interviewEvalReport";
+import { getJoiningReport } from "../../../controllers/HR/Hr-Reports/joiningReport";
+import { getManpowerRequisitionReport } from "../../../controllers/HR/Hr-Reports/manpowerRequisitionReport";
+import { getConfReviewReport } from "../../../controllers/HR/Hr-Reports/confReviewReport";
 
 
 
@@ -378,6 +384,16 @@ router.post('/reports/SalesDNListingReport/excel', getSalesDnListingReportExcel)
 router.post('/reports/SalesOrderReport/html', getSalesOrderReportHtml);
 router.post('/reports/SalesOrderReport/excel', getSalesOrderReportExcel);
 
+// purchase return report routes
+
+router.post('/reports/PurchaseReturnReport/html', getPurchaseReturnReportHtml);
+router.post('/reports/PurchaseReturnReport/excel', getPurchaseReturnReportExcel);
+
+//sales return report routes
+
+router.post('/reports/SalesReturnReport/html', getSalesReturnReportHtml);
+router.post('/reports/SalesReturnReport/excel', getSalesReturnReportExcel);
+
 
 
 // Sales Order Register Report Routes
@@ -401,6 +417,14 @@ router.post('/reports/getVisaExpiryReport/excel', exportVisaExpiryReportExcel);
 
 
 router.post('/reports/getApplicantInfoReport/html',getApplicantInfoReport);
+
+router.post('/reports/getJoiningReport/html',getJoiningReport);
+
+router.post('/reports/getManpowerRequisitionReport/html',getManpowerRequisitionReport)
+
+router.post('/reports/getConfReviewReport/html',getConfReviewReport)
+
+router.post('/reports/getInterviewEvalReport/html',getInterviewEvalReport)
 router.post('/reports/getEmployeeAssessmentReport/html',  getEmployeeAssessmentReport);
 router.post('/reports/getEmployeeAssessmentReport/excel', exportEmployeeAssessmentReportExcel);
 // WMS REPORTS ROUTES
