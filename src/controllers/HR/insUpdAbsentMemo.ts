@@ -71,14 +71,14 @@ export const insUpdAbsentMemo = async (
     // ================= EXECUTE PROCEDURE =================
     const result = await connection.execute(
       `BEGIN
-         WMSTST.PROC_INS_UPD_ABSENT_MEMO(
+         PROC_INS_UPD_ABSENT_MEMO(
            :p_header,
            :p_request_number
          );
        END;`,
       {
         p_header: {
-          type: "WMSTST.ABSENT_MEMO_HDR_TAB",
+          type: "ABSENT_MEMO_HDR_TAB",
           val: [headerRow],
         },
 

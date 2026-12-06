@@ -24,6 +24,21 @@ export const insUpdHrJoinRpt = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    // Mandatory fields, taaki Oracle tak NULL na pahunche
+    const required: [string, string][] = [
+      ["desig", "Designation"],
+      ["division", "Division"],
+      ["dept_code", "Department"],
+      ["section_code", "Section"],
+      ["grade_code", "Grade"],
+      ["join_date", "Joining Date"],
+    ];
+    const missing = required.filter(([key]) => !header[key]).map(([, label]) => label);
+    if (missing.length) {
+      res.status(400).json({ success: false, message: `Required: ${missing.join(", ")}` });
+      return;
+    }
+
     const tenantId = getCurrentTenantId();
     if (!tenantId) {
       res.status(400).json({ success: false, message: "Tenant not found" });
@@ -68,6 +83,19 @@ export const insUpdHrJoinRpt = async (req: Request, res: Response): Promise<void
       DOC_DATE: header.doc_date ? new Date(header.doc_date) : null
     };
 
+    // ================= CURRENCY =================
+    const currResult = await connection.execute(
+      `SELECT CURR_CODE FROM MS_COMPANY WHERE COMPANY_CODE = :company_code`,
+      { company_code: header.company_code },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const currency: string | null = (currResult.rows as any[])?.[0]?.CURR_CODE ?? null;
+
+    if (!currency) {
+      res.status(400).json({ success: false, message: "Company currency not found in MS_COMPANY" });
+      return;
+    }
+
     // ================= DETAILS =================
     const detailRows = details.map((d: any) => ({
       EMPLOYEE_ID: d.employee_id ?? header.cand_no,
@@ -103,7 +131,7 @@ export const insUpdHrJoinRpt = async (req: Request, res: Response): Promise<void
       VAC_UPDATED: d.vac_updated ?? null,
       SOURCE_FROM: d.source_from ?? null,
       SOURCE_UPDATED: d.source_updated ? new Date(d.source_updated) : new Date(),
-      CURR_CODE: d.curr_code ?? 'OMR'
+      CURR_CODE: currency
     }));
 
     // ================= CALL PROCEDURE =================
