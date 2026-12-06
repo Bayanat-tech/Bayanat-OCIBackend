@@ -822,18 +822,22 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
       }
     }
 
-    sendTrackerStageEmail(connection, {
-      companyCode,
-      prinCode,
-      jobNo,
-      taskType,
-      status: status as any,
-      holdEntity,
-      holdReason,
-      holdRemark,
-      releaseRemark,
-      actorId: userId,
-    }).catch((err) => console.warn("[trkTaskUpdate] Email notification warning:", err));
+    try {
+      await sendTrackerStageEmail(connection, {
+        companyCode,
+        prinCode,
+        jobNo,
+        taskType,
+        status: status as any,
+        holdEntity,
+        holdReason,
+        holdRemark,
+        releaseRemark,
+        actorId: userId,
+      });
+    } catch (err) {
+      console.warn("[trkTaskUpdate] Email notification warning:", err);
+    }
 
     res.json({
       success: true,

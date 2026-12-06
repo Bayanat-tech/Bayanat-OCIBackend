@@ -32,13 +32,31 @@ const NEXT_STAGE_CONFIG: Record<
     nextTitle: "Customs Bayan Declaration",
     actionDescription: "Ministry permits have been approved. Please prepare and submit the Customs Bayan declaration.",
   },
+  PERMIT: {
+    nextTask: "CUSTOMS_BAYAN",
+    nextRole: "BAYAN_TEAM",
+    nextTitle: "Customs Bayan Declaration",
+    actionDescription: "Ministry permits have been approved. Please prepare and submit the Customs Bayan declaration.",
+  },
   CUSTOMS_BAYAN: {
     nextTask: "SHIPPING_LINE_DO",
     nextRole: "SHIPPING_LINE",
     nextTitle: "Delivery Order (DO) Collection",
     actionDescription: "Customs Bayan has been declared. Please collect Delivery Order from the shipping line and verify validity date.",
   },
+  BAYAN: {
+    nextTask: "SHIPPING_LINE_DO",
+    nextRole: "SHIPPING_LINE",
+    nextTitle: "Delivery Order (DO) Collection",
+    actionDescription: "Customs Bayan has been declared. Please collect Delivery Order from the shipping line and verify validity date.",
+  },
   SHIPPING_LINE_DO: {
+    nextTask: "CCRO",
+    nextRole: "ROP_TEAM",
+    nextTitle: "CCRO / Port Police Clearance",
+    actionDescription: "Delivery Order validity confirmed. Please coordinate with Port Police for container seal inspection and gate pass stamp.",
+  },
+  DO: {
     nextTask: "CCRO",
     nextRole: "ROP_TEAM",
     nextTitle: "CCRO / Port Police Clearance",
@@ -62,6 +80,12 @@ const NEXT_STAGE_CONFIG: Record<
     nextTitle: "Shipment Delivered & Closed",
     actionDescription: "All containers have been offloaded in good order at DC. The freight operation is 100% complete and closed.",
   },
+  DC: {
+    nextTask: "COMPLETED",
+    nextRole: "CUSTOMER",
+    nextTitle: "Shipment Delivered & Closed",
+    actionDescription: "All containers have been offloaded in good order at DC. The freight operation is 100% complete and closed.",
+  },
 };
 
 export async function sendTrackerStageEmail(
@@ -79,7 +103,7 @@ export async function sendTrackerStageEmail(
   try {
     // 1. Fetch Job & Principal details for contextual email
     const jobRes = await connection.execute(
-      `SELECT j.DOC_REF, j.PORT_CODE, j.DESTINATION_PORT, p.PRIN_NAME, p.EMAIL AS PRIN_EMAIL
+      `SELECT j.DOC_REF, j.PORT_CODE, j.DESTINATION_PORT, p.PRIN_NAME
          FROM TI_JOB j
          LEFT JOIN MS_PRINCIPAL p
            ON p.COMPANY_CODE = j.COMPANY_CODE AND p.PRIN_CODE = j.PRIN_CODE
@@ -91,17 +115,21 @@ export async function sendTrackerStageEmail(
     const jobRow: any = (jobRes.rows as any[])?.[0] || {};
     const docRef = jobRow.DOC_REF || "—";
     const prinName = jobRow.PRIN_NAME || "Valued Principal";
-    const prinEmail = jobRow.PRIN_EMAIL;
+    const prinEmail: string | null = null;
 
     // 2. Resolve target stage serial number for user lookup
     const STAGE_SERIAL_MAP: Record<string, number> = {
       FFD_REVIEW: 539,
       PRO_PERMITS: 540,
+      PERMIT: 540,
       CUSTOMS_BAYAN: 541,
+      BAYAN: 541,
       SHIPPING_LINE_DO: 542,
+      DO: 542,
       CCRO: 543,
       TRANSPORT: 544,
       DC_OFFLOAD: 545,
+      DC: 545,
     };
 
     const nextConfig = NEXT_STAGE_CONFIG[payload.taskType];
@@ -115,7 +143,7 @@ export async function sendTrackerStageEmail(
         `SELECT DISTINCT NVL(u.EMAIL_ID, u.CONTACT_EMAIL) AS USER_EMAIL
            FROM CUSTOMERS.SEC_LOGINTEST u
            JOIN SEC_ROLE_FUNCTION_ACCESS_USER a
-             ON a.LOGINID = u.LOGINID AND a.COMPANY_CODE = :comp
+             ON UPPER(TRIM(a.LOGINID)) = UPPER(TRIM(u.LOGINID)) AND a.COMPANY_CODE = :comp
           WHERE a.SERIAL_NO_OR_ROLE_ID = :serial_no
             AND a.SSAVE = 'Y'
             AND u.ACTIVE_FLAG = 'Y'
