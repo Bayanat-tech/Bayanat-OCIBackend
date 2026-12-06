@@ -1,5 +1,7 @@
 import {PublicCompanyCodeService as CompanyCodes} from './publicCompanyCode.service';
 import {assertRegistrationCompanyAvailable} from './registrationDuplicates.service';
+import {assertRegistrationIdentityAvailable} from './registrationDuplicates.service';
+import {readRegistrationLimits,validateRegistrationText} from './registrationLimits.service';
 import {RegistrationReviewService as Review,validReviewEmail} from './registrationReview.service';
 import {registrationCountries,registrationContact} from './registrationCountries.service';
 import {countryBaseCurrency,currencyDecimals} from './registrationCurrency';
@@ -91,7 +93,7 @@ export class PublicRegistrationService {
     if (!await registrationStorageAvailable()) return {enabled:false,modules:[],reason:'SETUP_REQUIRED'};
     const config=await this.settings();
     if(!config.enabled) return {enabled:false,modules:[],reason:'PAUSED'};
-    const limits=await Platform.scope(config.tenant,async(c,owner)=>{const columns=await Platform.columns(c,owner,'MS_COMPANY');return {companyCode:Math.min(8,columns.find(col=>col.COLUMN_NAME==='COMPANY_CODE')?.DATA_LENGTH||8),companyName:Math.min(80,columns.find(col=>col.COLUMN_NAME==='COMPANY_NAME')?.DATA_LENGTH||80)};});
+    const limits=await Platform.scope(config.tenant,(c,owner)=>readRegistrationLimits(c,owner));
     return {enabled:true,trialDays:7,modules:config.offers.filter((o:any)=>o.enabled&&!hiddenRegistrationModule(o.code)).map((o:any)=>({code:o.code,label:cleanRegistrationLabel(o.label||o.code)})),countries:await registrationCountries(config.tenant),includedMasters:['Country','Currency','Ports','Harmonized codes','UOM','Division','Department'],limits};
   }
   static async request(input:any) {
@@ -104,16 +106,13 @@ export class PublicRegistrationService {
     if(!username||username.length>50)throw new PlatformError('Enter an administrator name of 1 to 50 characters.');
     if(!/^[A-Za-z0-9_.-]{3,15}$/.test(loginid))throw new PlatformError('Admin login ID must contain 3 to 15 letters, digits, dots, underscores or hyphens. Use a username such as bitadmin; enter your email in Admin email.');
     if(input.acceptTerms!==true)throw new PlatformError('Confirm the trial and payment terms');
-    await Platform.scope(config.tenant,async(c,owner)=>{
-      const columns=await Platform.columns(c,owner,'MS_COMPANY');
-      for(const [key,value] of [['COMPANY_NAME',name]]){const max=columns.find(col=>col.COLUMN_NAME===key)?.DATA_LENGTH;if(max&&Buffer.byteLength(value,'utf8')>max)throw new PlatformError(`${key==='COMPANY_CODE'?'Company code':'Company name'} must fit within ${max} characters in the registration tenant.`);}
-    });
+    const validated=await Platform.scope(config.tenant,async(c,owner)=>validateRegistrationText({...input,companyName:name,adminName:username,loginid,email:adminEmail},(await readRegistrationLimits(c,owner)).fields));
     let quote;try{quote=registrationSelection(input.modules,config.offers);}catch(e:any){throw new PlatformError(e.message);}
     const countries=await registrationCountries(config.tenant),contact=registrationContact(input,countries);
     const countryIso2=countries.find(country=>country.code===contact.country)?.iso2;
     if(!countryIso2)throw new PlatformError('Choose a country with a supported two-letter ISO code');
     const baseCurrency=countryBaseCurrency(countryIso2);
-    const payload={company,publicCompanyCode:'',name,loginid,username,adminEmail,copyEmails,quote,pricingDeferred:true,currency:config.currency,baseCurrency,tenant:config.tenant,address:String(input.address||'').trim().slice(0,100),address2:String(input.address2||'').trim().slice(0,100),phone:contact.phone,country:contact.country};
+    const payload={company,publicCompanyCode:'',name,loginid,username,adminEmail,copyEmails,quote,pricingDeferred:true,currency:config.currency,baseCurrency,tenant:config.tenant,address:validated.address,address2:validated.address2,phone:contact.phone,country:contact.country};
     if(await Platform.isAdmin(loginid))throw new PlatformError('Choose another login ID');
     // Never accept tenant, price, permissions or trial dates from the caller.
     const token=crypto.randomBytes(32).toString('hex');
@@ -123,8 +122,7 @@ export class PublicRegistrationService {
         const current=JSON.parse(locked.rows![0].CONFIG_JSON);
         if(!current.enabled||current.tenant!==config.tenant||Number(current.version)!==Number(config.version))throw new PlatformError('Registration settings changed. Refresh the page and try again.',409);
         await assertRegistrationCompanyAvailable(c,owner,name,adminEmail);
-        const duplicate=await c.execute(`SELECT 1 FROM CUSTOMERS.SEC_LOGINTEST WHERE LOWER(TRIM(LOGINID))=LOWER(:loginid) OR LOWER(TRIM(EMAIL_ID))=:adminEmail UNION ALL SELECT 1 FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE LOWER(EMAIL)<>:adminEmail AND (STATE='COMPLETE' OR EXPIRES_AT>CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)) AND LOWER(JSON_VALUE(PAYLOAD,'$.loginid'))=LOWER(:loginid)`,{loginid,adminEmail});
-        if(duplicate.rows?.length)throw new PlatformError('This company or login is already registered. Sign in or contact support.',409);
+        await assertRegistrationIdentityAvailable(c,loginid,adminEmail);
         const existing=await c.execute<any>('SELECT STATE,CASE WHEN UPDATED_AT>CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)-INTERVAL \'2\' MINUTE THEN 1 ELSE 0 END RECENT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE EMAIL=:adminEmail FOR UPDATE',{adminEmail},options);
         if(existing.rows?.[0]?.STATE==='COMPLETE')throw new PlatformError('This email is already registered. Please sign in.',409);
         if(existing.rows?.[0]?.RECENT)throw new PlatformError('A verification email was requested recently. Check your inbox or try again in two minutes.',429);
@@ -166,6 +164,8 @@ export class PublicRegistrationService {
           if(!mapping.rows?.length)throw new PlatformError('Company-code mapping changed. Contact Bayanat before continuing.',409);
         }
         const columns=await Platform.columns(c,owner,'MS_COMPANY');
+        validateRegistrationText({companyName:p.name,adminName:p.username,loginid:p.loginid,email:p.adminEmail,address:p.address,address2:p.address2},(await readRegistrationLimits(c,owner)).fields,true);
+        await assertRegistrationIdentityAvailable(c,p.loginid,p.adminEmail);
         const baseCurrency=await this.baseCurrency(p);
         const values:Record<string,any>={COMPANY_CODE:p.company,COMPANY_NAME:p.name,ADDRESS1:p.address,ADDRESS2:p.address2||null,COUNTRY:p.country,PHONE:p.phone,CONTACT_NUMBER:p.phone,EMAIL:p.adminEmail,CURR_CODE:baseCurrency,STATUS:'A',ACTIVE_FLAG:'Y',IS_ACTIVE:'Y',USERID:p.loginid,CREATE_USER:p.loginid,CREATED_BY:p.loginid,CREATE_DATE:new Date()};
         const keys=Object.keys(values).filter(k=>columns.some(col=>col.COLUMN_NAME===k));
