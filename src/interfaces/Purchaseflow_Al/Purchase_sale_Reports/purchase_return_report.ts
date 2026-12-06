@@ -267,7 +267,7 @@ async function loadPurchaseReturnData(req: RequestWithUser, p: ReqParams): Promi
   const conn = await getConn(req);
   try {
     const binds: any = {
-      parameter: "PORPT_SO_19082026", // same parameter as Sales Order
+      parameter: "PORPT_SO_19082026", 
       loginid: p.loginid,
       code1: p.company_code || null,
       code2: PR_DOC_TYPE,
