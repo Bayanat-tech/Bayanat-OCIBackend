@@ -1,6 +1,7 @@
 import {Router} from 'express';
 import {PublicRegistrationService as Registration} from '../services/Security/publicRegistration.service';
 import {PlatformError} from '../services/Security/platformAdmin.service';
+import {RegistrationFieldError} from '../services/Security/registrationLimits.service';
 
 const router=Router();
 // Bounded local throttle; deploy behind the existing gateway/WAF for a shared
@@ -25,7 +26,7 @@ const handle=(fn:(req:any)=>Promise<any>)=>async(req:any,res:any)=>{
       // Keep credentials, verification tokens and request bodies out of logs.
       console.error('[registration] Operation failed',{path:req.path,code:error?.code,errorNum:error?.errorNum,name:error?.name});
     }
-    res.status(e instanceof PlatformError?e.status:503).json({success:false,message:e instanceof PlatformError?e.message:'Registration could not be completed. Please try again or contact Bayanat.'});
+    res.status(e instanceof PlatformError?e.status:503).json({success:false,message:e instanceof PlatformError?e.message:'Registration could not be completed. Please try again or contact Bayanat.',...(e instanceof RegistrationFieldError?{field:e.field}:{})});
   }
 };
 router.get('/catalog',handle(()=>Registration.catalog()));
