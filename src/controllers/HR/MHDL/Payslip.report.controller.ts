@@ -79,13 +79,20 @@ function escapeHtml(value: unknown): string {
 }
 
 function formatCurrency(amount: number | undefined): string {
-  return (amount ?? 0).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  return (amount ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 }
 
 const MONTH_ABBRS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 function getMonthAbbr(monthNum: string | number): string {
   const s = String(monthNum ?? "");
   return MONTH_ABBRS[parseInt(s, 10) - 1] || s;
+}
+
+function formatDate(v: unknown): string {
+  if (!v) return "";
+  const d = new Date(v as any);
+  if (isNaN(d.getTime()) || d.getFullYear() <= 1900) return "";
+  return `${String(d.getDate()).padStart(2, "0")}-${MONTH_ABBRS[d.getMonth()]}-${d.getFullYear()}`;
 }
 
 // ─── Param extraction ───────────────────────────────────────────────────────
@@ -111,10 +118,17 @@ function getLivePayrollPeriod(): { payrollMonth: number; payrollYear: number } {
   return { payrollMonth: thisMonth0, payrollYear: now.getFullYear() };
 }
 
-function isAllowedYear(year: string): boolean {
-  const currentYear = new Date().getFullYear();
-  const previousYear = currentYear - 1;
-  return year === currentYear.toString() || year === previousYear.toString();
+// Pichhle saal ke January se lekar agle 3 mahine tak
+function isAllowedPeriod(month: string, year: string): boolean {
+  const m = Number(month);
+  const y = Number(year);
+  if (!Number.isInteger(m) || !Number.isInteger(y) || m < 1 || m > 12) return false;
+
+  const now = new Date();
+  const selected = new Date(y, m - 1, 1);
+  const min = new Date(now.getFullYear() - 1, 0, 1);
+  const max = new Date(now.getFullYear(), now.getMonth() + 3, 1);
+  return selected >= min && selected <= max;
 }
 
 // ─── Permission check ───────────────────────────────────────────────────────
@@ -175,14 +189,30 @@ async function queryWithFallback(
   return runQuery(fallback.sql, fallback.binds);
 }
 
+async function loadHeader(employeeId: string, month: string, year: string): Promise<IPaySlipHeader | undefined> {
+  const rows = await runQuery(
+    `SELECT * FROM VW_LOCAL_PAYSLIP_HDR
+     WHERE EMPLOYEE_ID = :employeeId AND PAY_MONTH = :month AND PAY_YEAR = :year`,
+    { employeeId, month, year }
+  );
+  return rows[0] as IPaySlipHeader | undefined;
+}
+
 async function loadPayslipData(employeeId: string, month: string, year: string): Promise<PayslipData | null> {
-  const headerSql = `SELECT DISTINCT * FROM VW_BOHC_PAYSLIP_HDR WHERE EMPLOYEE_ID = :employeeId AND PAY_MONTH = :month AND PAY_YEAR = :year`;
-  const headerRows = await runQuery(headerSql, { employeeId, month, year });
-  const header = headerRows[0] as IPaySlipHeader | undefined;
+  // Dropdown EMPLOYEE_CODE bheje to use EMPLOYEE_ID mein badlo
+  const match = await runQuery(
+    `SELECT EMPLOYEE_ID FROM VW_HR_EMPLOYEE WHERE EMPLOYEE_CODE = :employeeId`,
+    { employeeId }
+  );
+  if (match[0]) employeeId = match[0].employee_id;
+
+  const header = await loadHeader(employeeId, month, year);
+  console.log("[payslip] header", { employeeId, month, year, found: !!header });
   if (!header) return null;
 
   const { payrollMonth: liveMonth, payrollYear: liveYear } = getLivePayrollPeriod();
-  const isCurrentMonthView = parseInt(month, 10) === liveMonth && parseInt(year, 10) === liveYear;
+  // Previous, current aur future months: pehle current view, phir history
+  const isCurrentMonthView = Number(year) * 12 + Number(month) >= liveYear * 12 + liveMonth;
 
   // ── Current-month queries ──
   const currentBinds: Binds = { employeeId, month, year };
@@ -209,19 +239,19 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
     employeeId,
     month,
     year,
-    deptCode: header.dept_code,
+    companyCode: header.company_code,
     sourceFlag: HISTORY_SOURCE_FLAG,
   };
 
   const historyEarningsSql = `SELECT PAY_COMP_ID, PAY_COMP_AMT, ARREARS, COMPANY_CODE, PAY_COMP_DESC, SORT_ORDER, QUOTE_CURR
        FROM VW_HISTORY_EARNING
-       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND DEPT_CODE = :deptCode
+       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND COMPANY_CODE = :companyCode
        AND SOURCE_FLAG = :sourceFlag AND EMPLOYEE_ID = :employeeId
        ORDER BY SORT_ORDER`;
 
   const historyDeductionsSql = `SELECT PAY_COMP_ID, PAY_COMP_AMT, ARREARS, COMPANY_CODE, PAY_COMP_DESC, SORT_ORDER, QUOTE_CURR
        FROM VW_HISTORY_DEDUCTION
-       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND DEPT_CODE = :deptCode
+       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND COMPANY_CODE = :companyCode
        AND SOURCE_FLAG = :sourceFlag AND EMPLOYEE_ID = :employeeId
        ORDER BY SORT_ORDER`;
 
@@ -235,8 +265,6 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
   const attendBinds: Binds = { employeeId, companyCode: header.company_code, month, year };
   const visaBinds: Binds = { employeeId };
 
-  // Live month: current view first, history as fallback.
-  // Any other month: history only.
   const pick = (
     label: string,
     cur: { sql: string; binds: Binds },
@@ -269,16 +297,23 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
     visa: visaRows.length,
   });
 
+  // Currency view mein na mile to earnings ya company master se lo
+  if (!header.curr_name) {
+    const company = await runQuery(
+      `SELECT CURR_CODE FROM MS_COMPANY WHERE COMPANY_CODE = :companyCode`,
+      { companyCode: header.company_code }
+    );
+    header.curr_name = (earningsRows[0] as any)?.quote_curr || company[0]?.curr_code || "";
+  }
+
   // Logo
   let logoUrl: string | null = null;
-  if (header.div_code) {
-    const primaryRows = await runQuery(
+  if (header.company_code) {
+    const logoRows = await runQuery(
       `SELECT COMPANY_LOGO AS LOGO_URL FROM MS_COMPANY WHERE COMPANY_CODE = :COMPANY_CODE`,
       { COMPANY_CODE: header.company_code }
     );
-    if (primaryRows[0]?.logo_url) {
-      logoUrl = primaryRows[0].logo_url;
-    }
+    logoUrl = logoRows[0]?.logo_url || null;
   }
 
   return {
@@ -520,13 +555,6 @@ ${pdfLibs}
 </html>`;
 }
 
-function formatDate(v: unknown): string {
-  if (!v) return "";
-  const d = new Date(v as any);
-  if (isNaN(d.getTime()) || d.getFullYear() <= 1900) return "";
-  return `${String(d.getDate()).padStart(2, "0")}-${MONTH_ABBRS[d.getMonth()]}-${d.getFullYear()}`;
-}
-
 // ─── Route handler ──────────────────────────────────────────────────────────
 // GET /hr/reports/payslip?employeeId=..&month=..&year=..
 
@@ -539,16 +567,12 @@ export const getPayslipReportHtml = async (req: RequestWithUser, res: Response):
       return;
     }
 
-    if (!isAllowedYear(params.year)) {
-      const currentYear = new Date().getFullYear();
-      res.status(400).send(renderMessagePage(
-        "Invalid Year",
-        `You can only access payslips for the current year (${currentYear}). Selected year: ${params.year}`,
-        true
-      ));
+    if (!isAllowedPeriod(params.month, params.year)) {
+      res.status(400).json({ success: false, message: "Selected pay period is not available." });
       return;
     }
 
+    // TODO: live karne se pehle permission check on karo (loginid auth token se lo).
     // const permitted = await hasPayslipPermission(params.loginid, params.employeeId);
     // if (!permitted) {
     //   res.status(403).send(renderMessagePage(
