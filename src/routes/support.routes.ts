@@ -21,6 +21,7 @@ router.post('/assist/suggest', C.getSupportAssistantSuggestion);
 router.get('/developers', C.getSupportDevelopers);
 router.get('/candidate-developers', C.getCandidateDevelopers);
 router.post('/developers', writeLimit, C.saveSupportDeveloper);
+router.delete('/developers/:loginid', writeLimit, C.deleteSupportDeveloper);
 router.get('/developer/tickets', C.getDeveloperSupportTickets);
 router.get('/tickets', C.getSupportTickets);
 router.post('/tickets', writeLimit, C.createSupportTicket);

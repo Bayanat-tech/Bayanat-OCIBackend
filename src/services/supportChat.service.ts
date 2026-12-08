@@ -1015,4 +1015,37 @@ export class SupportChatService {
             return { categoryId, deactivated: true };
         }, true);
     }
+
+    static async deleteDeveloper(loginidInput: string, u: any) {
+        return withSupportDb(async (c) => {
+            if (await supportRole(c, u) !== 'admin')
+                supportError('Support admin access required', 403);
+            const loginid = text(loginidInput, 100).toUpperCase();
+            if (!loginid)
+                supportError('Developer Login ID is required', 400);
+
+            const [activeRow] = await query(
+                c,
+                `SELECT COUNT(*) AS CNT
+                 FROM CUSTOMERS.SUPPORT_TICKET
+                 WHERE UPPER(DEVELOPER_LOGINID) = UPPER(:loginid)
+                   AND STATUS NOT IN ('CLOSED', 'RESOLVED')`,
+                { loginid }
+            );
+            const activeCount = Number(activeRow?.CNT || 0);
+            if (activeCount > 0) {
+                supportError(`Cannot delete developer with ${activeCount} active assigned ticket(s). Reassign or close them first.`, 409);
+            }
+
+            await c.execute(
+                `DELETE FROM CUSTOMERS.SUPPORT_DEVELOPER WHERE UPPER(LOGINID) = UPPER(:loginid)`,
+                { loginid }
+            );
+            await c.execute(
+                `DELETE FROM CUSTOMERS.SUPPORT_MEMBER WHERE UPPER(LOGINID) = UPPER(:loginid) AND SUPPORT_ROLE = 'DEVELOPER'`,
+                { loginid }
+            );
+            return { loginid, deleted: true };
+        }, true);
+    }
 }

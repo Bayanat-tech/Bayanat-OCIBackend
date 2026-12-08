@@ -39,6 +39,7 @@ export const deleteSupportMessage = action(r => S.deleteMessage(id(r), Number(r.
 export const getSupportDevelopers = action(r => S.getDevelopers(r.user));
 export const getCandidateDevelopers = action(r => S.getCandidateDevelopers(r.user));
 export const saveSupportDeveloper = action(r => S.upsertDeveloper(r.body, r.user));
+export const deleteSupportDeveloper = action(r => S.deleteDeveloper(String(r.params.loginid || ''), r.user));
 export const assignSupportDeveloper = action(r => S.assignDeveloper(id(r), r.body, r.user));
 export const rejectReopenSupportTicket = action(r => S.rejectReopenTicket(id(r), r.body, r.user));
 export const getSupportCategories = action(r => S.getCategories(r.user));
