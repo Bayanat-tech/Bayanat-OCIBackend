@@ -121,7 +121,7 @@ function getLivePayrollPeriod(): { payrollMonth: number; payrollYear: number } {
   return { payrollMonth: thisMonth0, payrollYear: now.getFullYear() };
 }
 
-// Pichhle saal ke January se lekar agle 3 mahine tak
+// 
 function isAllowedPeriod(month: string, year: string): boolean {
   const m = Number(month);
   const y = Number(year);
@@ -235,7 +235,7 @@ async function loadDecimals(companyCode: string | undefined, currCode: string | 
 }
 
 async function loadPayslipData(employeeId: string, month: string, year: string): Promise<PayslipData | null> {
-  // Dropdown EMPLOYEE_CODE bheje to use EMPLOYEE_ID mein badlo
+  
   const match = await runQuery(
     `SELECT EMPLOYEE_ID FROM VW_HR_EMPLOYEE WHERE EMPLOYEE_CODE = :employeeId`,
     { employeeId }
@@ -247,7 +247,7 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
   if (!header) return null;
 
   const { payrollMonth: liveMonth, payrollYear: liveYear } = getLivePayrollPeriod();
-  // Previous, current aur future months: pehle current view, phir history
+  
   const isCurrentMonthView = Number(year) * 12 + Number(month) >= liveYear * 12 + liveMonth;
 
   // ── Current-month queries ──
@@ -333,7 +333,7 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
     visa: visaRows.length,
   });
 
-  // Currency view mein na mile to earnings ya company master se lo
+  // 
   if (!header.curr_name) {
     const company = await runQuery(
       `SELECT CURR_CODE FROM MS_COMPANY WHERE COMPANY_CODE = :companyCode`,
@@ -356,7 +356,6 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
     logoUrl = logoRows[0]?.logo_url || null;
   }
 
-  // Expiry Details sirf expatriate employee ko dikhana hai
   const category = await runQuery(
     `SELECT CATEGORY_CODE FROM MS_HR_EMPLOYEE
      WHERE EMPLOYEE_ID = :employeeId AND COMPANY_CODE = :companyCode`,
@@ -413,7 +412,14 @@ function renderPayslipContent(data: PayslipData): string {
         </tr>`).join("")
     : `<tr><td style="padding:0.125rem 0;font-size:0.7rem;color:#9ca3af;">No attendance data available</td></tr>`;
 
-  const expiryBox = isExpatriate
+  
+  const hasExpiryDates = [
+    visaExpiry?.labourcard_valid_to,
+    visaExpiry?.visa_valid_to,
+    visaExpiry?.ppt_valid_to,
+  ].some((d) => formatDate(d) !== "");
+
+  const expiryBox = isExpatriate && hasExpiryDates
     ? `
           <div style="width:200px;flex-shrink:0;border:1px solid #d1d5db;padding:0.25rem 0.625rem;">
             <p style="margin:0 0 0.125rem 0;font-size:0.72rem;font-weight:700;color:#000;">Expiry Details</p>
@@ -628,7 +634,7 @@ export const getPayslipReportHtml = async (req: RequestWithUser, res: Response):
       return;
     }
 
-    // TODO: live karne se pehle permission check on karo (loginid auth token se lo).
+    
     // const permitted = await hasPayslipPermission(params.loginid, params.employeeId);
     // if (!permitted) {
     //   res.status(403).send(renderMessagePage(
