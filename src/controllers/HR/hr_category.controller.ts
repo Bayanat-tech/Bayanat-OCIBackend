@@ -17,22 +17,14 @@ export const createhrcategory = async (req: RequestWithUser, res: Response) => {
     // Get the user information from the request
     const requestUser: IUser = req.user;
 
-    // Validate the request body using the hrCategorySchema
-    const { error } = hrCategorySchema(req.body);
-    if (error) {
-      res
-        .status(constants.STATUS_CODES.BAD_REQUEST)
-        .json({ success: false, message: error.message });
-      return;
-    }
-
     // Extract the company code and category code from the request body
     let { company_code, category_code } = req.body;
 
     // Get TypeORM repository
     const categoryRepo = TypeORMService.getRepository(Categorymaster);
 
-    // Handle Auto-Generate Key: If frontend sends "0" or empty, generate the next code
+    // Handle Auto-Generate Key: If frontend sends null, "0" or empty, generate the next code
+    // Must run before validation, otherwise the schema receives null
     if (!category_code || category_code === "0") {
       const lastCategory = await categoryRepo.findOne({
         where: { company_code },
@@ -45,6 +37,15 @@ export const createhrcategory = async (req: RequestWithUser, res: Response) => {
         category_code = "001"; // First entry
       }
       req.body.category_code = category_code;
+    }
+
+    // Validate the request body using the hrCategorySchema
+    const { error } = hrCategorySchema(req.body);
+    if (error) {
+      res
+        .status(constants.STATUS_CODES.BAD_REQUEST)
+        .json({ success: false, message: error.message });
+      return;
     }
 
     // Check if a category with the same company code and category code already exists
@@ -212,4 +213,4 @@ export const deleteHRCategories = async (
       .status(constants.STATUS_CODES.BAD_REQUEST)
       .json({ success: false, message: error.message });
   }
-};
+};  
