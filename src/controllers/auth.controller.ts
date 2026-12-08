@@ -14,6 +14,10 @@ import { VendorService } from "../services/vendor.service";
 import { HrService } from "../services/hr.service";
 import { TenantManager } from "../database/TenantManager";
 import { permissionsListQuery, userPermissionQuery } from "../utils/query";
+import { CompanyBillingService } from "../services/Security/companyBilling.service";
+import { CompanyAccountService } from "../services/Security/companyAccount.service";
+import { PlatformAdminService, PlatformError } from "../services/Security/platformAdmin.service";
+import { oracleDb } from "../database/connection";
 
 
 // Update generateToken to include tenant
@@ -28,6 +32,7 @@ export async function generateToken(userData: any): Promise<string> {
     tenant_name: userData.tenant_name,
     company_code: userData.company_code,
     company_name: userData.company_name,
+    isPlatformAdmin: userData.isPlatformAdmin === true,
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + (24 * 60 * 60)
   };
@@ -122,111 +127,64 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
 
     console.log(`[login] STEP 1: Authenticating user '${email}'...`);
 
-    // Get user with tenant info
-    const isMhdlEmployeeCode = /^M/i.test(email) && !email.includes("@");
-    let userTenant;
-    if (isMhdlEmployeeCode) {
-      let rootUser = await AuthService.findRootUserByIdentifier(email, true);
-      if (!rootUser) {
-        let stage = "external_verification";
-        try {
-          console.log("[login:MHDL] Central account not found; checking employee API");
-          const apiUser = await HrService.checkMhdlAccountEmployee(email);
-          if (!apiUser || password !== apiUser.PASSWORD) {
-            res.status(constants.STATUS_CODES.BAD_REQUEST).json({
-              success: false, message: "Invalid employee code or password",
-            });
-            return;
-          }
-          stage = "database_provisioning";
-          console.log("[login:MHDL] Employee verified; provisioning account and tenant access");
-          await AuthService.createMhdlEmployee(apiUser, password);
-          stage = "reload_account";
-          rootUser = await AuthService.findRootUserByIdentifier(apiUser.USER_ID, true);
-        } catch (error: any) {
-          // Never log the API error object, response, request headers or passwords.
-          const code = typeof error?.code === "string" && /^[A-Z0-9_-]+$/.test(error.code)
-            ? error.code : "MHDL_LOGIN_FAILED";
-          console.error("[login:MHDL] First-time login failed", { stage, code });
-          res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: stage === "external_verification"
-              ? "Employee verification service is unavailable. Please try again or contact support."
-              : "Employee verified, but account setup failed. Please contact support.",
-            code,
-          });
-          return;
-        }
-      }
-      if (!rootUser || rootUser.ACTIVE_FLAG !== 'Y') {
-        res.status(constants.STATUS_CODES.BAD_REQUEST).json({
-          success: false, message: "Employee account is inactive or unavailable",
-        });
-        return;
-      }
-      const tenantId = await TenantManager.getTenantForUser(rootUser.LOGINID);
-      if (!tenantId) throw new Error("Employee account has no default tenant mapping");
-      userTenant = { user: rootUser, tenantId };
-    } else {
-      userTenant = await AuthService.getUserWithTenant(email);
-    }
-
-    if (!userTenant) {
-      console.log(`[login] User not found in SEC_LOGINTEST, checking external API...`);
-      // Try external user creation
-      try {
-        const apiResponse = await VendorService.checkAccountEmployee(email);
-
-        if (Array.isArray(apiResponse) && apiResponse.length > 0) {
-          const apiUser = apiResponse[0];
-          const isExternalPassValid = password === apiUser.PASSWORD;
-
-          if (!isExternalPassValid) {
-            res.status(constants.STATUS_CODES.BAD_REQUEST).json({
-              success: false,
-              message: constants.MESSAGES.USER.INVALID_PASSWORD,
-            });
-            return;
-          }
-
-          const hashedPassword = await AuthService.hashPassword(password);
-          const newUser = await AuthService.createUserFromExternal(
-            apiUser,
-            password,
-            hashedPassword
-          );
-          
-          console.log(`[login] ✅ External user created: ${newUser.LOGINID}`);
-          
-          // For external users, use default tenant
-          userTenant = {
-            user: newUser,
-            tenantId: 'WMSTST_TENANT'
-          };
-        } else {
-          res.status(constants.STATUS_CODES.NOT_FOUND).json({
-            success: false,
-            message: "User not found",
-          });
-          return;
-        }
-      } catch (apiError: any) {
-        console.error(`[login] External API error:`, apiError.message);
-        res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({
-          success: false,
-          message: "Error validating user",
-        });
-        return;
-      }
-    }
-
-    if (!userTenant) {
-      res.status(constants.STATUS_CODES.NOT_FOUND).json({
+    // Existing central accounts authenticate locally; never reprovision inactive users.
+    const isEmailLogin = email.includes("@");
+    const isMhdlEmployeeCode = /^M/i.test(email) && !isEmailLogin;
+    let rootUser = isEmailLogin
+      ? await AuthService.findRootUserByEmail(email, true)
+      : await AuthService.findRootUserByIdentifier(email, true);
+    if (!rootUser && isEmailLogin) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
         success: false,
-        message: "User not found",
+        message: EMAIL_NOT_FOUND_MESSAGE,
       });
       return;
     }
+    if (!rootUser) {
+      let stage = "external_verification";
+      try {
+        const apiUser = isMhdlEmployeeCode
+          ? await HrService.checkMhdlAccountEmployee(email)
+          : (await VendorService.checkAccountEmployee(email))[0];
+        if (!apiUser || password !== apiUser.PASSWORD) {
+          res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+            success: false, message: "Invalid employee code or password",
+          });
+          return;
+        }
+        stage = "database_provisioning";
+        if (isMhdlEmployeeCode) {
+          await AuthService.createMhdlEmployee(apiUser, password);
+        } else {
+          await AuthService.createWmsAccount(apiUser as import("../services/vendor.service").ExternalAccount, password);
+        }
+        stage = "reload_account";
+        rootUser = await AuthService.findRootUserByIdentifier(apiUser.USER_ID, true);
+      } catch (error: any) {
+        const code = typeof error?.code === "string" && /^[A-Z0-9_-]+$/.test(error.code)
+          ? error.code : "EXTERNAL_LOGIN_FAILED";
+        console.error("[login] First-time account setup failed", { stage, code });
+        res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({
+          success: false,
+          message: stage === "external_verification"
+            ? "Account verification service is unavailable. Please try again or contact support."
+            : "Account verified, but account setup failed. Please contact support.",
+          code,
+        });
+        return;
+      }
+    }
+    if (!rootUser || rootUser.ACTIVE_FLAG !== 'Y') {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+        success: false, message: "Account is inactive or unavailable",
+      });
+      return;
+    }
+    const platformAccess = await PlatformAdminService.getAccess(rootUser.LOGINID);
+    const isPlatformAdmin = Boolean(platformAccess);
+    const defaultTenantId = isPlatformAdmin ? undefined : await TenantManager.getTenantForUser(rootUser.LOGINID);
+    if (!defaultTenantId && !isPlatformAdmin) throw new Error("Account has no default tenant mapping");
+    const userTenant = { user: rootUser, tenantId: defaultTenantId };
 
     const { user, tenantId } = userTenant;
     
@@ -256,6 +214,22 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
 
     console.log(`[login] ✅ STEP 2 SUCCESS: Password verified`);
 
+    if (isPlatformAdmin) {
+      const profile = {loginid:user.LOGINID,username:user.USERNAME,email_id:user.EMAIL_ID,
+        company_code:user.COMPANY_CODE,tenant_name:platformAccess?.scope==='SCOPED'?"QA administration":"All tenants",isPlatformAdmin:true,
+        platformAccess,platformPolicyVersion:2};
+      const token = await generateToken(profile);
+      res.json({success:true,data:{token,user:profile}});
+      return;
+    }
+    if (!tenantId) throw new Error("Account has no default tenant mapping");
+    try { await CompanyAccountService.assertActive(tenantId, user.COMPANY_CODE, user.LOGINID); }
+    catch (e: any) {
+      if (!(e instanceof PlatformError)) console.error("[login] Account-state validation failed", { code: e.code });
+      res.status(e instanceof PlatformError ? e.status : 503).json({ success: false, message: e instanceof PlatformError ? e.message : "Unable to verify company account status. Please retry or contact support." });
+      return;
+    }
+
     // Get tenant config for additional info
     console.log(`[login] STEP 3: Getting tenant config...`);
     const tenantConfig = await TenantManager.getTenantConfig(tenantId);
@@ -281,6 +255,25 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
     console.log(`[login] ✅ STEP 4 SUCCESS: Token generated`);
     console.log(`[login] ✅ LOGIN SUCCESSFUL for ${user.LOGINID}`);
 
+    let userDecimals = 2;
+    let baseCurr = "OMR";
+    try {
+      const acSetupRows = await AuthService.executeInUserTenant(
+        user.LOGINID,
+        `SELECT BASE_CURR_CODE, AMOUNT_DECIMAL_NOS, PRICE_DECIMAL_NOS, LCUR_DECIMAL_NOS 
+         FROM MS_AC_SETUP 
+         WHERE TRIM(UPPER(COMPANY_CODE)) = TRIM(UPPER(:cc)) AND ROWNUM = 1`,
+        { cc: user.COMPANY_CODE }
+      );
+      if (acSetupRows && acSetupRows.length > 0) {
+        const acRow = acSetupRows[0] as any;
+        if (acRow.AMOUNT_DECIMAL_NOS != null) userDecimals = Number(acRow.AMOUNT_DECIMAL_NOS);
+        if (acRow.BASE_CURR_CODE) baseCurr = String(acRow.BASE_CURR_CODE).trim();
+      }
+    } catch (e) {
+      console.warn("[login] Could not load MS_AC_SETUP for user:", e);
+    }
+
     res.status(constants.STATUS_CODES.OK).json({
       success: true,
       data: { 
@@ -293,6 +286,10 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
           company_code: user.COMPANY_CODE,
           company_name: companyName,
           tenant_name: tenantName,
+          decimals: userDecimals,
+          amount_decimal_nos: userDecimals,
+          base_curr_code: baseCurr,
+          currency: baseCurr,
         }
       },
     });
@@ -318,13 +315,25 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
       return;
     }
 
+    const platformAccess = await PlatformAdminService.getAccess(requestUser.loginid);
+    if (platformAccess) {
+      const user = await AuthService.findRootUserByIdentifier(requestUser.loginid);
+      res.json({success:true,data:{
+        user:{loginid:user.LOGINID,username:user.USERNAME,email_id:user.EMAIL_ID,company_code:user.COMPANY_CODE,
+          isPlatformAdmin:true,tenant_name:platformAccess.scope==='SCOPED'?"QA administration":"All tenants",platformAccess,platformPolicyVersion:2},
+        permissionBasedMenuTree:[{title:"Security",type:"group",children:[{title:"Super Admin Console",type:"item",url_path:"platform-admin"}]}],
+        permissions:{},user_permission:{},userAccessibleModules:{Security:{all:true}}
+      }});
+      return;
+    }
+
     let tenantId = requestUser.tenantId;
     let loginid = requestUser.loginid;
 
     console.log(`[me] INIT: User context = { loginid: ${loginid}, tenantId: ${tenantId} }`);
 
     // Get user info (this should come from the main database, not tenant-specific)
-    const userResult = await AuthService.getUserWithTenant(requestUser.email_id);
+    const userResult = await AuthService.getUserWithTenant(requestUser.loginid || requestUser.email_id);
     
     if (!userResult || !userResult.user) {
       res.status(constants.STATUS_CODES.NOT_FOUND).json({
@@ -351,10 +360,40 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
     const tenantConfig = await TenantManager.getTenantConfig(tenantId);
     const companyName = await resolveTenantCompanyName(tenantId, user.COMPANY_CODE);
     const tenantName = tenantConfig?.TENANT_NAME || tenantId;
+
+    let userDecimals = 2;
+    let baseCurr = "OMR";
+    let priceDecimals = 2;
+    let lcurDecimals = 2;
+    try {
+      const acSetupRows = await AuthService.executeInUserTenant(
+        loginid,
+        `SELECT BASE_CURR_CODE, AMOUNT_DECIMAL_NOS, PRICE_DECIMAL_NOS, LCUR_DECIMAL_NOS 
+         FROM MS_AC_SETUP 
+         WHERE TRIM(UPPER(COMPANY_CODE)) = TRIM(UPPER(:cc)) AND ROWNUM = 1`,
+        { cc: user.COMPANY_CODE }
+      );
+      if (acSetupRows && acSetupRows.length > 0) {
+        const acRow = acSetupRows[0] as any;
+        if (acRow.AMOUNT_DECIMAL_NOS != null) userDecimals = Number(acRow.AMOUNT_DECIMAL_NOS);
+        if (acRow.PRICE_DECIMAL_NOS != null) priceDecimals = Number(acRow.PRICE_DECIMAL_NOS);
+        if (acRow.LCUR_DECIMAL_NOS != null) lcurDecimals = Number(acRow.LCUR_DECIMAL_NOS);
+        if (acRow.BASE_CURR_CODE) baseCurr = String(acRow.BASE_CURR_CODE).trim();
+      }
+    } catch (e) {
+      console.warn("[me] Could not load MS_AC_SETUP for user:", e);
+    }
+
     const enrichedUser = {
       ...userWithoutPassword,
       company_name: companyName,
       tenant_name: tenantName,
+      decimals: userDecimals,
+      amount_decimal_nos: userDecimals,
+      price_decimal_nos: priceDecimals,
+      lcur_decimal_nos: lcurDecimals,
+      base_curr_code: baseCurr,
+      currency: baseCurr,
     };
 
     // Get permissions from user's tenant
@@ -372,7 +411,7 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
       userPermissions = await AuthService.executeInUserTenant(
         loginid,
         userPermissionQuery,
-        { loginid }
+        { loginid, company_code: user.COMPANY_CODE }
       );
       
       console.log(`[me] ✅ STEP 1 RESULT: Found ${userPermissions.length} permission records`);
@@ -394,6 +433,13 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
         permissionsListQuery,
         {}
       );
+
+      const restrictions = await oracleDb.query(`SELECT SERIAL_NO FROM CUSTOMERS.SEC_COMPANY_SCREEN_ACCESS
+        WHERE TENANT_ID=:tenantId AND COMPANY_CODE=:company AND IS_ENABLED='N'`, {tenantId,company:user.COMPANY_CODE});
+      const disabledScreens = new Set((restrictions.rows || []).map((r:any)=>Number(r.SERIAL_NO)));
+      for (const serial of await CompanyBillingService.blockedSerials(tenantId, user.COMPANY_CODE)) disabledScreens.add(serial);
+      userPermissions = userPermissions.filter((r:any)=>!disabledScreens.has(Number(r.SERIAL_NO ?? r.serial_no)));
+      allPermissions = allPermissions.filter((r:any)=>!disabledScreens.has(Number(r.SERIAL_NO ?? r.serial_no)));
       
       console.log(`[me] ✅ Found ${allPermissions.length} total permissions available`);
 
@@ -417,6 +463,7 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
           const menuTreeQuery = `
             SELECT * FROM SEC_MODULE_DATA 
             WHERE SERIAL_NO IN (${placeholders})
+              AND NVL(IS_ACTIVE, 'Y') = 'Y'
             ORDER BY APP_CODE, NVL(POSITION, 999999), SERIAL_NO
           `;
 
@@ -557,11 +604,21 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
       formattedPermissions as StructuredResult
     );
 
+    const accessibleModuleCount = Object.values(userAccessibleModules).filter(
+      (moduleAccess) => Object.values(moduleAccess).some(Boolean)
+    ).length;
+
     console.log(`[me] 📤 FINAL RESPONSE SUMMARY:`, {
       tenantId,
       user_permission_keys: Object.keys(formattedPermissions),
       permissions_count: allPermissions.length,
-      accessible_modules: Object.keys(userAccessibleModules).length,
+      accessible_modules: accessibleModuleCount,
+      menu_apps_returned: Array.isArray(permissionBasedMenuTree)
+        ? permissionBasedMenuTree.length
+        : 0,
+      menu_apps: Array.isArray(permissionBasedMenuTree)
+        ? permissionBasedMenuTree.map((app) => app.title)
+        : [],
       has_permissions: Object.keys(formattedPermissions).length > 0
     });
 
@@ -942,7 +999,7 @@ export const diagnosticPermissions = async (req: RequestWithUser, res: Response)
       const userPerms = await AuthService.executeInUserTenant(
         loginid,
         userPermissionQuery,
-        { loginid }
+        { loginid, company_code: requestUser.company_code }
       );
       diagnostics.checks.user_permissions_count = userPerms.length;
       if (userPerms.length > 0) {
@@ -974,7 +1031,7 @@ export const diagnosticPermissions = async (req: RequestWithUser, res: Response)
       const userPermissions = await AuthService.executeInUserTenant(
         loginid,
         userPermissionQuery,
-        { loginid }
+        { loginid, company_code: requestUser.company_code }
       );
       const formattedPerms = formatRolePermissions(userPermissions);
       diagnostics.checks.formatted_permissions = formattedPerms;

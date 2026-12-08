@@ -4,16 +4,17 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
 type ReportRow = Record<string, any>;
 
 interface ReqParams {
-  loginid:      string;
+  loginid: string;
   company_code: string;
-  doc_type:     string;
-  doc_no:       string;
+  doc_type: string;
+  doc_no: string;
 }
 
 // ─── DB helpers ─────────────────────────────────────────────────────────────
@@ -58,11 +59,21 @@ function dateText(value: unknown): string {
 }
 
 function escapeHtml(value: unknown): string {
-  return text(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  return text(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 function escapeXml(value: unknown): string {
-  return text(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  return text(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
 }
 
 function qtyFmt(value: unknown): string {
@@ -77,16 +88,179 @@ function amtFmt(value: unknown): string {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Table cells: show nothing instead of 0 / 0.00 */
+const qtyBlank = (value: unknown): string => (num(value) === 0 ? "" : qtyFmt(value));
+const amtBlank = (value: unknown): string => (num(value) === 0 ? "" : amtFmt(value));
+
+/** Combine purchase and lowest UOM quantities; never show a UOM when its quantity is zero. */
+function combinedQtyText(r: ReportRow, separator = " / "): string {
+  const parts: string[] = [];
+  const pQty = num(r.qty_puom);
+  const lQty = num(r.qty_luom);
+
+  if (pQty !== 0) {
+    parts.push(`${qtyFmt(pQty)}${text(r.p_uom).trim() ? ` ${text(r.p_uom).trim()}` : ""}`);
+  }
+  if (lQty !== 0) {
+    parts.push(`${qtyFmt(lQty)}${text(r.l_uom).trim() ? ` ${text(r.l_uom).trim()}` : ""}`);
+  }
+  return parts.join(separator);
+}
+
+/** Combine tax percentage and tax amount in one report column. */
+function combinedTaxHtml(r: ReportRow): string {
+  const percentage = num(r.tx_compnt_perc_1);
+  const amount = vatOf(r);
+
+  const parts: string[] = [];
+
+  // First line: Tax Amount
+  if (amount !== 0) {
+    parts.push(escapeHtml(amtFmt(amount)));
+  }
+
+  // Second line: Tax Percentage
+  if (percentage !== 0) {
+    parts.push(`${escapeHtml(qtyFmt(percentage))}%`);
+  }
+
+  return parts.join("<br/>");
+}
+
+function numberToWords(n: number): string {
+  if (!Number.isFinite(n) || n === 0) return "Zero";
+  n = Math.abs(Math.floor(n));
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+  const chunk = (x: number): string => {
+    if (x === 0) return "";
+    if (x < 20) return ones[x];
+    if (x < 100) return tens[Math.floor(x / 10)] + (x % 10 ? " " + ones[x % 10] : "");
+    return ones[Math.floor(x / 100)] + " Hundred" + (x % 100 ? " " + chunk(x % 100) : "");
+  };
+  let r = "";
+  const m = Math.floor(n / 1_000_000);
+  const t = Math.floor((n % 1_000_000) / 1000);
+  const rem = n % 1000;
+  if (m) r += chunk(m) + " Million";
+  if (t) r += (r ? " " : "") + chunk(t) + " Thousand";
+  if (rem) r += (r ? " " : "") + chunk(rem);
+  return r || "Zero";
+}
+
+function currencyInfo(code: string): { name: string; sub: string; dec: number } {
+  switch ((code || "").toUpperCase()) {
+    case "OMR": return { name: "OMANI RIAL", sub: "Baisa", dec: 3 };
+    case "QAR":
+    case "QR":  return { name: "QATARI RIYAL", sub: "Dirham", dec: 2 };
+    case "INR": return { name: "INDIAN RUPEES", sub: "Paise", dec: 2 };
+    case "AED": return { name: "UAE DIRHAM", sub: "Fils", dec: 2 };
+    default:    return { name: code || "AMOUNT", sub: "", dec: 2 };
+  }
+}
+
+function amountToWords(value: number, currCode: string): string {
+  const { name, sub, dec } = currencyInfo(currCode);
+  const factor = Math.pow(10, dec);
+  const total = Math.round(Math.abs(value) * factor);
+  const whole = Math.floor(total / factor);
+  const frac = total % factor;
+  let words = numberToWords(whole);
+  if (frac > 0) words += ` and ${numberToWords(frac)} ${sub}`.trimEnd();
+  return `${name} - ${value < 0 ? "Minus " : ""}${words} Only`;
+}
+
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+const flagY = (v: unknown) => ["Y", "YES", "1", "TRUE"].includes(text(v).trim().toUpperCase());
+const isCancelledRow = (r: ReportRow): boolean =>
+  flagY(r.cancelled) || flagY(r.canceled) || flagY(r.det_cancel);
+const isCancelledDoc = (rows: ReportRow[]): boolean =>
+  rows.length > 0 && rows.every(isCancelledRow);
+
+const grossValue = (r: ReportRow): number => num(r.quantity) * num(r.unit_price);
+
+const lineDiscOf = (r: ReportRow): number => {
+  const gross = num(r.quantity) * num(r.unit_price);
+  return round2(num(r.disc_price) || (gross * num(r.disc_percent)) / 100);
+};
+
+const netOf = (r: ReportRow): number =>
+  r.amount != null && r.amount !== "" ? round2(num(r.amount)) : round2(grossValue(r) - lineDiscOf(r));
+
+const vatOf = (r: ReportRow): number =>
+  r.tx_compnt_amt_1 != null && r.tx_compnt_amt_1 !== ""
+    ? round2(num(r.tx_compnt_amt_1))
+    : round2((netOf(r) * num(r.tx_compnt_perc_1)) / 100);
+
+const discText = (r: ReportRow): string => {
+  const pct = num(r.disc_percent);
+  return pct > 0 ? `${amtFmt(pct)} (%)` : amtFmt(lineDiscOf(r));
+};
+
+// ─── Boxed header helpers (same markup the frontend PDF already understands) ─
+
+type KvPair = [string, string];
+
+function kvBoxHtml(title: string, pairs: KvPair[]): string {
+  const rows = pairs
+    .map(([k, v]) => "<tr><td>" + escapeHtml(k) + "</td><td>:</td><td><b>" + escapeHtml(v || "-") + "</b></td></tr>")
+    .join("");
+  return (
+    '<table class="pr-kv-box">' +
+      '<thead><tr><th colspan="3">' + escapeHtml(title) + "</th></tr></thead>" +
+      "<tbody>" + rows + "</tbody>" +
+    "</table>"
+  );
+}
+
+function kvTwoBoxesHtml(leftTitle: string, left: KvPair[], rightTitle: string, right: KvPair[]): string {
+  return (
+    '<table class="grn-two-col grn-flush po-two-col"><tbody><tr>' +
+      "<td>" + kvBoxHtml(leftTitle, left) + "</td>" +
+      "<td>" + kvBoxHtml(rightTitle, right) + "</td>" +
+    "</tr></tbody></table>"
+  );
+}
+
+/** First `required` pairs are always shown; the rest only when filled. */
+const keepFilled = (pairs: KvPair[], required: number): KvPair[] =>
+  pairs.filter(([, v], i) => i < required || !!text(v).trim());
+
+// ─── Editable print texts ───────────────────────────────────────────────────
+
+const PO_NOTES: string[] = [
+  "1. Our order number is to be quoted on all relevant Invoices & Delivery Notes.",
+  "2. Goods once sold will not be taken back.",
+];
+
+const PO_APPROVAL_TEXT = "This Document Is Electronically Approved";
+const PO_FOOTER_TEXT = "";
+const PO_STANDARD_TERMS: { title: string; text: string }[] = [];
+
 // ─── Param extraction ───────────────────────────────────────────────────────
 
 function extractParams(req: RequestWithUser): ReqParams {
   const b = req.body || {};
   return {
-    loginid:      text(req.user?.loginid) || text(b.loginid) || "ADMIN",
+    loginid: text(req.user?.loginid) || text(b.loginid) || "ADMIN",
     company_code: text(b.company_code),
-    doc_type:     text(b.doc_type) || "SO",
-    doc_no:       text(b.doc_no),
+    doc_type: text(b.doc_type) || "SO",
+    doc_no: text(b.doc_no),
   };
+}
+
+function resolveCompanyCode(req: RequestWithUser, params: ReqParams): string {
+  return (
+    params.company_code ||
+    text(req.user?.company_code) ||
+    text(req.query.company_code) ||
+    "BSG"
+  );
 }
 
 // ─── Data loader ────────────────────────────────────────────────────────────
@@ -131,8 +305,6 @@ async function loadSalesOrderData(req: RequestWithUser, p: ReqParams): Promise<R
     const rawSql = (result.outBinds as any).out_sql;
     if (!rawSql) throw new Error("Procedure did not return a valid SQL query.");
 
-    console.log("=== GENERATED SQL ===\n", rawSql, "\n=== END ===");
-
     const dataResult = await conn.execute(rawSql, [], { outFormat: oracledb.OUT_FORMAT_OBJECT });
     return normalize(dataResult.rows as any[]);
   } finally {
@@ -140,230 +312,239 @@ async function loadSalesOrderData(req: RequestWithUser, p: ReqParams): Promise<R
   }
 }
 
-// ─── Report line model ──────────────────────────────────────────────────────
+// ─── Header model ───────────────────────────────────────────────────────────
 
-interface SoHeader {
+interface PoHeader {
   doc_no: string;
   doc_date: any;
-  doc_type: string;
   div_name: string;
   ac_code: string;
   party_name: string;
   party_address: string;
   party_phone: string;
   party_fax: string;
+  party_mobile: string;
+  party_email: string;
+  buyer: string;
+  delivery_to: string;
+  dlvr_contact: string;
+  dlvr_mobile: string;
+  dlvr_term: string;
   payment_terms: string;
-  total_discount: number;
+  ref_no: string;
+  pr_no: string;
+  wo_no: string;
+  project: string;
+  scope: string;
+  curr_code: string;
   disc_hdr_price: number;
   disc_hdr_percent: number;
   cancelled: boolean;
-  logo_url: string | null;
 }
 
-function buildHeader(rows: ReportRow[]): SoHeader {
+function buildHeader(rows: ReportRow[]): PoHeader {
   const h = rows[0] || {};
   return {
     doc_no: text(h.doc_no),
     doc_date: h.doc_date,
-    doc_type: text(h.doc_type),
     div_name: text(h.div_name),
     ac_code: text(h.ac_code),
     party_name: text(h.party_name),
     party_address: text(h.party_address),
     party_phone: text(h.party_phone),
     party_fax: text(h.party_fax),
+    party_mobile: text(h.mobile_no || h.cust_mobile),
+    party_email: text(h.e_mail || h.cust_email),
+    buyer: text(h.buyer || h.user_id),
+    delivery_to: text(h.delivery_to),
+    dlvr_contact: text(h.dlvr_contact),
+    dlvr_mobile: text(h.dlvr_mobile),
+    dlvr_term: text(h.dlvr_term),
     payment_terms: text(h.payment_terms),
+    ref_no: text(h.ref_no),
+    pr_no: text(h.pr_no || h.ref_doc_no),
+    wo_no: text(h.wo_number || h.wo_no),
+    project: text(h.project_name || h.job_no),
+    scope: text(h.scope_of_work),
+    curr_code: text(h.curr_code),
     disc_hdr_price: num(h.disc_hdr_price),
     disc_hdr_percent: num(h.disc_hdr_percent),
-    total_discount: num(h.total_discount),
-    cancelled: text(h.cancelled).toUpperCase() === "Y",
-    logo_url: h.logo_url || null,
+    cancelled: isCancelledDoc(rows),
   };
 }
 
-function computeTotals(rows: ReportRow[], header: SoHeader) {
+function computeTotals(rows: ReportRow[], header: PoHeader) {
   const totalQty = rows.reduce((s, r) => s + num(r.quantity), 0);
-  const totalAmount = rows.reduce((s, r) => s + num(r.amount), 0);
-  const discount = header.total_discount || (totalAmount * header.total_discount) / 100;
-  const exclusiveVat = totalAmount - discount;
-  // NOTE: vw_erp_salesorder has no VAT column — wire real values once confirmed.
-  const vatAmount = 0;
-  const inclusiveVat = exclusiveVat + vatAmount;
-  return { totalQty, totalAmount, discount, exclusiveVat, vatAmount, inclusiveVat };
+  const totalAmount = round2(rows.reduce((s, r) => s + num(r.quantity) * num(r.unit_price), 0));
+  const lineDiscount = round2(rows.reduce((s, r) => s + lineDiscOf(r), 0));
+  const lineNet = totalAmount - lineDiscount;
+  const headerDiscount = round2(header.disc_hdr_price || (lineNet * header.disc_hdr_percent) / 100);
+  const discount = round2(lineDiscount + headerDiscount);
+  const exclusiveVat = round2(totalAmount - discount);
+  const vat = round2(rows.reduce((s, r) => s + vatOf(r), 0));
+  const inclusiveVat = round2(exclusiveVat + vat);
+  return { totalQty, totalAmount, discount, exclusiveVat, vat, inclusiveVat };
 }
 
-// ─── HTML renderer (same visual system as Purchase Order report) ──────────
+// ─── HTML renderer (9 columns, portrait) ───────────────────────────────────
 
-const REPORT_TITLE = "Sales Order";
-const REPORT_SUBTITLE = "SO Document";
+const PO_EXTRA_CSS = `
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .so-items { font-size: 8px; }
+  .so-items th, .so-items td { padding: 4px 3px !important; }
+ .so-items .qty-cell {
+  white-space: nowrap;
+}
 
-function renderHtml(rows: ReportRow[], loginId: string): string {
-  const printDateTime = new Date().toLocaleString("en-GB", {
-    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-  });
+.so-items .tax-cell {
+  white-space: normal;
+  line-height: 1.4;
+}
+`;
 
+function renderPoBody(rows: ReportRow[]): string {
   const header = buildHeader(rows);
   const totals = computeTotals(rows, header);
+  const cancelled = header.cancelled ? " — CANCELLED" : "";
 
-  let bodyRows = "";
-  rows.forEach((r, i) => {
-    bodyRows += `
-                        <tr>
-                            <td>${i + 1}</td>
-                            <td>${escapeHtml(r.prod_code)} ${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-                            <td>${escapeHtml(r.p_uom)}</td>
-                            <td class="right">${qtyFmt(r.quantity)}</td>
-                            <td class="right">${amtFmt(r.unit_price)}</td>
-                            <td class="right amount">${amtFmt(r.amount)}</td>
-                        </tr>`;
-  });
+  let sumLine = 0, sumDisc = 0, sumNet = 0, sumVat = 0, sumGrand = 0;
 
-  return `<!doctype html>
-<html>
-<head>
-    <meta charset="utf-8"/>
-    <title>${escapeHtml(REPORT_TITLE)} ${escapeHtml(header.doc_no)}</title>
-    <style>
-        @media print {
-            @page { size: A4 portrait; margin: 8mm; }
-            .no-print { display: none !important; }
-            .report-container { box-shadow: none !important; border: none !important; }
-        }
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            padding: 20px;
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 12px;
-            background: #f3f4f6;
-            color: #111827;
-        }
-        .report-container {
-            max-width: 1100px;
-            margin: 0 auto;
-            background: #ffffff;
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            padding: 24px 28px;
-        }
-        .report-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            border-bottom: 2px solid #1d4ed8;
-            padding-bottom: 14px;
-            margin-bottom: 20px;
-        }
-        .report-title-area { display: flex; align-items: center; gap: 14px; }
-        .logo-img { max-height: 50px; max-width: 160px; object-fit: contain; }
-        .report-title { font-size: 18px; font-weight: 700; color: #1e3a8a; letter-spacing: 1px; }
-        .report-subtitle { font-size: 12px; color: #6b7280; font-weight: 400; letter-spacing: 0.5px; }
-        .report-meta { text-align: right; font-size: 11px; color: #6b7280; line-height: 1.6; }
-        .report-meta strong { color: #374151; }
-        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 32px; margin-bottom: 18px; }
-        .info-block { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 16px; background: #f8fafc; }
-        .info-block .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; margin-bottom: 6px; }
-        .info-block .value-line { font-size: 12px; color: #111827; line-height: 1.6; }
-        .info-block .kv-line { display: flex; font-size: 12px; color: #111827; line-height: 1.8; }
-.info-block .kv-label { flex: 0 0 110px; color: #374151; }
-.info-block .kv-value { flex: 1; }
-        .status-badge { padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: 500; display: inline-block; }
-        .status-CANCELLED { background: #fee2e2; color: #dc2626; }
-        .report-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
-        .report-table thead th {
-            background: #f3f4f6; padding: 8px 14px; text-align: left; font-weight: 600; color: #374151;
-            border-bottom: 2px solid #d1d5db; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
-        }
-        .report-table tbody td { padding: 7px 14px; border-bottom: 1px solid #f3f4f6; }
-        .report-table .right { text-align: right; }
-        .report-table .amount { font-weight: 500; color: #065f46; }
-        .totals-box { margin-top: 16px; margin-left: auto; width: 320px; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
-        .totals-box .row { display: flex; justify-content: space-between; padding: 6px 14px; font-size: 12px; border-bottom: 1px solid #f3f4f6; }
-        .totals-box .row.grand { background: #1d4ed8; color: #fff; font-weight: 700; font-size: 13px; border-bottom: none; }
-        .report-footer {
-            display: flex; justify-content: space-between; align-items: center;
-            padding-top: 14px; margin-top: 14px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #6b7280;
-        }
-        @media print {
-            .report-header { border-bottom-color: #000; }
-            .report-table thead th { background: #e5e7eb !important; }
-            .report-container { border-radius: 0; padding: 10mm; }
-        }
-    </style>
-</head>
-<body>
-    <div class="report-container">
-        <div class="report-header">
-            <div class="report-title-area">
-                ${header.logo_url ? `<img src="${escapeHtml(header.logo_url)}" alt="Logo" class="logo-img" onerror="this.style.display='none'" />` : ""}
-                <div>
-                    <div class="report-title">${escapeHtml(REPORT_TITLE)}</div>
-                    <div class="report-subtitle">${escapeHtml(REPORT_SUBTITLE)} — ${escapeHtml(header.div_name)}</div>
-                    ${header.cancelled ? `<div><span class="status-badge status-CANCELLED">Cancelled</span></div>` : ""}
-                </div>
-            </div>
-            <div class="report-meta">
-                <div><strong>Print Date:</strong> ${escapeHtml(printDateTime)}</div>
-                <div><strong>Print User:</strong> ${escapeHtml(loginId)}</div>
-            </div>
-        </div>
+  const bodyRows = rows
+    .map((r, i) => {
+      const line = round2(grossValue(r));
+      const disc = lineDiscOf(r);
+      const net = netOf(r);
+      const vatAmt = vatOf(r);
+      const grand = round2(net + vatAmt);
+      sumLine += line;
+      sumDisc += disc;
+      sumNet += net;
+      sumVat += vatAmt;
+      sumGrand += grand;
 
-        <div class="info-grid">
-            <div class="info-block">
-                <div class="label">Customer</div>
-                <div class="value-line"><strong>${escapeHtml(header.party_name)}</strong></div>
-                <div class="value-line">${escapeHtml(header.party_address)}</div>
-                <div class="value-line">Tel: ${escapeHtml(header.party_phone)}</div>
-                <div class="value-line">Fax: ${escapeHtml(header.party_fax)}</div>
-            </div>
-            <div class="info-block">
-    <div class="label">SO Details</div>
-    <div class="kv-line"><span class="kv-label">Doc No</span><span class="kv-value">: <strong>${escapeHtml(header.doc_no)}</strong></span></div>
-    <div class="kv-line"><span class="kv-label">Date</span><span class="kv-value">: ${escapeHtml(dateText(header.doc_date))}</span></div>
-    <div class="kv-line"><span class="kv-label">A/C Code</span><span class="kv-value">: ${escapeHtml(header.ac_code)}</span></div>
-    <div class="kv-line"><span class="kv-label">Payment Term</span><span class="kv-value">: ${escapeHtml(header.payment_terms)}</span></div>
-</div>
-        </div>
+      return `
+        <tr>
+          <td class="center">${i + 1}</td>
+          <td>${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
+          <td class="center qty-cell">${escapeHtml(combinedQtyText(r))}</td>
+          <td class="num">${amtBlank(r.unit_price)}</td>
+          <td class="num">${amtBlank(line)}</td>
+          <td class="num">${amtBlank(disc)}</td>
+          <td class="num">${amtBlank(net)}</td>
+          <td class="num tax-cell">${combinedTaxHtml(r)}</td>
+          <td class="num">${amtBlank(grand)}</td>
+        </tr>`;
+    })
+    .join("");
 
-        ${rows.length === 0 ? `
-            <div style="text-align:center;padding:40px 20px;color:#6b7280;">No line items found for this order.</div>
-        ` : `
-            <table class="report-table">
-                <thead>
-                    <tr>
-                        <th>S.No.</th>
-                        <th>Product / Description</th>
-                        <th>Unit</th>
-                        <th class="right">Qty</th>
-                        <th class="right">Unit Rate</th>
-                        <th class="right">Amount</th>
-                    </tr>
-                </thead>
-                <tbody>${bodyRows}</tbody>
-            </table>
+  const notesHtml = PO_NOTES.map((t) => `<div class="muted">${escapeHtml(t)}</div>`).join("");
+  const companyName = header.div_name || "Company";
 
-            <div class="totals-box">
-                <div class="row"><span>Total Quantity</span><span>${qtyFmt(totals.totalQty)}</span></div>
-                <div class="row"><span>Total Amount</span><span>${amtFmt(totals.totalAmount)}</span></div>
-                <div class="row"><span>Discount</span><span>${amtFmt(totals.discount)}</span></div>
-                <div class="row grand"><span>Net Amount</span><span>${amtFmt(totals.inclusiveVat)}</span></div>
-            </div>
-        `}
+  return `
+    <h1 class="report-title center"><u>SALES ORDER${cancelled}</u></h1>
 
-      
+    ${kvTwoBoxesHtml(
+      "To",
+      keepFilled([
+        ["Customer", header.party_name],
+        ["Address", header.party_address],
+        ["Tel", header.party_phone],
+        ["Fax", header.party_fax],
+      ], 1),
+      "SO Details",
+      keepFilled([
+        ["SO No", header.doc_no],
+        ["Date", dateText(header.doc_date)],
+        ["Sold By", header.buyer],
+      ], 2)
+    )}
+
+    <!-- Payment / Delivery / Remarks -->
+    <table class="data-table po-terms">
+      <thead>
+        <tr>
+          <th class="center">PAYMENT TERM</th>
+          <th class="center">DELIVERY TERM / PERIOD</th>
+          <th class="center">REMARKS</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="center">${escapeHtml(header.payment_terms || "-")}</td>
+          <td class="center">${escapeHtml(header.dlvr_term || "-")}</td>
+          <td class="center">${escapeHtml(header.ref_no || "-")}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    ${
+      rows.length === 0
+        ? `<div class="empty">No line items found for this order.</div>`
+        : `
+      <!-- 9-column items table: quantity and tax details are combined -->
+      <table class="data-table so-items po-items">
+        <thead>
+          <tr>
+            <th class="center">S.No</th>
+            <th>Product/Desc</th>
+            <th class="center">QTY</th>
+            <th class="right">Unit Price</th>
+            <th class="right">Line Value</th>
+            <th class="right">Disc Amt</th>
+            <th class="right">Net Amt</th>
+            <th class="right">TAX</th>
+            <th class="right">Grand Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${header.scope ? `<tr><td colspan="9"><b>Scope of Work:- ${escapeHtml(header.scope)}</b></td></tr>` : ""}
+          ${bodyRows}
+          <tr class="subtotal-row">
+            <td colspan="4" class="right"><b>Total</b></td>
+            <td class="num"><b>${amtBlank(sumLine)}</b></td>
+            <td class="num"><b>${amtBlank(sumDisc)}</b></td>
+            <td class="num"><b>${amtBlank(sumNet)}</b></td>
+            <td class="num"><b>${amtBlank(sumVat)}</b></td>
+            <td class="num"><b>${amtBlank(sumGrand)}</b></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="totals-box">
+        <div class="row"><span>Total Quantity</span><span>${qtyFmt(totals.totalQty)}</span></div>
+        <div class="row"><span>Total Amount</span><span>${amtFmt(totals.totalAmount)}</span></div>
+        <div class="row"><span>Overall Discount</span><span>${amtFmt(totals.discount)}</span></div>
+        <div class="row"><span>Net Amount</span><span>${amtFmt(totals.exclusiveVat)}</span></div>
+        ${totals.vat ? `<div class="row"><span>VAT Amount</span><span>${amtFmt(totals.vat)}</span></div>
+        <div class="row grand"><span>Total (Inclusive VAT)</span><span>${amtFmt(totals.inclusiveVat)}</span></div>` : ""}
+        ${amountInWordsHtml(totals.inclusiveVat)}
+      </div>`
+    }
+
+    <div style="margin-top:8px;font-size:10px;">
+      <b>Reference:</b> ${escapeHtml(header.ref_no || "-")}
     </div>
-    <div style="text-align:center;padding:12px;font-size:11px;color:#9ca3af;">
-        Powered by Bayanat Technology
-    </div>
-</body>
-</html>`;
+
+    <!-- Signature line like your PDF -->
+    <table class="data-table dn-sign">
+      <tbody>
+        <tr>
+          <td class="center">Prepared By</td>
+          <td class="center">Checked By</td>
+          <td class="center">Delivered By</td>
+          <td class="center">Receiver's Name &amp; Signature</td>
+        </tr>
+      </tbody>
+    </table>
+  `;
 }
 
-// ─── Excel builder ───────────────────────────────────────────────────────
+// ─── Excel builder (9 columns) ─────────────────────────────────────────────
 
 function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const printDateTime = new Date().toLocaleString("en-GB", {
-    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false,
   });
 
   const BLUE = "FF1D4ED8";
@@ -373,7 +554,7 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const header = buildHeader(rows);
   const totals = computeTotals(rows, header);
 
-  const COL_COUNT = 6;
+  const COL_COUNT = 9;
 
   interface XlCell { v: unknown; styleKey: string }
   type Row = (XlCell | null)[];
@@ -381,62 +562,129 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
 
   const cell = (v: unknown, styleKey: string): XlCell => ({ v, styleKey });
+  const blank = (): Row => new Array(COL_COUNT).fill(null);
+  const fullRow = (c: XlCell): Row => [c, ...new Array(COL_COUNT - 1).fill(null)];
+  const mergeFull = () =>
+    merges.push({ s: { r: rows_.length - 1, c: 0 }, e: { r: rows_.length - 1, c: COL_COUNT - 1 } });
 
-  rows_.push([cell(`${REPORT_TITLE} - ${header.doc_no}`, "title"), null, null, null, null, null]);
-  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: COL_COUNT - 1 } });
+  rows_.push(fullRow(cell(`SALES ORDER${header.cancelled ? " (CANCELLED)" : ""}`, "title")));
+  mergeFull();
 
-  rows_.push([cell(`Print Date: ${printDateTime}`, "meta"), null, null, cell(`Print User: ${loginId}`, "meta"), null, null]);
-  merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 2 } });
-  merges.push({ s: { r: 1, c: 3 }, e: { r: 1, c: 5 } });
+  rows_.push(fullRow(cell(
+    `Sales Order No: ${header.doc_no}   Date: ${dateText(header.doc_date)}   Sold By: ${header.buyer}   Print: ${printDateTime} (${loginId})`,
+    "meta"
+  )));
+  mergeFull();
+
+  rows_.push(fullRow(cell(
+    `Customer: ${header.ac_code} ${header.party_name}, ${header.party_address}   TEL: ${header.party_phone}   FAX: ${header.party_fax}`,
+    "meta"
+  )));
+  mergeFull();
+
+  rows_.push(fullRow(cell(
+    `Delivery Address: ${header.delivery_to}   Contact: ${header.dlvr_contact} ${header.dlvr_mobile}`,
+    "meta"
+  )));
+  mergeFull();
+
+  rows_.push(fullRow(cell(
+    `Payment Term: ${header.payment_terms || "-"}   Delivery Term / Period: ${header.dlvr_term || "-"}   Project: ${header.project || "-"}`,
+    "meta"
+  )));
+  mergeFull();
+
+  rows_.push(blank());
 
   rows_.push([
-    cell(`Customer: ${header.party_name}, ${header.party_address}`, "meta"), null, null,
-    cell(`Date: ${dateText(header.doc_date)}   A/C: ${header.ac_code}`, "meta"), null, null,
-  ]);
-  merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: 2 } });
-  merges.push({ s: { r: 2, c: 3 }, e: { r: 2, c: 5 } });
-
-  rows_.push([null, null, null, null, null, null]);
-
-  rows_.push([
-    cell("S.No", "header"), cell("Product / Description", "header"), cell("Unit", "header"),
-    cell("Qty", "header"), cell("Unit Rate", "header"), cell("Amount", "header"),
+    cell("S.No", "header"),
+    cell("Product/Desc", "header"),
+    cell("QTY", "header"),
+    cell("Unit Price", "header"),
+    cell("Line Value", "header"),
+    cell("Disc Amt", "header"),
+    cell("Net Amt", "header"),
+    cell("TAX", "header"),
+    cell("Grand Total", "header"),
   ]);
 
+  let sumLine = 0, sumDisc = 0, sumNet = 0, sumVat = 0, sumGrand = 0;
   rows.forEach((r, i) => {
+    const line = round2(grossValue(r));
+    const disc = lineDiscOf(r);
+    const net = netOf(r);
+    const vatAmt = vatOf(r);
+    const grand = round2(net + vatAmt);
+    sumLine += line; sumDisc += disc; sumNet += net; sumVat += vatAmt; sumGrand += grand;
+
     rows_.push([
       cell(i + 1, "data"),
-      cell(`${text(r.prod_code)} ${text(r.prod_name)}`, "data"),
-      cell(text(r.p_uom), "data"),
-      cell(num(r.quantity), "dataNum"),
+      cell(`${text(r.prod_name)}${r.det_remarks ? ` — ${text(r.det_remarks)}` : ""}`, "data"),
+      cell(combinedQtyText(r, " | "), "data"),
       cell(num(r.unit_price), "dataNum"),
-      cell(num(r.amount), "dataNum"),
+      cell(line, "dataNum"),
+      cell(disc, "dataNum"),
+      cell(net, "dataNum"),
+      cell(combinedTaxHtml(r), "data"),
+      cell(grand, "dataNum"),
     ]);
   });
 
-  rows_.push([null, null, null, null, null, null]);
+  const tRow = rows_.length;
+  const totalLine: Row = blank();
+  totalLine[0] = cell(`Total: ${amountToWords(totals.inclusiveVat, header.curr_code)}`, "groupTotal");
+  totalLine[4] = cell(round2(sumLine), "groupTotalNum");
+  totalLine[5] = cell(round2(sumDisc), "groupTotalNum");
+  totalLine[6] = cell(round2(sumNet), "groupTotalNum");
+  totalLine[7] = cell(round2(sumVat), "groupTotalNum");
+  totalLine[8] = cell(round2(sumGrand), "groupTotalNum");
+  rows_.push(totalLine);
+  merges.push({ s: { r: tRow, c: 0 }, e: { r: tRow, c: 3 } });
 
-  const totalRows: [string, number][] = [
-    ["Total Quantity", totals.totalQty],
-    ["Total Amount", totals.totalAmount],
-    ["Discount", totals.discount],
-  ];
-  totalRows.forEach(([label, value]) => {
+  rows_.push(blank());
+
+  const addTotal = (label: string, value: number, grand = false) => {
     const r = rows_.length;
-    rows_.push([cell(label, "groupTotal"), null, null, null, cell(value, "groupTotalNum"), null]);
-    merges.push({ s: { r, c: 0 }, e: { r, c: 3 } });
+    const arr: Row = blank();
+    arr[0] = cell(label, grand ? "grandTotal" : "groupTotal");
+    arr[COL_COUNT - 1] = cell(value, grand ? "grandTotalNum" : "groupTotalNum");
+    rows_.push(arr);
+    merges.push({ s: { r, c: 0 }, e: { r, c: COL_COUNT - 2 } });
+  };
+  addTotal("Total Quantity", totals.totalQty);
+  addTotal("Total Amount", totals.totalAmount);
+  addTotal("Overall Discount", totals.discount);
+  addTotal("Net Amount (Excl. VAT)", totals.exclusiveVat);
+  addTotal("VAT Amount", totals.vat);
+  addTotal("Grand Total", totals.inclusiveVat, true);
+
+  rows_.push(blank());
+  rows_.push(fullRow(cell(`Reference: ${header.ref_no || "as per above"}`, "meta")));
+  mergeFull();
+
+  PO_NOTES.forEach((n) => {
+    rows_.push(fullRow(cell(n, "meta")));
+    mergeFull();
   });
-                                                                            
-  const gtRow = rows_.length;
-  rows_.push([cell("Net Amount", "grandTotal"), null, null, null, cell(totals.inclusiveVat, "grandTotalNum"), null]);
-  merges.push({ s: { r: gtRow, c: 0 }, e: { r: gtRow, c: 3 } });
 
-  rows_.push([null, null, null, null, null, cell("Powered by Bayanat Technology", "footer")]);
+  rows_.push(blank());
+  const sRow = rows_.length;
+  const signRow: Row = blank();
+  signRow[0] = cell("For Customer — Signature / Date", "meta");
+  signRow[6] = cell(`For ${header.div_name || "Company"} — Signature / Date`, "meta");
+  rows_.push(signRow);
+  merges.push({ s: { r: sRow, c: 0 }, e: { r: sRow, c: 5 } });
+  merges.push({ s: { r: sRow, c: 6 }, e: { r: sRow, c: COL_COUNT - 1 } });
 
-  interface FontDef { bold?: boolean; italic?: boolean; sz?: number; color?: string; }
-  interface FillDef { color?: string; }
-  interface BorderDef { top?: string; bottom?: string; left?: string; right?: string; }
-  interface XfDef { fontId: number; fillId: number; borderId: number; numFmtId: number; align?: string; wrap?: boolean; }
+  const footRow: Row = blank();
+  footRow[COL_COUNT - 1] = cell("Powered by Bayanat Technology", "footer");
+  rows_.push(footRow);
+
+  // ── styles + OOXML builder (same as your original) ──
+  interface FontDef { bold?: boolean; italic?: boolean; sz?: number; color?: string }
+  interface FillDef { color?: string }
+  interface BorderDef { top?: string; bottom?: string; left?: string; right?: string }
+  interface XfDef { fontId: number; fillId: number; borderId: number; numFmtId: number; align?: string; wrap?: boolean }
 
   const styleDefs: Record<string, any> = {
     title: {
@@ -451,7 +699,7 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
       alignment: { horizontal: "center", vertical: "center", wrapText: true },
       border: { top: { color: { rgb: BLUE } }, bottom: { color: { rgb: BLUE } }, left: { color: { rgb: BLUE } }, right: { color: { rgb: BLUE } } },
     },
-    data: { font: { sz: 10 }, alignment: { vertical: "center" }, border: { bottom: { color: { rgb: "FFF3F4F6" } } } },
+    data: { font: { sz: 10 }, alignment: { vertical: "center", wrapText: true }, border: { bottom: { color: { rgb: "FFF3F4F6" } } } },
     dataNum: {
       font: { sz: 10 }, alignment: { horizontal: "right", vertical: "center" },
       numFmt: "#,##0.00", border: { bottom: { color: { rgb: "FFF3F4F6" } } },
@@ -513,7 +761,8 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const registerBorder = (b: any): number => {
     if (!b) return 0;
     const def: BorderDef = {
-      top: b.top?.color?.rgb, bottom: b.bottom?.color?.rgb, left: b.left?.color?.rgb, right: b.right?.color?.rgb,
+      top: b.top?.color?.rgb, bottom: b.bottom?.color?.rgb,
+      left: b.left?.color?.rgb, right: b.right?.color?.rgb,
     };
     if (!def.top && !def.bottom && !def.left && !def.right) return 0;
     const key = `border:${JSON.stringify(def)}`;
@@ -551,8 +800,9 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
 
   const styleIndexFor = (styleKey: string): number => registerXf(styleDefs[styleKey]);
 
+  const colWidths = [8, 36, 24, 14, 15, 13, 14, 18, 16];
   const colXml = Array.from({ length: COL_COUNT }, (_, i) =>
-    `<col min="${i + 1}" max="${i + 1}" width="18" customWidth="1"/>`
+    `<col min="${i + 1}" max="${i + 1}" width="${colWidths[i]}" customWidth="1"/>`
   ).join("");
 
   let sheetDataXml = "";
@@ -573,9 +823,9 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
     sheetDataXml += rowXml;
   });
 
-  const mergesXml = merges.map((m) =>
-    `<mergeCell ref="${String.fromCharCode(65 + m.s.c)}${m.s.r + 1}:${String.fromCharCode(65 + m.e.c)}${m.e.r + 1}"/>`
-  ).join("");
+  const mergesXml = merges
+    .map((m) => `<mergeCell ref="${String.fromCharCode(65 + m.s.c)}${m.s.r + 1}:${String.fromCharCode(65 + m.e.c)}${m.e.r + 1}"/>`)
+    .join("");
   const mergeFinal = merges.length ? `<mergeCells count="${merges.length}">${mergesXml}</mergeCells>` : "";
 
   const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -592,11 +842,11 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
 
   const fontsXml = `<fonts count="${fonts.length}">${fonts.map((f) => `
     <font>
-        ${f.sz ? `<sz val="${f.sz}"/>` : '<sz val="10"/>'}
-        ${f.color ? `<color rgb="${f.color}"/>` : '<color rgb="FF000000"/>'}
-        <name val="Arial"/>
-        ${f.bold ? "<b/>" : ""}
-        ${f.italic ? "<i/>" : ""}
+      ${f.sz ? `<sz val="${f.sz}"/>` : '<sz val="10"/>'}
+      ${f.color ? `<color rgb="${f.color}"/>` : '<color rgb="FF000000"/>'}
+      <name val="Arial"/>
+      ${f.bold ? "<b/>" : ""}
+      ${f.italic ? "<i/>" : ""}
     </font>`).join("")}
 </fonts>`;
 
@@ -605,21 +855,21 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
     <fill><patternFill patternType="gray125"/></fill>
     ${fills.slice(2).map((f) => `
     <fill>
-        <patternFill patternType="solid">
-            <fgColor rgb="${f.color}"/>
-            <bgColor rgb="${f.color}"/>
-        </patternFill>
+      <patternFill patternType="solid">
+        <fgColor rgb="${f.color}"/>
+        <bgColor rgb="${f.color}"/>
+      </patternFill>
     </fill>`).join("")}
 </fills>`;
 
   const borderEdge = (rgb?: string) => (rgb ? `<color rgb="${rgb}"/>` : "");
   const bordersXml = `<borders count="${borders.length}">${borders.map((b) => `
     <border>
-        <left style="${b.left ? "thin" : "none"}">${borderEdge(b.left)}</left>
-        <right style="${b.right ? "thin" : "none"}">${borderEdge(b.right)}</right>
-        <top style="${b.top ? "thin" : "none"}">${borderEdge(b.top)}</top>
-        <bottom style="${b.bottom ? "thin" : "none"}">${borderEdge(b.bottom)}</bottom>
-        <diagonal/>
+      <left style="${b.left ? "thin" : "none"}">${borderEdge(b.left)}</left>
+      <right style="${b.right ? "thin" : "none"}">${borderEdge(b.right)}</right>
+      <top style="${b.top ? "thin" : "none"}">${borderEdge(b.top)}</top>
+      <bottom style="${b.bottom ? "thin" : "none"}">${borderEdge(b.bottom)}</bottom>
+      <diagonal/>
     </border>`).join("")}
 </borders>`;
 
@@ -629,20 +879,20 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
     <xf numFmtId="${xf.numFmtId}" fontId="${xf.fontId}" fillId="${xf.fillId}" borderId="${xf.borderId}"
         applyFont="1" applyFill="${xf.fillId ? 1 : 0}" applyBorder="${xf.borderId ? 1 : 0}"
         applyNumberFormat="${xf.numFmtId ? 1 : 0}" applyAlignment="${applyAlign ? 1 : 0}">
-        ${applyAlign ? `<alignment${xf.align ? ` horizontal="${xf.align}"` : ""}${xf.wrap ? ` wrapText="1"` : ""} vertical="center"/>` : ""}
+      ${applyAlign ? `<alignment${xf.align ? ` horizontal="${xf.align}"` : ""}${xf.wrap ? ` wrapText="1"` : ""} vertical="center"/>` : ""}
     </xf>`;
   }).join("")}
 </cellXfs>`;
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-    ${numFmtsXml}
-    ${fontsXml}
-    ${fillsXml}
-    ${bordersXml}
-    <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-    ${cellXfsXml}
-    <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+  ${numFmtsXml}
+  ${fontsXml}
+  ${fillsXml}
+  ${bordersXml}
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  ${cellXfsXml}
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -664,10 +914,10 @@ function buildExcelBuffer(rows: ReportRow[], loginId: string): Buffer {
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml"  ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml"          ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/styles.xml"            ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>`;
 
   const zip = new AdmZip();
@@ -690,11 +940,35 @@ export const getSalesOrderReportHtml = async (req: RequestWithUser, res: Respons
       res.status(200).json({ success: false, message: "No data found for this order." });
       return;
     }
+
+    const companyCode = resolveCompanyCode(req, params);
+    const headerHtml = await reportHeader({ company_code: companyCode, req });
+    const footerHtml = reportFooter({
+      reportName: "Sales Order",
+      userName: params.loginid,
+      endLabel: "Powered by Bayanat Technology",
+    });
+    const bodyHtml = renderPoBody(rows).replace(/>\s+</g, "><");
+
+    const html = buildReportDocument({
+      title: `Sales Order ${buildHeader(rows).doc_no}`,
+      headerHtml,
+      bodyHtml,
+      footerHtml,
+      extraCss: PO_EXTRA_CSS,
+      autoPrint: false,
+      showPrintButton: true,
+      orientation: "portrait",          // ← portrait
+    });
+
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.send(renderHtml(rows, params.loginid));
+    res.send(html);
   } catch (error: any) {
     console.error("Sales Order Report HTML error:", error);
-    res.status(error.status || 500).json({ success: false, message: error.message || "Unable to generate report" });
+    res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Unable to generate report",
+    });
   }
 };
 
@@ -706,6 +980,7 @@ export const getSalesOrderReportExcel = async (req: RequestWithUser, res: Respon
       res.status(200).json({ success: false, message: "No data found for this order." });
       return;
     }
+    // Keep your existing buildExcelBuffer
     const buffer = buildExcelBuffer(rows, params.loginid);
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -713,6 +988,9 @@ export const getSalesOrderReportExcel = async (req: RequestWithUser, res: Respon
     res.end(buffer);
   } catch (error: any) {
     console.error("Sales Order Report Excel error:", error);
-    res.status(error.status || 500).json({ success: false, message: error.message || "Unable to generate Excel" });
+    res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Unable to generate Excel",
+    });
   }
 };

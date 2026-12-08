@@ -8,11 +8,44 @@ import employeeHrRoutes from "./HR/employeHr.routes";
 import { checkUserAuthorization } from "../middleware/checkUserAthorization";
 import { insUpdAccrualAcctSetup } from "../controllers/purchase_sales/insUpdAccrualAcctSetup";
 import { saveLeaveSlap } from "../controllers/HR/leaveSlap.controller";
-
+import { insUpdHrSalaryAdvDed } from "../controllers/HR/insUpdHrAdvanceSalaryRecovery";
+import { getHrReport } from "../controllers/HR/Hr-Reports/hr_reports";
+import { upsertHrEmpLeaveEntitle } from "../controllers/HR/controller_leave_entitlement";
+import { getEmployeeMasterPrint } from "../controllers/HR/Hr-Reports/employeeMasterReport";
+import { getMobileLeaveBucket, getLeaveWorkflowIdentity } from "../controllers/HR/mobileLeave.controller";
+import { getLeaveWorkflowTargets, getLeaveWorkflowRequest, saveLeaveWorkflowAction } from "../controllers/HR/leaveWorkflowAction.controller";
+import { getHrMasterReportHtml } from "../controllers/HR/Hr-Reports/Hrmasterreport";
+import { getGradeMasterReportHtml } from "../controllers/HR/Hr-Reports/Grademasterreport";
+import { leaveRequestFlow } from "../controllers/HR/leave_request_flow";
+import {updateConsolidateCancelFlag} from "../controllers/HR/updConsolidateCancelFlag.hr.controller"
+import { generateAbsentMemoDaily } from "../controllers/HR/absentmemo";
+import { insUpdAbsentMemo } from "../controllers/HR/insUpdAbsentMemo";
+import { insUpdLeaveEntitlement } from "../controllers/HR/insUpdLeaveEntitlement";
 // Initialize the Express router
 const router = express.Router();
 
 console.log("HR Routes Loaded");
+
+const workflowAuth = [passport.authenticate('jwt', { session: false }), tenantContextMiddleware, checkUserAuthorization];
+router.post('/workflow/leaveRequestFlow', ...workflowAuth, leaveRequestFlow); // /api/hr/workflow/leaveRequestFlow
+router.get('/workflow/identity', ...workflowAuth, getLeaveWorkflowIdentity);
+router.get('/workflow/leave/request/:requestNumber', ...workflowAuth, getLeaveWorkflowRequest);
+router.get('/workflow/leave/:requestNumber/targets', ...workflowAuth, getLeaveWorkflowTargets);
+router.post('/workflow/leave/:requestNumber/action', ...workflowAuth, saveLeaveWorkflowAction);
+router.get('/workflow/leave/:bucket', ...workflowAuth, getMobileLeaveBucket);
+
+router.get('/mobile/leave/:bucket',
+  passport.authenticate('jwt', { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  getMobileLeaveBucket,
+);
+
+router.put("/consolidate/cancel",
+    passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+   updateConsolidateCancelFlag);
 
 // Define a common GET API endpoint to retrieve HR master data based on the master name
 router.get(
@@ -42,6 +75,26 @@ router.use(
   employeeHrRoutes
 );
 
+
+router.get(
+  "/reports/grade_master",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  getGradeMasterReportHtml
+);
+
+router.get(
+  "/reports/:master",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  getHrMasterReportHtml
+);
+
+
+
+
 // Define a DELETE API endpoint to delete HR master data
 router.delete(
   "/leavetype/delete",
@@ -63,6 +116,22 @@ router.post(
   insUpdAccrualAcctSetup
 );
 
+router.post(
+  "/insUpdAbsentMemo",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  insUpdAbsentMemo
+);
+
+router.post(
+  "/insUpdLeaveEntitlement",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  insUpdLeaveEntitlement
+);
+
 // Define a POST API endpoint to create HR master data
 router.post(
   "/:master",
@@ -79,6 +148,33 @@ router.post(
   checkUserAuthorization,
   saveLeaveSlap
 );
+
+router.post(
+  "/advancesalaryrecovery/insUpd",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  insUpdHrSalaryAdvDed
+)
+
+router.all("/reports/:type/:report",
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  getHrReport);
+
+router.post("/leave-entitlement/save", upsertHrEmpLeaveEntitle);
+router.post(
+  "/hr-reports/employee-master/print/:type", 
+  passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization,
+  getEmployeeMasterPrint
+);
+
+router.post("/absentmemo", passport.authenticate("jwt", { session: false }),
+  tenantContextMiddleware,
+  checkUserAuthorization, generateAbsentMemoDaily);
 
 // Export the router as the default module
 export default router;

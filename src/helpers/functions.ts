@@ -107,6 +107,8 @@ export const buildTree = (
     const POSITION = Number(row.POSITION ?? row.position ?? Number.MAX_SAFE_INTEGER);
 
     if (!APP_CODE) return;
+    const IS_ACTIVE = menuValue(row.IS_ACTIVE ?? row.is_active);
+    if (IS_ACTIVE === "N") return;
     const appId =
       getPermSerial(APP_CODE) ||
       (ROW_SERIAL ? String(ROW_SERIAL) : safeId([APP_CODE]));
@@ -349,6 +351,9 @@ interface ITreeItem {
   parent_code?: string | null;
   level: number;
   children: ITreeItem[];
+  ac_active?: string;
+  ac_status?: string;
+  approved_by?: string;
 }
 
 export function buildHierarchy(data: any[]): ITreeItem[] {
@@ -366,6 +371,9 @@ export function buildHierarchy(data: any[]): ITreeItem[] {
       l4_description,
       ac_code,
       ac_name,
+      ac_active,
+      ac_status,
+      approved_by,
     } = eachData;
 
     /* ---------- LEVEL 1 ---------- */
@@ -461,6 +469,9 @@ export function buildHierarchy(data: any[]): ITreeItem[] {
           level: 5,
           parent_code: l4_code,
           children: [],
+          ac_active,
+          ac_status,
+          approved_by,
         });
       }
     }

@@ -1,13 +1,15 @@
 import { FilesVHService } from "../services/filesVH.service";
 import {FilesVendorService} from "../services/filesVendor.service";
 import { Response } from "express";
+import oracledb from "oracledb";
 import { RequestWithUser } from "../interfaces/common.interface";
 import constants from "../helpers/constants";
-import { oracleDb } from "../database/connection";
 import { QueryExecutor } from "../database/QueryExecutor";
 import { FilesPFService } from "../services/filesPF.service";
 import { FilesAFService } from "../services/accountfiles.service";
 import { deleteFile, deleteFileFromS3 } from "../services/ociUpload.service";
+import TenantManager from "../database/TenantManager";
+import { getCurrentTenantId } from "../middleware/tenantContext.middleware";
 
 let filesVHService: FilesVHService;
 let filesPFService: FilesPFService;
@@ -240,9 +242,28 @@ export const editAFFiles = async (
   req: RequestWithUser,
   res: Response
 ): Promise<void> => {
+  let connection: any;
   try {
     const { aws_file_locn, request_number, user_file_name } = req.body;
-    console.log(user_file_name, aws_file_locn, request_number);
+    const tenantId = getCurrentTenantId();
+
+    if (!tenantId) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+        success: false,
+        message: "Tenant context not found",
+      });
+      return;
+    }
+
+    if (!aws_file_locn || !request_number || !user_file_name?.trim()) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+        success: false,
+        message: "request_number, aws_file_locn, and user_file_name are required",
+      });
+      return;
+    }
+
+    connection = await TenantManager.getConnection(tenantId);
 
     const sql = `
       UPDATE ACCOUNTS_FILES
@@ -255,7 +276,7 @@ export const editAFFiles = async (
       aws_file_locn,
       request_number,
     };
-    const result: any = await oracleDb.query(sql, binds);
+    const result = await connection.execute(sql, binds, { autoCommit: true });
     const affected = result.rowsAffected ?? 0;
 
     if (Number(affected) === 0) {
@@ -273,11 +294,13 @@ export const editAFFiles = async (
 
     return;
   } catch (error: any) {
-    console.error("editPFFiles error:", error);
+    console.error("editAFFiles error:", error);
     res
       .status(constants.STATUS_CODES.BAD_REQUEST)
       .json({ success: false, message: error.message });
     return;
+  } finally {
+    if (connection) await connection.close();
   }
 };
 
@@ -378,8 +401,11 @@ export const deleteFilesAF = async (
   req: RequestWithUser,
   res: Response
 ): Promise<void> => {
+  let connection: any;
   try {
     const { request_number, sr_no } = req.params;
+    const aws_file_locn = req.body?.aws_file_locn;
+    const tenantId = getCurrentTenantId();
 
     if (request_number === undefined) {
       res.status(constants.STATUS_CODES.BAD_REQUEST).json({
@@ -389,8 +415,35 @@ export const deleteFilesAF = async (
       return;
     }
 
-    // query to find the file details
-    const file = await filesAFService.findOne({ request_number, sr_no });
+    if (!tenantId) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+        success: false,
+        message: "Tenant context not found",
+      });
+      return;
+    }
+
+    if (!sr_no && !aws_file_locn) {
+      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+        success: false,
+        message: "sr_no or aws_file_locn is required",
+      });
+      return;
+    }
+
+    connection = await TenantManager.getConnection(tenantId);
+    const whereClause = sr_no
+      ? "REQUEST_NUMBER = :request_number AND SR_NO = :sr_no"
+      : "REQUEST_NUMBER = :request_number AND AWS_FILE_LOCN = :aws_file_locn";
+    const binds = sr_no
+      ? { request_number, sr_no }
+      : { request_number, aws_file_locn };
+    const selected = await connection.execute(
+      `SELECT AWS_FILE_LOCN FROM ACCOUNTS_FILES WHERE ${whereClause}`,
+      binds,
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const file = (selected.rows?.[0] || null) as { AWS_FILE_LOCN?: string } | null;
 
     if (!file) {
       res.status(constants.STATUS_CODES.NOT_FOUND).json({
@@ -400,20 +453,28 @@ export const deleteFilesAF = async (
       return;
     }
 
-    if (file.awsFileLocn) {
-  const key = getOCIObjectKey(file.awsFileLocn);
-  await deleteFile(key);
-}
+    try {
+      const result = await connection.execute(
+        `DELETE FROM ACCOUNTS_FILES WHERE ${whereClause}`,
+        binds,
+        { autoCommit: false }
+      );
+      if (!result.rowsAffected) {
+        await connection.rollback();
+        res.status(constants.STATUS_CODES.NOT_FOUND).json({
+          success: false,
+          message: constants.MESSAGES.FILE_NOT_FOUND,
+        });
+        return;
+      }
 
-
-    const result = await filesAFService.delete({ request_number, sr_no });
-
-    if (result.affected === 0) {
-      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
-        success: false,
-        message: "Delete operation failed",
-      });
-      return;
+      if (file.AWS_FILE_LOCN) {
+        await deleteFile(getOCIObjectKey(file.AWS_FILE_LOCN));
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
     }
 
     res.status(constants.STATUS_CODES.OK).json({
@@ -422,10 +483,13 @@ export const deleteFilesAF = async (
     });
     return;
   } catch (error: any) {
+    console.error("deleteFilesAF error:", error);
     res
       .status(constants.STATUS_CODES.BAD_REQUEST)
       .json({ success: false, message: error.message });
     return;
+  } finally {
+    if (connection) await connection.close();
   }
 };
 //vendor and HR file attachment

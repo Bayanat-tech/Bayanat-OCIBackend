@@ -7,8 +7,57 @@ type Connection = oracledb.Connection;
 
 export const frtInvoiceList = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
-    const result = await runFreightInvoiceProcedure(connection, req, "LIST");
-    const rows = await rowsFromCursor((result.outBinds as any).p_result);
+    let rows: any[] = [];
+    try {
+      const result = await runFreightInvoiceProcedure(connection, req, "LIST");
+      rows = await rowsFromCursor((result.outBinds as any).p_result);
+    } catch (procErr) {
+      console.warn("runFreightInvoiceProcedure failed, falling back to direct SQL:", procErr);
+    }
+
+    if (!rows || rows.length === 0) {
+      const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE, "BSG");
+      const search = value(req.body.search ?? req.body.SEARCH);
+      let sql = `
+        SELECT h.company_code,
+               h.invoice_no,
+               h.invoice_date,
+               h.from_date,
+               h.to_date,
+               h.job_no,
+               h.prin_code,
+               p.prin_name,
+               h.cust_code,
+               h.inv_amount,
+               h.curr_code,
+               NVL(h.inv_status, 'Confirmed') inv_status,
+               COUNT(DISTINCT NVL(d.job_no, h.job_no)) job_count,
+               COUNT(d.srno) line_count,
+               MAX(h.user_dt) user_dt
+          FROM tn_invoice h
+          LEFT JOIN ms_principal p
+            ON p.company_code = h.company_code
+           AND p.prin_code = h.prin_code
+          LEFT JOIN tn_invoice_det d
+            ON d.company_code = h.company_code
+           AND (d.invoice_no = h.invoice_no OR d.consolidated_invno = h.invoice_no)
+         WHERE h.company_code = :company_code
+      `;
+      const binds: any = { company_code: companyCode };
+      if (search) {
+        sql += ` AND (UPPER(h.invoice_no || ' ' || NVL(h.invno_prefixed, '') || ' ' || NVL(h.prin_code, '') || ' ' || NVL(p.prin_name, '')) LIKE :search)`;
+        binds.search = `%${search.toUpperCase()}%`;
+      }
+      sql += `
+         GROUP BY h.company_code, h.invoice_no, h.invoice_date, h.from_date, h.to_date,
+                  h.job_no, h.prin_code, p.prin_name, h.cust_code, h.inv_amount,
+                  h.curr_code, h.inv_status
+         ORDER BY NVL(h.invoice_date, MAX(h.user_dt)) DESC NULLS LAST, h.invoice_no DESC
+      `;
+      const directRes = await connection.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
+      rows = (directRes.rows as any[]) || [];
+    }
+
     res.json({ success: true, data: rows, totalCount: rows.length });
   });
 };
@@ -111,10 +160,158 @@ export const frtInvoiceSave = async (req: Request, res: Response): Promise<void>
   await withConnection(res, async (connection) => {
     const result = await runFreightInvoiceSave(connection, req);
     const invoiceNo = String((result.outBinds as any).p_invoice_no || "");
+    const requestedStatus = value(req.body.invoiceHeader?.[0]?.inv_status ?? req.body.invoiceHeader?.[0]?.INV_STATUS);
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE ?? req.body.invoiceHeader?.[0]?.company_code ?? req.body.invoiceHeader?.[0]?.COMPANY_CODE);
+    const hdr = req.body.invoiceHeader?.[0] || {};
+    const currCode = value(hdr.curr_code ?? hdr.CURR_CODE, "OMR");
+    let exRate = numberValue(hdr.ex_rate ?? hdr.EX_RATE);
+
+    if (invoiceNo && companyCode) {
+      if (!exRate || exRate <= 0) {
+        if (currCode === "OMR") {
+          exRate = 1;
+        } else {
+          try {
+            const curRes = await connection.execute(
+              `SELECT ex_rate FROM MS_CURRENCY WHERE curr_code = :curr AND (company_code = :comp OR :comp IS NULL) AND ROWNUM = 1`,
+              { curr: currCode, comp: companyCode },
+              { outFormat: (await import("oracledb")).OUT_FORMAT_OBJECT }
+            );
+            if (curRes.rows && curRes.rows.length > 0) {
+              exRate = Number((curRes.rows[0] as any).EX_RATE || (curRes.rows[0] as any).ex_rate || 0);
+            }
+          } catch (_) {}
+        }
+      }
+      if (!exRate || exRate <= 0) exRate = currCode === "OMR" ? 1 : 1;
+
+      const remarks = value(req.body.invoiceHeader?.[0]?.remarks ?? req.body.invoiceHeader?.[0]?.REMARKS);
+      try {
+        await connection.execute(
+          `UPDATE TN_INVOICE 
+              SET curr_code = :curr_code, 
+                  ex_rate = :ex_rate,
+                  remarks = COALESCE(:remarks, remarks),
+                  onl_remrks = COALESCE(:remarks, onl_remrks)
+            WHERE company_code = :company_code 
+              AND (invoice_no = :invoice_no OR invno_prefixed = :invoice_no)`,
+          { curr_code: currCode, ex_rate: exRate, remarks, company_code: companyCode, invoice_no: invoiceNo },
+          { autoCommit: true }
+        );
+      } catch (updErr) {
+        console.warn("Could not sync curr_code / ex_rate to TN_INVOICE:", updErr);
+      }
+
+      try {
+        await connection.execute(
+          `UPDATE TN_INVOICE_CONSOLE 
+              SET curr_code = :curr_code, 
+                  ex_rate = :ex_rate,
+                  remarks = COALESCE(:remarks, remarks)
+            WHERE company_code = :company_code 
+              AND invoice_no = :invoice_no`,
+          { curr_code: currCode, ex_rate: exRate, remarks, company_code: companyCode, invoice_no: invoiceNo },
+          { autoCommit: true }
+        );
+        await connection.execute(
+          `UPDATE TN_INVOICE_DET_CONSOLE 
+              SET curr_code = :curr_code, 
+                  ex_rate = :ex_rate,
+                  bill_curr_code = :curr_code,
+                  bill_ex_rate = :ex_rate 
+            WHERE company_code = :company_code 
+              AND invoice_no = :invoice_no`,
+          { curr_code: currCode, ex_rate: exRate, company_code: companyCode, invoice_no: invoiceNo },
+          { autoCommit: true }
+        );
+      } catch (updConsoleErr) {
+        console.warn("Could not sync curr_code / ex_rate to TN_INVOICE_CONSOLE:", updConsoleErr);
+      }
+
+      if (requestedStatus === "C") {
+        await connection.execute(
+          `UPDATE TN_INVOICE_CONSOLE SET INV_STATUS = 'C' WHERE COMPANY_CODE = :company_code AND INVOICE_NO = :invoice_no`,
+          { company_code: companyCode, invoice_no: invoiceNo },
+          { autoCommit: true }
+        );
+      }
+    }
     res.json({
       success: true,
-      message: "Freight invoice saved successfully",
-      data: { invoice_no: invoiceNo },
+      message: requestedStatus === "C" ? `Freight invoice ${invoiceNo} confirmed successfully` : "Freight invoice saved successfully",
+      data: { invoice_no: invoiceNo, inv_status: requestedStatus === "C" ? "C" : "N" },
+    });
+  });
+};
+
+export const frtInvoiceConfirm = async (req: Request, res: Response): Promise<void> => {
+  await withConnection(res, async (connection) => {
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE);
+    const invoiceNo = value(req.body.invoice_no ?? req.body.INVOICE_NO);
+
+    if (!companyCode || !invoiceNo) {
+      res.status(400).json({ success: false, message: "Company code and Invoice number are required" });
+      return;
+    }
+
+    const checkResult = await connection.execute(
+      `SELECT INV_STATUS 
+         FROM TN_INVOICE_CONSOLE 
+        WHERE COMPANY_CODE = :company_code 
+          AND INVOICE_NO = :invoice_no`,
+      { company_code: companyCode, invoice_no: invoiceNo },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+
+    let invoiceRow = (checkResult.rows as any[])?.[0];
+    if (!invoiceRow) {
+      const fallbackResult = await connection.execute(
+        `SELECT INV_STATUS 
+           FROM TN_INVOICE 
+          WHERE COMPANY_CODE = :company_code 
+            AND INVOICE_NO = :invoice_no`,
+        { company_code: companyCode, invoice_no: invoiceNo },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      invoiceRow = (fallbackResult.rows as any[])?.[0];
+    }
+    if (!invoiceRow) {
+      res.status(404).json({ success: false, message: `Invoice ${invoiceNo} not found.` });
+      return;
+    }
+
+    if (invoiceRow.INV_STATUS === 'C' || invoiceRow.INV_STATUS === 'CONFIRMED') {
+      res.status(400).json({ success: false, message: `Invoice ${invoiceNo} is already confirmed.` });
+      return;
+    }
+
+    await connection.execute(
+      `UPDATE TN_INVOICE_CONSOLE
+          SET INV_STATUS = 'C'
+        WHERE COMPANY_CODE = :company_code
+          AND INVOICE_NO = :invoice_no`,
+      { company_code: companyCode, invoice_no: invoiceNo },
+      { autoCommit: true }
+    );
+
+    // Also update TN_INVOICE if a corresponding record exists
+    try {
+      await connection.execute(
+        `UPDATE TN_INVOICE
+            SET INV_STATUS = 'C'
+          WHERE COMPANY_CODE = :company_code
+            AND INVOICE_NO = :invoice_no`,
+        { company_code: companyCode, invoice_no: invoiceNo },
+        { autoCommit: true }
+      );
+    } catch {
+      // Non-fatal if TN_INVOICE has no row or different structure
+    }
+
+    res.json({
+      success: true,
+      message: `Invoice ${invoiceNo} confirmed successfully`,
+      data: { invoice_no: invoiceNo, inv_status: "C" },
     });
   });
 };
@@ -299,6 +496,7 @@ function buildHeaderRows(req: Request) {
     CUST_CODE: value(h.CUST_CODE ?? h.cust_code),
     INV_AMOUNT: numberValue(h.INV_AMOUNT ?? h.inv_amount),
     CURR_CODE: value(h.CURR_CODE ?? h.curr_code, "OMR"),
+    EX_RATE: numberValue(h.EX_RATE ?? h.ex_rate ?? 1),
     INV_STATUS: value(h.INV_STATUS ?? h.inv_status, "N"),
     INV_DESC1: value(h.INV_DESC1 ?? h.inv_desc1),
     INV_DESC2: value(h.INV_DESC2 ?? h.inv_desc2),
@@ -401,3 +599,25 @@ function toDate(input: unknown) {
   const date = new Date(text);
   return Number.isNaN(date.getTime()) ? null : date;
 }
+
+export const frtGetCurrencyRate = async (req: Request, res: Response): Promise<void> => {
+  await withConnection(res, async (connection) => {
+    const companyCode = req.body.company_code || req.body.COMPANY_CODE;
+    const currCode = req.body.curr_code || req.body.CURR_CODE;
+    if (!companyCode || !currCode) {
+      res.json({ success: true, data: { curr_code: currCode || 'OMR', curr_name: currCode || 'OMANI RIAL', ex_rate: 1, division: 'BAISA' } });
+      return;
+    }
+    const result = await connection.execute(
+      `SELECT curr_code, curr_name, NVL(ex_rate, 1) AS ex_rate, division, subdivision
+         FROM MS_CURRENCY
+        WHERE company_code = :p_company_code
+          AND curr_code = :p_curr_code
+          AND ROWNUM = 1`,
+      { p_company_code: companyCode, p_curr_code: currCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const row = (result.rows as any[])?.[0] || { curr_code: currCode, curr_name: currCode, ex_rate: 1, division: null };
+    res.json({ success: true, data: row });
+  });
+};

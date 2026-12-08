@@ -4,15 +4,28 @@ import { initializeAllConnections, TypeORMService } from "./src/database/connect
 import startSchedulers from "./src/scheduler/startSchedulers";
 import { tenantContextMiddleware } from "./src/middleware/tenantContext.middleware";
 import passport from "passport";
+import { companyBillingGate } from "./src/middleware/companyBilling.middleware";
+import { companyAccountGate } from "./src/middleware/companyAccount.middleware";
 
 const app = express();
 console.log("index.ts loaded");
 
 app.use(cors());
 
+// Public signup does not need the ERP's large document-upload body allowance.
+app.use('/api/auth/registration',(req:Request,res:Response,next)=>{
+  if(req.method==='POST'&&!req.is('application/json')){res.status(415).json({success:false,message:'Send registration details as JSON.'});return;}
+  next();
+});
+app.use('/api/auth/registration',express.json({limit:'16kb',strict:true}));
+app.use('/api/auth/registration',(error:any,_req:Request,res:Response,_next:any)=>{
+  res.status(error.status===413?413:400).json({success:false,message:error.status===413?'Registration details are too large. Please shorten the supplied fields.':'Provide valid registration details.'});
+});
+
 app.use(express.json({ limit: '50mb' }));
 
 app.use(express.urlencoded({limit: '50mb', extended: true }));
+app.use("/api", companyAccountGate, companyBillingGate);
 
 // passport strategies will be initialized after TypeORM is ready (see startServer)
 export const withTenantContext = () => [
@@ -44,6 +57,7 @@ import almsRoutes from "./src/routes/alms.routes";
 import mmsRoutes from "./src/routes/mms_routes";
 import gmHrRoutes from "./src/routes/HR/gmHr.routes";
 import vmsRoutes from "./src/routes/vms.routes";
+import tmsRoutes from "./src/routes/tms/tms.routes";
 //----------------routes-------------
 app.use("/api/files", fileRoutes);
 
@@ -89,6 +103,8 @@ app.use("/api/user", editLangrouter);
 app.use("/api/mms", mmsRoutes); 
 app.use("/api/vms", vmsRoutes);
 
+app.use("/api/tms", tmsRoutes); 
+
 // Health check
 app.get("/health", (req: Request, res: Response) => {
   res.status(200).json({
@@ -99,18 +115,29 @@ app.get("/health", (req: Request, res: Response) => {
 });
 
 // Tenant Status Diagnostic Endpoint
-app.get("/api/diagnostics/tenants", (req: Request, res: Response) => {
-  const { TenantManager } = require("./src/database/TenantManager");
-  const registeredTenants = TenantManager.getTenants();
-  
-  res.status(200).json({
-    success: true,
-    message: "Tenant Status",
-    registered_tenants: registeredTenants,
-    total_registered: registeredTenants.length,
-    note: "Check server logs for connection attempts and failures",
-    timestamp: new Date().toISOString(),
-  });
+app.get("/api/diagnostics/tenants", async (req: Request, res: Response) => {
+  try {
+    const { TenantManager } = require("./src/database/TenantManager");
+    const registeredTenants = typeof TenantManager.listActiveTenants === "function"
+      ? await TenantManager.listActiveTenants()
+      : [];
+    
+    res.status(200).json({
+      success: true,
+      message: "Tenant Status",
+      registered_tenants: registeredTenants,
+      total_registered: registeredTenants.length,
+      note: "Check server logs for connection attempts and failures",
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(200).json({
+      success: false,
+      message: "Failed to retrieve active tenants",
+      error: err.message,
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 // Database Status Endpoint
@@ -138,9 +165,13 @@ async function startServer() {
     // await AttendanceEventScheduler.initializeScheduler();
     console.log(" All database connections initialized");
 
-    console.log("Initializing TypeORM service...");
-    await TypeORMService.initialize();
-    console.log("TypeORM initialized successfully");
+    try {
+      console.log("Initializing TypeORM service...");
+      await TypeORMService.initialize();
+      console.log("TypeORM initialized successfully");
+    } catch (typeormErr) {
+      console.warn("TypeORM service initialization warning (continuing):", typeormErr);
+    }
 
     try {
       console.log("Initializing passport strategies...");
@@ -159,7 +190,7 @@ async function startServer() {
       // Non-fatal: continue running server even if schedulers fail
     }
     console.log(`Listening on port ${PORT}...`);
-    app.listen(PORT, () => {
+    app.listen(Number(PORT), process.env.HOST || '0.0.0.0', () => {
       console.log(`Server running on port ${PORT}`);
       console.log("Health check: http://localhost:" + PORT + "/health");
     });

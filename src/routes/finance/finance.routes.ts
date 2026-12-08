@@ -8,6 +8,7 @@ import transactionsRoutes from "../finance/accounts/transactions_finance.routes"
 import { tenantContextMiddleware } from "../../../src/middleware/tenantContext.middleware";
 import { tenantMiddleware } from "../../../src/middleware/tenant.middleware";
 import { updBankReconBulk } from "../../controllers/finance/accounts/transactions/updBankReconBulk";
+import { updPdcClearDateBulk } from "../../controllers/finance/accounts/transactions/updPdcClearDateBulk";
 import { insUpdTrAcJVBulk } from "../../controllers/finance/accounts/transactions/insUpdTrAcJVBulk";
 import { upsertAssetSaleRegister } from "../../controllers/finance/accounts/transactions/upsertAssetSaleRegister";
 import { insUpdTrAcAssetTransferBulk } from "../../controllers/finance/accounts/transactions/insUpdTrAcAssetTransferBulk";
@@ -52,9 +53,27 @@ import {insSecRoleFunctionAccessUser} from "../../controllers/Security/insSecRol
 import { insUpdHrEmpLanguages } from "../../controllers/HR/insUpdHrEmpLanguages";
 import { insUpdHrEmployeeDependants } from "../../controllers/HR/insUpdHrEmployeeDependants";
 import { UpdHrEmployeeDetail } from "../../controllers/HR/UpdHrEmpoyeeDetail";
+import {
+  getUnallocatedBills,
+  allocateUnallocatedInvoices,
+  getAssetDepreciationExceptions,
+  getAssetDepreciationStatus,
+  deleteAssetDepreciation,
+  getAllocationsList,
+  getAllocationDetails,
+  cancelAllocation,
+} from "../../controllers/finance/unallocatedInvoice.controller";
 const router = express.Router();
 router.use(tenantMiddleware);
 router.use(tenantContextMiddleware);
+
+import { getFinanceDashboardData } from "../../controllers/finance/financeDashboard.controller";
+import { upsertMsAcBankCode } from "../../models/finance/accounts/masters/controller_bank_code";
+import { insUpdHrManReq } from "../../controllers/HR/insUpdHrManReq";
+import { insUpdHrApptLetter } from "../../controllers/HR/insUpdHrApptLetter";
+
+router.post("/dashboard", getFinanceDashboardData);
+router.post("/workspace/dashboard", getFinanceDashboardData);
 
 router.post(
   "/insUpdTnInvoiceBulk",
@@ -202,6 +221,8 @@ router.post(
   "/insUpdHrSalaryAdvDed", 
   insUpdHrSalaryAdvDed)
 
+router.post("/hr-appointment-letter", insUpdHrApptLetter)
+
 // hr
 router.post(
   "/insUpdHrJoinRpt", 
@@ -212,12 +233,24 @@ router.post(
   "/insUpdHrEmployee",
   insUpdHrEmployee)
 
+    router.post(
+  "/man-req",
+  insUpdHrManReq)
+
   router.post("/UpdHrEmployeeDetail", UpdHrEmployeeDetail)
 
 //hr
   router.post(
   "/insUpdSecPayCompAc",
   insUpdSecPayCompAc)
+
+// finance
+router.post(
+  "/bankcode",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  upsertMsAcBankCode
+);
 
 router.post(
   "/insUpdBTProject",
@@ -250,6 +283,11 @@ router.post(
 router.post(
   "/updBankReconBulk",
   updBankReconBulk
+);
+
+router.post(
+  "/updPdcClearDateBulk",
+  updPdcClearDateBulk
 );
 
 //Define routes for finance master data
@@ -312,28 +350,6 @@ router.post(
 // import transactionsRoutes from "../finance/accounts/transactions_finance.routes";
 // const router = express.Router();
 
-// Get finance master data
-router.get(
-  "/:master",
-  // authenticate the user using the jwt token
-  passport.authenticate("jwt", { session: false }),
-  // check if the user has the necessary permissions
-  checkUserAuthorization,
-  // call the getFinanceListData function to handle the request
-  getFinanceListData
-);
-
-// // Define routes for finance master data
-// router.use(
-//   "/master",
-//   // authenticate the user using the jwt token
-//   passport.authenticate("jwt", { session: false }),
-//   // check if the user has the necessary permissions
-//   checkUserAuthorization,
-//   // call the masterRoutes to handle the request
-//   masterRoutes
-// );
-
 // Define routes for finance transactions data
 router.use(
   "/transactions",
@@ -352,7 +368,74 @@ router.post(
 );
 router.post("/insUpdMsApproverLevels", insUpdMsApproverLevels);
 router.post("/insSecRoleFunctionAccessUser", insSecRoleFunctionAccessUser); 
- export default router;
+
+// Unallocated Invoice Allocation routes (PowerBuilder uo_ac_unallocatedinv_allocate)
+router.get(
+  "/unallocated-bills",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  getUnallocatedBills
+);
+router.post(
+  "/allocate-invoices",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  allocateUnallocatedInvoices
+);
+router.get(
+  "/asset-depreciation/exceptions",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  getAssetDepreciationExceptions
+);
+router.get(
+  "/asset-depreciation/status",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  getAssetDepreciationStatus
+);
+router.post(
+  "/asset-depreciation/delete",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  deleteAssetDepreciation
+);
+router.get(
+  "/allocations/list",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  getAllocationsList
+);
+router.get(
+  "/allocations/:docNo",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  getAllocationDetails
+);
+router.post(
+  "/allocations/cancel",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  tenantContextMiddleware,
+  cancelAllocation
+);
+
+// Fallback parameter route for finance master data (must be defined AFTER specific routes)
+router.get(
+  "/:master",
+  passport.authenticate("jwt", { session: false }),
+  checkUserAuthorization,
+  getFinanceListData
+);
+
+export default router;
 
 
 
