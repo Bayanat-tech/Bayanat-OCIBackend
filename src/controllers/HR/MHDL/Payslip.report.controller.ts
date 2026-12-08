@@ -78,14 +78,24 @@ function escapeHtml(value: unknown): string {
   return text(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
-function formatCurrency(amount: number | undefined): string {
-  return (amount ?? 0).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+function formatCurrency(amount: number | undefined, decimals = 3): string {
+  return (amount ?? 0).toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 }
 
 const MONTH_ABBRS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 function getMonthAbbr(monthNum: string | number): string {
   const s = String(monthNum ?? "");
   return MONTH_ABBRS[parseInt(s, 10) - 1] || s;
+}
+
+function formatDate(v: unknown): string {
+  if (!v) return "";
+  const d = new Date(v as any);
+  if (isNaN(d.getTime()) || d.getFullYear() <= 1900) return "";
+  return `${String(d.getDate()).padStart(2, "0")}-${MONTH_ABBRS[d.getMonth()]}-${d.getFullYear()}`;
 }
 
 // ─── Param extraction ───────────────────────────────────────────────────────
@@ -111,10 +121,17 @@ function getLivePayrollPeriod(): { payrollMonth: number; payrollYear: number } {
   return { payrollMonth: thisMonth0, payrollYear: now.getFullYear() };
 }
 
-function isAllowedYear(year: string): boolean {
-  const currentYear = new Date().getFullYear();
-  const previousYear = currentYear - 1;
-  return year === currentYear.toString() || year === previousYear.toString();
+// 
+function isAllowedPeriod(month: string, year: string): boolean {
+  const m = Number(month);
+  const y = Number(year);
+  if (!Number.isInteger(m) || !Number.isInteger(y) || m < 1 || m > 12) return false;
+
+  const now = new Date();
+  const selected = new Date(y, m - 1, 1);
+  const min = new Date(now.getFullYear() - 1, 0, 1);
+  const max = new Date(now.getFullYear(), now.getMonth() + 3, 1);
+  return selected >= min && selected <= max;
 }
 
 // ─── Permission check ───────────────────────────────────────────────────────
@@ -153,9 +170,12 @@ interface PayslipData {
   attendance: IAttendanceRow[];
   visaExpiry?: IVisaExpiryRow;
   logoUrl: string | null;
+  isExpatriate: boolean;
+  decimals: number;
 }
 
 const HISTORY_SOURCE_FLAG = "P";
+const EXPATRIATE_CATEGORY_CODE = "002";
 
 async function runQuery(sql: string, binds: Binds): Promise<ReportRow[]> {
   const result = await QueryExecutor.executeRawQuery(sql, binds);
@@ -175,14 +195,60 @@ async function queryWithFallback(
   return runQuery(fallback.sql, fallback.binds);
 }
 
+async function loadHeader(employeeId: string, month: string, year: string): Promise<IPaySlipHeader | undefined> {
+  const rows = await runQuery(
+    `SELECT * FROM VW_LOCAL_PAYSLIP_HDR
+     WHERE EMPLOYEE_ID = :employeeId AND PAY_MONTH = :month AND PAY_YEAR = :year`,
+    { employeeId, month, year }
+  );
+  return rows[0] as IPaySlipHeader | undefined;
+}
+
+// Decimals by currency: MS_CURRENCY.SUBDIVISION -> fallback MS_AC_SETUP.AMOUNT_DECIMAL_NOS -> 3
+function validDecimals(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null;
+}
+
+async function loadDecimals(companyCode: string | undefined, currCode: string | undefined): Promise<number> {
+  let decimals: number | null = null;
+
+  if (currCode) {
+    const curRows = await runQuery(
+      `SELECT SUBDIVISION FROM MS_CURRENCY
+       WHERE COMPANY_CODE = :companyCode AND CURR_CODE = :currCode`,
+      { companyCode, currCode }
+    );
+    decimals = validDecimals(curRows[0]?.subdivision);
+  }
+
+  if (decimals === null) {
+    const setupRows = await runQuery(
+      `SELECT AMOUNT_DECIMAL_NOS FROM MS_AC_SETUP WHERE COMPANY_CODE = :companyCode`,
+      { companyCode }
+    );
+    decimals = validDecimals(setupRows[0]?.amount_decimal_nos);
+  }
+
+  return decimals ?? 3;
+}
+
 async function loadPayslipData(employeeId: string, month: string, year: string): Promise<PayslipData | null> {
-  const headerSql = `SELECT DISTINCT * FROM VW_BOHC_PAYSLIP_HDR WHERE EMPLOYEE_ID = :employeeId AND PAY_MONTH = :month AND PAY_YEAR = :year`;
-  const headerRows = await runQuery(headerSql, { employeeId, month, year });
-  const header = headerRows[0] as IPaySlipHeader | undefined;
+  
+  const match = await runQuery(
+    `SELECT EMPLOYEE_ID FROM VW_HR_EMPLOYEE WHERE EMPLOYEE_CODE = :employeeId`,
+    { employeeId }
+  );
+  if (match[0]) employeeId = match[0].employee_id;
+
+  const header = await loadHeader(employeeId, month, year);
+  console.log("[payslip] header", { employeeId, month, year, found: !!header });
   if (!header) return null;
 
   const { payrollMonth: liveMonth, payrollYear: liveYear } = getLivePayrollPeriod();
-  const isCurrentMonthView = parseInt(month, 10) === liveMonth && parseInt(year, 10) === liveYear;
+  
+  const isCurrentMonthView = Number(year) * 12 + Number(month) >= liveYear * 12 + liveMonth;
 
   // ── Current-month queries ──
   const currentBinds: Binds = { employeeId, month, year };
@@ -209,19 +275,19 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
     employeeId,
     month,
     year,
-    deptCode: header.dept_code,
+    companyCode: header.company_code,
     sourceFlag: HISTORY_SOURCE_FLAG,
   };
 
   const historyEarningsSql = `SELECT PAY_COMP_ID, PAY_COMP_AMT, ARREARS, COMPANY_CODE, PAY_COMP_DESC, SORT_ORDER, QUOTE_CURR
        FROM VW_HISTORY_EARNING
-       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND DEPT_CODE = :deptCode
+       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND COMPANY_CODE = :companyCode
        AND SOURCE_FLAG = :sourceFlag AND EMPLOYEE_ID = :employeeId
        ORDER BY SORT_ORDER`;
 
   const historyDeductionsSql = `SELECT PAY_COMP_ID, PAY_COMP_AMT, ARREARS, COMPANY_CODE, PAY_COMP_DESC, SORT_ORDER, QUOTE_CURR
        FROM VW_HISTORY_DEDUCTION
-       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND DEPT_CODE = :deptCode
+       WHERE PAY_MONTH = :month AND PAY_YEAR = :year AND COMPANY_CODE = :companyCode
        AND SOURCE_FLAG = :sourceFlag AND EMPLOYEE_ID = :employeeId
        ORDER BY SORT_ORDER`;
 
@@ -235,8 +301,6 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
   const attendBinds: Binds = { employeeId, companyCode: header.company_code, month, year };
   const visaBinds: Binds = { employeeId };
 
-  // Live month: current view first, history as fallback.
-  // Any other month: history only.
   const pick = (
     label: string,
     cur: { sql: string; binds: Binds },
@@ -269,17 +333,35 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
     visa: visaRows.length,
   });
 
+  // 
+  if (!header.curr_name) {
+    const company = await runQuery(
+      `SELECT CURR_CODE FROM MS_COMPANY WHERE COMPANY_CODE = :companyCode`,
+      { companyCode: header.company_code }
+    );
+    header.curr_name = (earningsRows[0] as any)?.quote_curr || company[0]?.curr_code || "";
+  }
+
+  // Decimals based on currency (must run after curr_name is resolved)
+  const decimals = await loadDecimals(header.company_code, header.curr_name);
+  console.log("[payslip] decimals", { currency: header.curr_name, decimals });
+
   // Logo
   let logoUrl: string | null = null;
-  if (header.div_code) {
-    const primaryRows = await runQuery(
+  if (header.company_code) {
+    const logoRows = await runQuery(
       `SELECT COMPANY_LOGO AS LOGO_URL FROM MS_COMPANY WHERE COMPANY_CODE = :COMPANY_CODE`,
       { COMPANY_CODE: header.company_code }
     );
-    if (primaryRows[0]?.logo_url) {
-      logoUrl = primaryRows[0].logo_url;
-    }
+    logoUrl = logoRows[0]?.logo_url || null;
   }
+
+  const category = await runQuery(
+    `SELECT CATEGORY_CODE FROM MS_HR_EMPLOYEE
+     WHERE EMPLOYEE_ID = :employeeId AND COMPANY_CODE = :companyCode`,
+    { employeeId, companyCode: header.company_code }
+  );
+  const isExpatriate = category[0]?.category_code === EXPATRIATE_CATEGORY_CODE;
 
   return {
     header,
@@ -288,6 +370,8 @@ async function loadPayslipData(employeeId: string, month: string, year: string):
     attendance: attendanceRows as IAttendanceRow[],
     visaExpiry: visaRows[0] as IVisaExpiryRow | undefined,
     logoUrl,
+    isExpatriate,
+    decimals,
   };
 }
 
@@ -302,7 +386,8 @@ function renderLabelValue(label: string, value: unknown, labelWidth = 115): stri
 }
 
 function renderPayslipContent(data: PayslipData): string {
-  const { header, earnings, deductions, attendance, visaExpiry, logoUrl } = data;
+  const { header, earnings, deductions, attendance, visaExpiry, logoUrl, isExpatriate, decimals } = data;
+  const fmt = (n?: number) => formatCurrency(n, decimals);
 
   const grossEarnings = header.gross_earnings ?? earnings.reduce((sum, item) => sum + (item.pay_comp_amt || 0), 0);
   const grossDeductions = header.gross_deductions ?? deductions.reduce((sum, item) => sum + (item.pay_comp_amt || 0), 0);
@@ -313,9 +398,9 @@ function renderPayslipContent(data: PayslipData): string {
     .map((_, i) => `
       <tr>
         <td style="padding:0.125rem 0 0.125rem 0.5rem;font-size:0.75rem;color:#000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(earnings[i]?.pay_comp_desc || "")}</td>
-        <td style="border-right:1px solid #000;padding:0.125rem 0.5rem 0.125rem 0;text-align:right;font-size:0.75rem;color:#000;">${earnings[i] ? formatCurrency(earnings[i].pay_comp_amt) : ""}</td>
+        <td style="border-right:1px solid #000;padding:0.125rem 0.5rem 0.125rem 0;text-align:right;font-size:0.75rem;color:#000;">${earnings[i] ? fmt(earnings[i].pay_comp_amt) : ""}</td>
         <td style="padding:0.125rem 0 0.125rem 0.5rem;font-size:0.75rem;color:#000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(deductions[i]?.pay_comp_desc || "")}</td>
-        <td style="padding:0.125rem 0.5rem 0.125rem 0;text-align:right;font-size:0.75rem;color:#000;">${deductions[i] ? formatCurrency(deductions[i].pay_comp_amt) : ""}</td>
+        <td style="padding:0.125rem 0.5rem 0.125rem 0;text-align:right;font-size:0.75rem;color:#000;">${deductions[i] ? fmt(deductions[i].pay_comp_amt) : ""}</td>
       </tr>`)
     .join("");
 
@@ -326,6 +411,23 @@ function renderPayslipContent(data: PayslipData): string {
           <td style="padding:0.125rem 0;text-align:right;font-size:0.72rem;font-weight:600;color:#000;">${escapeHtml(row.no_of_days)}</td>
         </tr>`).join("")
     : `<tr><td style="padding:0.125rem 0;font-size:0.7rem;color:#9ca3af;">No attendance data available</td></tr>`;
+
+  
+  const hasExpiryDates = [
+    visaExpiry?.labourcard_valid_to,
+    visaExpiry?.visa_valid_to,
+    visaExpiry?.ppt_valid_to,
+  ].some((d) => formatDate(d) !== "");
+
+  const expiryBox = isExpatriate && hasExpiryDates
+    ? `
+          <div style="width:200px;flex-shrink:0;border:1px solid #d1d5db;padding:0.25rem 0.625rem;">
+            <p style="margin:0 0 0.125rem 0;font-size:0.72rem;font-weight:700;color:#000;">Expiry Details</p>
+            ${renderLabelValue("Civil Card", formatDate(visaExpiry?.labourcard_valid_to))}
+            ${renderLabelValue("Visa", formatDate(visaExpiry?.visa_valid_to), 85)}
+            ${renderLabelValue("Passport", formatDate(visaExpiry?.ppt_valid_to), 85)}
+          </div>`
+    : "";
 
   return `
     <div id="payslip-content" style="max-width:48rem;margin:0 auto;background:#fff;padding:1.5rem 1.75rem;font-family:'Segoe UI',Arial,sans-serif;">
@@ -380,9 +482,9 @@ function renderPayslipContent(data: PayslipData): string {
             <tr><td colspan="4" style="height:60px;padding:0;"></td></tr>
             <tr>
               <td style="border-right:1px solid #000;border-top:1px solid #000;padding:0.25rem 0 0.25rem 0.5rem;font-size:0.75rem;font-weight:700;color:#000;">Gross Earnings</td>
-              <td style="border-right:1px solid #000;border-top:1px solid #000;padding:0.25rem 0.5rem 0.25rem 0;text-align:right;font-size:0.75rem;font-weight:700;color:#000;">${formatCurrency(grossEarnings)}</td>
+              <td style="border-right:1px solid #000;border-top:1px solid #000;padding:0.25rem 0.5rem 0.25rem 0;text-align:right;font-size:0.75rem;font-weight:700;color:#000;">${fmt(grossEarnings)}</td>
               <td style="border-top:1px solid #000;padding:0.25rem 0 0.25rem 0.5rem;font-size:0.75rem;font-weight:700;color:#000;">Gross Deductions</td>
-              <td style="border-top:1px solid #000;padding:0.25rem 0.5rem 0.25rem 0;text-align:right;font-size:0.75rem;font-weight:700;color:#000;">${formatCurrency(grossDeductions)}</td>
+              <td style="border-top:1px solid #000;padding:0.25rem 0.5rem 0.25rem 0;text-align:right;font-size:0.75rem;font-weight:700;color:#000;">${fmt(grossDeductions)}</td>
             </tr>
           </tbody>
         </table>
@@ -390,7 +492,7 @@ function renderPayslipContent(data: PayslipData): string {
 
       <div class="print-avoid-break" style="display:flex;align-items:center;justify-content:space-between;border:1px solid #000;border-top:none;padding:0.375rem 0.75rem;">
         <p style="font-size:0.7rem;color:#555;margin:0;">Normal OT (Hrs): &nbsp;&nbsp;&nbsp; Holiday OT (Hrs):</p>
-        <p style="font-size:0.85rem;font-weight:700;color:#000;margin:0;">Total Paid Salary : ${escapeHtml(header.curr_name)} ${formatCurrency(netSalary)}</p>
+        <p style="font-size:0.85rem;font-weight:700;color:#000;margin:0;">Total Paid Salary : ${escapeHtml(header.curr_name)} ${fmt(netSalary)}</p>
       </div>
 
       <div class="print-avoid-break" style="border:1px solid #d1d5db;border-top:none;">
@@ -401,12 +503,7 @@ function renderPayslipContent(data: PayslipData): string {
               <tbody>${attendanceRows}</tbody>
             </table>
           </div>
-          <div style="width:200px;flex-shrink:0;border:1px solid #d1d5db;padding:0.25rem 0.625rem;">
-            <p style="margin:0 0 0.125rem 0;font-size:0.72rem;font-weight:700;color:#000;">Expiry Details</p>
-            ${renderLabelValue("Civil Card", formatDate(visaExpiry?.labourcard_valid_to))}
-            ${renderLabelValue("Visa", formatDate(visaExpiry?.visa_valid_to), 85)}
-            ${renderLabelValue("Passport", formatDate(visaExpiry?.ppt_valid_to), 85)}
-          </div>
+          ${expiryBox}
         </div>
       </div>
     </div>`;
@@ -520,13 +617,6 @@ ${pdfLibs}
 </html>`;
 }
 
-function formatDate(v: unknown): string {
-  if (!v) return "";
-  const d = new Date(v as any);
-  if (isNaN(d.getTime()) || d.getFullYear() <= 1900) return "";
-  return `${String(d.getDate()).padStart(2, "0")}-${MONTH_ABBRS[d.getMonth()]}-${d.getFullYear()}`;
-}
-
 // ─── Route handler ──────────────────────────────────────────────────────────
 // GET /hr/reports/payslip?employeeId=..&month=..&year=..
 
@@ -539,16 +629,12 @@ export const getPayslipReportHtml = async (req: RequestWithUser, res: Response):
       return;
     }
 
-    if (!isAllowedYear(params.year)) {
-      const currentYear = new Date().getFullYear();
-      res.status(400).send(renderMessagePage(
-        "Invalid Year",
-        `You can only access payslips for the current year (${currentYear}). Selected year: ${params.year}`,
-        true
-      ));
+    if (!isAllowedPeriod(params.month, params.year)) {
+      res.status(400).json({ success: false, message: "Selected pay period is not available." });
       return;
     }
 
+    
     // const permitted = await hasPayslipPermission(params.loginid, params.employeeId);
     // if (!permitted) {
     //   res.status(403).send(renderMessagePage(
