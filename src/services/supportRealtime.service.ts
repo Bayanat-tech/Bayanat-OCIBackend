@@ -65,7 +65,16 @@ async function emitToTicket(t: any, event: string, payload: any, exclude?: strin
     }
     const rooms = ['support:admins', room({ loginid: t.REQUESTER_LOGINID, tenantId: t.TENANT_ID, company_code: t.COMPANY_CODE })];
     if (t.DEVELOPER_LOGINID) {
-        const members = await withSupportDb(c => query(c, "SELECT UPPER(s.LOGINID) LOGINID,x.TENANT_ID,s.COMPANY_CODE FROM CUSTOMERS.SEC_LOGINTEST s JOIN CUSTOMERS.USER_TENANT_MAPPING x ON UPPER(x.LOGINID)=UPPER(s.LOGINID) AND x.IS_DEFAULT='Y' WHERE UPPER(s.LOGINID)=:id", { id: t.DEVELOPER_LOGINID }));
+        const members = await withSupportDb(c => query(c, `
+            SELECT UPPER(s.LOGINID) LOGINID, x.TENANT_ID, s.COMPANY_CODE
+            FROM CUSTOMERS.SEC_LOGINTEST s
+            JOIN CUSTOMERS.USER_TENANT_MAPPING x ON UPPER(x.LOGINID)=UPPER(s.LOGINID) AND x.IS_DEFAULT='Y'
+            WHERE UPPER(s.LOGINID)=:id
+            UNION
+            SELECT UPPER(m.LOGINID) LOGINID, m.TENANT_ID, m.COMPANY_CODE
+            FROM CUSTOMERS.SUPPORT_MEMBER m
+            WHERE UPPER(m.LOGINID)=:id AND m.ACTIVE_FLAG='Y'
+        `, { id: t.DEVELOPER_LOGINID }));
         for (const m of members) {
             const user={loginid:m.LOGINID,tenantId:m.TENANT_ID,company_code:m.COMPANY_CODE};
             if(await withSupportDb(c=>supportRole(c,user))!=='user') rooms.push(room(user));

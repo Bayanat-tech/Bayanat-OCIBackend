@@ -259,11 +259,17 @@ export class SupportChatService {
         const id = identity(u), message = text(input.message, 8000), subject = text(input.subject, 300), files = attachments(input.attachments);
         if (!subject || !message)
             supportError('Issue subject and comments are required');
+        const reqPriority = ['LOW', 'NORMAL', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(text(input.priority, 20).toUpperCase())
+            ? text(input.priority, 20).toUpperCase()
+            : 'NORMAL';
+        const devLoginToAssign = text(input.developer_loginid, 100).toUpperCase();
+
         const result = await withSupportDb(async (c) => {
+            const role = await supportRole(c, u);
             const requesterName = await resolveRequesterName(c, u);
-            const r = await c.execute(`INSERT INTO CUSTOMERS.SUPPORT_TICKET(COMPANY_CODE,TENANT_ID,REQUESTER_LOGINID,REQUESTER_NAME,SUBJECT,MODULE_NAME,PAGE_URL,STATUS,PRIORITY,WORKFLOW_VERSION,CREATED_AT,UPDATED_AT) VALUES(:company,:tenant,:loginid,:name,:subject,:module,:page,'OPEN','NORMAL',1,${NOW},${NOW}) RETURNING TICKET_ID INTO :id`, { company: id.companyCode, tenant: id.tenantId, loginid: id.loginid, name: text(requesterName, 400), subject, module: text(input.module, 100), page: text(input.page_url, 500), id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER } });
+            const r = await c.execute(`INSERT INTO CUSTOMERS.SUPPORT_TICKET(COMPANY_CODE,TENANT_ID,REQUESTER_LOGINID,REQUESTER_NAME,SUBJECT,MODULE_NAME,PAGE_URL,STATUS,PRIORITY,WORKFLOW_VERSION,CREATED_AT,UPDATED_AT) VALUES(:company,:tenant,:loginid,:name,:subject,:module,:page,'OPEN',:priority,1,${NOW},${NOW}) RETURNING TICKET_ID INTO :id`, { company: id.companyCode, tenant: id.tenantId, loginid: id.loginid, name: text(requesterName, 400), subject, module: text(input.module, 100), page: text(input.page_url, 500), priority: reqPriority, id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER } });
             const ticketId = Number((r.outBinds as any).id[0]);
-            const messageId = await insertMessage(c, ticketId, u, message, 'USER', files);
+            const messageId = await insertMessage(c, ticketId, u, message, role === 'admin' ? 'ADMIN' : 'USER', files);
             await audit(c, ticketId, u, 'CREATED', subject);
 
             const emailHtml = buildSupportEmailHtml({
@@ -277,7 +283,7 @@ export class SupportChatService {
                 moduleName: text(input.module, 100),
                 pageUrl: text(input.page_url, 500),
                 status: 'OPEN',
-                priority: 'NORMAL',
+                priority: reqPriority,
                 message
             });
 
@@ -293,10 +299,23 @@ export class SupportChatService {
                 `New support ticket #${ticketId}: ${subject}`,
                 emailHtml
             );
-            return { ticketId, messageId };
+            return { ticketId, messageId, isAdmin: role === 'admin' };
         }, true);
-        await changed(result.ticketId, u);
-        return result;
+
+        if (result.isAdmin && devLoginToAssign) {
+            await SupportChatService.assignDeveloper(result.ticketId, {
+                developer_loginid: devLoginToAssign,
+                priority: reqPriority,
+                category_id: input.category_id,
+                category_name: input.category_name,
+                estimated_days: input.estimated_days,
+                estimated_hours: input.estimated_hours,
+                sla_minutes: input.sla_minutes
+            }, u);
+        } else {
+            await changed(result.ticketId, u);
+        }
+        return { ticketId: result.ticketId, messageId: result.messageId };
     }
 
     static async addMessage(ticketId: number, input: any, u: any, _role = 'user') {
@@ -466,21 +485,39 @@ export class SupportChatService {
             if (await supportRole(c, u) !== 'admin')
                 supportError('Support admin access required', 403);
             const loginid = text(input.loginid, 100).toUpperCase();
+            if (!loginid)
+                supportError('Developer Login ID is required', 400);
             const activeFlag = input.active_flag === 'N' ? 'N' : 'Y';
             const inputName = text(input.username || input.name, 400);
             const inputEmail = text(input.email_id || input.email, 400);
             const skills = text(input.skill_tags || input.skills, 500);
 
-            // Fetch user info if already in user master
+            if (input.is_manual) {
+                if (!inputName)
+                    supportError('Developer Name is required', 400);
+                if (!inputEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inputEmail))
+                    supportError('A valid Developer Email is required', 400);
+            } else if (inputEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inputEmail)) {
+                supportError('Please enter a valid email address', 400);
+            }
+
+            // Fetch user info if already in user master or support developer master
             const rows = await query(c, `SELECT s.LOGINID, s.USERNAME, s.EMAIL_ID, s.COMPANY_CODE, m.TENANT_ID 
                 FROM CUSTOMERS.SEC_LOGINTEST s 
                 LEFT JOIN CUSTOMERS.USER_TENANT_MAPPING m ON UPPER(m.LOGINID)=UPPER(s.LOGINID) AND m.IS_DEFAULT='Y' 
                 WHERE UPPER(s.LOGINID)=:loginid`, { loginid });
+            const [existingDev] = await query(c, `SELECT USERNAME, EMAIL_ID, COMPANY_CODE, SKILL_TAGS FROM CUSTOMERS.SUPPORT_DEVELOPER WHERE UPPER(LOGINID)=UPPER(:loginid)`, { loginid });
 
             const d = rows[0] || {};
-            const devName = inputName || d.USERNAME || loginid;
-            const devEmail = inputEmail || d.EMAIL_ID || `${loginid.toLowerCase()}@bayanattechnology.com`;
-            const devCompany = text(input.company_code, 20) || d.COMPANY_CODE || 'BSG';
+            if (!existingDev && !rows[0]) {
+                if (!inputName)
+                    supportError('Developer Name is required', 400);
+                if (!inputEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inputEmail))
+                    supportError('A valid Developer Email is required', 400);
+            }
+            const devName = inputName || d.USERNAME || existingDev?.USERNAME || loginid;
+            const devEmail = inputEmail || d.EMAIL_ID || existingDev?.EMAIL_ID || `${loginid.toLowerCase()}@bayanattechnology.com`;
+            const devCompany = text(input.company_code, 20) || d.COMPANY_CODE || existingDev?.COMPANY_CODE || 'BSG';
             const devTenant = text(input.tenant_id, 80) || d.TENANT_ID || 'BTIND_TENANT';
 
             // 1. Root Schema: CUSTOMERS.SEC_LOGINTEST
