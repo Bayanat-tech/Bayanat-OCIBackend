@@ -90,6 +90,190 @@ const TRACKER_TABS_CONFIG = [
   },
 ];
 
+/**
+ * Checks whether a user is allowed to manage Freight Workflow, Mail Admin, & Alerts.
+ * Granted ONLY to system/freight Admins OR users explicitly assigned a Freight Admin/Settings
+ * screen in the Menu Tree (SEC_MODULE_DATA + SEC_ROLE_FUNCTION_ACCESS_USER).
+ */
+async function checkFreightSettingsAccess(
+  connection: oracledb.Connection,
+  companyCode: string,
+  loginId: string
+): Promise<boolean> {
+  const normLogin = String(loginId || "").toLowerCase().trim();
+  if (!normLogin) return false;
+  if (["admin", "prodadmin", "qaadmin"].includes(normLogin)) return true;
+
+  try {
+    const roleRes = await connection.execute(
+      `SELECT r.ROLE_DESC AS ROLE_ID
+         FROM SEC_ROLE_FUNCTION_ACCESS_USER u
+         JOIN SEC_ROLE_MASTER r
+           ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
+          AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
+        WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
+          AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
+      { loginid: loginId, comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    for (const row of (roleRes.rows as any[]) || []) {
+      if (String(row?.ROLE_ID || "").toLowerCase().includes("admin")) {
+        return true;
+      }
+    }
+  } catch {
+    // Fallback to menu-tree check
+  }
+
+  try {
+    const menuRes = await connection.execute(
+      `SELECT 1 AS ALLOWED
+         FROM SEC_MODULE_DATA m
+         JOIN SEC_ROLE_FUNCTION_ACCESS_USER a
+           ON a.SERIAL_NO_OR_ROLE_ID = m.SERIAL_NO
+          AND UPPER(TRIM(a.COMPANY_CODE)) = UPPER(TRIM(:comp))
+          AND UPPER(TRIM(a.LOGINID)) = UPPER(TRIM(:loginid))
+        WHERE (
+                LOWER(NVL(m.URL_PATH, '')) LIKE '%freight/tracker/admin%'
+             OR LOWER(NVL(m.URL_PATH, '')) LIKE '%freight/tracker/settings%'
+             OR LOWER(NVL(m.URL_PATH, '')) LIKE '%freight/settings%'
+             OR LOWER(NVL(m.URL_PATH, '')) LIKE '%freight/workflow%'
+             OR LOWER(NVL(m.MODULE_NAME, '')) LIKE '%mail admin%'
+             OR LOWER(NVL(m.MODULE_NAME, '')) LIKE '%workflow%admin%'
+              )
+          AND (a.SSEARCH = 'Y' OR a.SSAVE = 'Y' OR a.SMODIFY = 'Y')
+          AND ROWNUM = 1`,
+      { comp: companyCode, loginid: loginId },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    return ((menuRes.rows as any[]) || []).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export interface CustomerScope {
+  isCustomer: boolean;
+  custCode: string | null;
+  custName: string | null;
+}
+
+/**
+ * Resolves whether a login belongs to an external Customer (e.g., BRF / BRF CHICKEN)
+ * and maps it to their MS_CUSTOMER.CUST_CODE for strict multi-customer data isolation.
+ */
+export async function resolveCustomerScope(
+  connection: oracledb.Connection,
+  companyCode: string,
+  loginId: string,
+  knownRole?: string
+): Promise<CustomerScope> {
+  const normLogin = String(loginId || "").toLowerCase().trim();
+  if (!normLogin || ["admin", "prodadmin", "qaadmin"].includes(normLogin)) {
+    return { isCustomer: false, custCode: null, custName: null };
+  }
+
+  let roleDesc = String(knownRole || "").toLowerCase().trim();
+  if (!roleDesc) {
+    try {
+      const roleRes = await connection.execute(
+        `SELECT r.ROLE_DESC AS ROLE_ID
+           FROM SEC_ROLE_FUNCTION_ACCESS_USER u
+           JOIN SEC_ROLE_MASTER r
+             ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
+            AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
+          WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
+            AND ROWNUM = 1`,
+        { loginid: loginId, comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      roleDesc = String((roleRes.rows as any[])?.[0]?.ROLE_ID || "").toLowerCase().trim();
+    } catch {
+      // Ignore if role master is unmapped
+    }
+  }
+
+  // Internal staff roles are never treated as external Customer logins
+  if (
+    roleDesc.includes("admin") ||
+    roleDesc.includes("ffd") ||
+    roleDesc.includes("pro") ||
+    roleDesc.includes("bayan") ||
+    roleDesc.includes("custom") ||
+    roleDesc.includes("line") ||
+    roleDesc.includes("shipping") ||
+    roleDesc.includes("ccro") ||
+    roleDesc.includes("rop") ||
+    roleDesc.includes("police") ||
+    roleDesc.includes("transport") ||
+    roleDesc.includes("fleet") ||
+    roleDesc.includes("dc") ||
+    roleDesc.includes("warehouse") ||
+    roleDesc.includes("finan") ||
+    roleDesc.includes("account")
+  ) {
+    return { isCustomer: false, custCode: null, custName: null };
+  }
+
+  const hasCustomerRole = roleDesc.includes("customer") || roleDesc.includes("client");
+  const hasCustomerLoginPattern =
+    normLogin.startsWith("cust_") || normLogin === "user_cust" || normLogin === "customer";
+
+  const upperLogin = normLogin.toUpperCase();
+  const strippedCust = upperLogin.startsWith("CUST_") ? upperLogin.slice(5) : null;
+
+  let matchedCust: { CUST_CODE: string; CUST_NAME?: string } | null = null;
+
+  // 1. Check optional SEC_LOGINTEST.CUST_CODE if present
+  try {
+    const secRes = await connection.execute(
+      `SELECT CUST_CODE FROM CUSTOMERS.SEC_LOGINTEST WHERE UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid)) FETCH FIRST 1 ROWS ONLY`,
+      { loginid: loginId },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const secCust = String((secRes.rows as any[])?.[0]?.CUST_CODE || "").trim().toUpperCase();
+    if (secCust) {
+      const cRes = await connection.execute(
+        `SELECT CUST_CODE, CUST_NAME FROM MS_CUSTOMER WHERE COMPANY_CODE = :comp AND UPPER(TRIM(CUST_CODE)) = :cc FETCH FIRST 1 ROWS ONLY`,
+        { comp: companyCode, cc: secCust },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      matchedCust = ((cRes.rows as any[])?.[0] as any) || { CUST_CODE: secCust };
+    }
+  } catch {
+    // SEC_LOGINTEST.CUST_CODE column may not exist in all schemas
+  }
+
+  // 2. Match login ID directly against MS_CUSTOMER.CUST_CODE (e.g., login "BRF" -> CUST_CODE "BRF")
+  if (!matchedCust && companyCode) {
+    try {
+      const custRes = await connection.execute(
+        `SELECT CUST_CODE, CUST_NAME
+           FROM MS_CUSTOMER
+          WHERE COMPANY_CODE = :comp
+            AND (UPPER(TRIM(CUST_CODE)) = :c1 OR (:c2 IS NOT NULL AND UPPER(TRIM(CUST_CODE)) = :c2))
+          FETCH FIRST 1 ROWS ONLY`,
+        { comp: companyCode, c1: upperLogin, c2: strippedCust },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      matchedCust = ((custRes.rows as any[])?.[0] as any) || null;
+    } catch {
+      // Ignore lookup error
+    }
+  }
+
+  if (hasCustomerRole || hasCustomerLoginPattern || matchedCust) {
+    return {
+      isCustomer: true,
+      custCode: matchedCust?.CUST_CODE ? String(matchedCust.CUST_CODE).trim().toUpperCase() : null,
+      custName: matchedCust?.CUST_NAME ? String(matchedCust.CUST_NAME).trim() : null,
+    };
+  }
+
+  return { isCustomer: false, custCode: null, custName: null };
+}
+
 // =============================================================================
 // 1. DYNAMIC NAVIGATION & TAB PERMISSIONS (Driven by MS_APPROVER_LEVELS & SEC_ROLE_FUNCTION_ACCESS_USER)
 // =============================================================================
@@ -102,6 +286,12 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
 
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
+      return;
+    }
+
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 
@@ -194,8 +384,9 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     let userTeam = "FFD";
     const normLogin = String(loginId || "").toLowerCase().trim();
     const normRole = String(userRole || "").toLowerCase().trim();
+    const customerScope = await resolveCustomerScope(connection, companyCode, String(loginId || ""), userRole);
 
-    if (isAdmin || normLogin === "admin" || normRole.includes("admin") || normRole.includes("management") || normRole.includes("manager")) {
+    if (isAdmin || normLogin === "admin" || normRole.includes("admin")) {
       userTeam = "ADMIN";
     } else if (normRole.includes("pro") || normLogin.includes("pro")) {
       userTeam = "PRO";
@@ -211,6 +402,8 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       userTeam = "DC";
     } else if (normRole.includes("finan") || normRole.includes("account") || normLogin.includes("fin")) {
       userTeam = "FINANCE";
+    } else if (customerScope.isCustomer) {
+      userTeam = "CUSTOMER";
     } else {
       // Deduce from active tracker module permissions
       const hasFfd = userPermsMap.get(539)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ffd")?.SSEARCH === "Y";
@@ -295,6 +488,15 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         allowedDashboardTabs = ["commercial", "tracker"];
         defaultDashboardTab = "commercial";
         break;
+      case "CUSTOMER":
+        // Customer Portal: tracks live milestones (read-only) & uploads their shipment PDFs/documents
+        allowedWorkspaceTabs = ["tracking", "documents"];
+        readOnlyWorkspaceTabs = [];
+        defaultWorkspaceTab = "tracking";
+        userAssignedStage = null;
+        allowedDashboardTabs = ["tracker"];
+        defaultDashboardTab = "tracker";
+        break;
       case "FFD":
         allowedWorkspaceTabs = ["job", "packlist", "documents", "activities", "tracking"];
         defaultWorkspaceTab = "job";
@@ -313,6 +515,11 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         canAccessControlCenter = true;
         canManageSettings = true;
         break;
+    }
+
+    // Menu Tree / Admin override: only true Admins or users explicitly granted Workflow/Mail Admin in Menu Tree
+    if (!canManageSettings && loginId) {
+      canManageSettings = await checkFreightSettingsAccess(connection, companyCode, String(loginId));
     }
 
     // Dynamic Database Override from SEC_ROLE_FUNCTION_ACCESS_USER for FFD/FINANCE (operational teams stay strictly scoped)
@@ -380,14 +587,14 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         const perm = userPermsMap.get(tab.url_path.toLowerCase()) || userPermsMap.get(tab.serial_no);
         const canView = true; // All configured milestone stages are visible in timeline for end-to-end tracking
         let canEdit = isAdmin || (perm?.SSAVE === "Y" || perm?.SMODIFY === "Y");
-        const canUpload = isAdmin || (perm?.SUPLOAD === "Y") || (userAssignedStage === tab.flow_level);
+        const canUpload = isAdmin || (perm?.SUPLOAD === "Y") || (userAssignedStage === tab.flow_level) || userTeam === "CUSTOMER";
         const canDelete = isAdmin || (perm?.SDELETE === "Y");
 
         // Role-based operational stage scoping:
         // Specialized operational teams can ONLY edit/complete their own assigned stage.
         // Other stages remain visible for end-to-end visibility but strictly locked.
-        if (userTeam === "FINANCE") {
-          canEdit = false; // Finance has audit viewing access only on operational tracking
+        if (userTeam === "FINANCE" || userTeam === "CUSTOMER") {
+          canEdit = false; // Finance & Customer have read-only viewing access on operational tracking
         } else if (userTeam !== "ADMIN") {
           if (userAssignedStage !== null) {
             canEdit = tab.flow_level === userAssignedStage;
@@ -428,6 +635,8 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         user_team: userTeam,
         user_role: userRole || (isAdmin ? "ADMIN" : userTeam),
         user_assigned_stage: userAssignedStage,
+        customer_code: customerScope.custCode,
+        customer_name: customerScope.custName,
         allowed_workspace_tabs: allowedWorkspaceTabs,
         read_only_workspace_tabs: readOnlyWorkspaceTabs,
         default_workspace_tab: defaultWorkspaceTab,
@@ -469,7 +678,17 @@ export const trkShipmentList = async (req: Request, res: Response): Promise<void
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
-    const rows = await rowsFromCursor((result.outBinds as any).p_result);
+    let rows = await rowsFromCursor((result.outBinds as any).p_result);
+    const companyCode = String(req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code ?? "");
+    const loginId = String((req as any).user?.loginid ?? req.body.loginid ?? req.body.user_id ?? "");
+    if (companyCode && loginId) {
+      const custScope = await resolveCustomerScope(connection, companyCode, loginId);
+      if (custScope.isCustomer) {
+        rows = custScope.custCode
+          ? rows.filter((r: any) => String(r.CUST_CODE || r.cust_code || "").trim().toUpperCase() === custScope.custCode)
+          : [];
+      }
+    }
     res.json({ success: true, data: rows, totalCount: rows.length });
   });
 };
@@ -1113,6 +1332,12 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
+      return;
+    }
+
     // 1. High-level Summary Counts
     const summaryRes = await connection.execute(
       `SELECT 
@@ -1128,12 +1353,21 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     );
     const summaryRow: any = (summaryRes.rows as any[])?.[0] || {};
 
-    // 2. Counts By Stage
+    // 2. Counts By Stage & Dynamic Workflow Level
+    const approverCfgRes = await connection.execute(
+      `SELECT LAST_LEVEL FROM MS_APPROVER_LEVELS
+        WHERE COMPANY_CODE = :comp AND PROCESS IN ('TRACKER', 'FREIGHT_TRACKER') AND FLOW_CODE = 'NORM'
+        FETCH FIRST 1 ROWS ONLY`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const configuredLastLevel = Number((approverCfgRes.rows as any[])?.[0]?.LAST_LEVEL || 7);
+
     const stageRes = await connection.execute(
-      `SELECT CURRENT_STAGE, COUNT(*) AS CNT
+      `SELECT CURRENT_STAGE, NVL(CURRENT_LEVEL, 1) AS CURRENT_LEVEL, COUNT(*) AS CNT
          FROM TRK_SHIPMENT
         WHERE COMPANY_CODE = :comp
-        GROUP BY CURRENT_STAGE`,
+        GROUP BY CURRENT_STAGE, NVL(CURRENT_LEVEL, 1)`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
@@ -1145,11 +1379,17 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       DC_TRANSPORT: 0,
       COMPLETED: 0,
     };
+    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     for (const r of (stageRes.rows as any[]) || []) {
-      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = Number(r.CNT || 0);
+      const cnt = Number(r.CNT || 0);
+      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = (stageCounts[r.CURRENT_STAGE] || 0) + cnt;
+      if (r.CURRENT_STAGE !== "COMPLETED") {
+        const lvl = Number(r.CURRENT_LEVEL || 1);
+        if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + cnt;
+      }
     }
 
-    // 3. In-Progress Task Breakdown
+    // 3. In-Progress Task Breakdown (supports both modern and legacy task type names)
     const taskBreakdownRes = await connection.execute(
       `SELECT t.TASK_TYPE, t.STATUS, COUNT(*) AS CNT
          FROM TRK_SHIPMENT_TASKS t
@@ -1159,9 +1399,15 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
+    const taskTypeAlias: Record<string, string> = {
+      PERMIT: "PRO_PERMITS",
+      BAYAN: "CUSTOMS_BAYAN",
+      DO: "SHIPPING_LINE_DO",
+    };
     const taskPipeline: Record<string, { active: number; on_hold: number; completed: number }> = {};
     for (const r of (taskBreakdownRes.rows as any[]) || []) {
-      const type = String(r.TASK_TYPE);
+      const rawType = String(r.TASK_TYPE);
+      const type = taskTypeAlias[rawType] || rawType;
       if (!taskPipeline[type]) {
         taskPipeline[type] = { active: 0, on_hold: 0, completed: 0 };
       }
@@ -1213,7 +1459,7 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     const doRes = await connection.execute(
       `SELECT s.JOB_NO, s.PRIN_CODE, s.BL_NUMBER, s.DO_VALIDITY_DATE,
               ROUND(TRUNC(s.DO_VALIDITY_DATE) - TRUNC(SYSDATE)) AS DAYS_REMAINING,
-              j.VESSEL_NAME, j.PORT_CODE, j.DESTINATION_PORT, c.CUST_NAME
+              j.VESSEL_NAME, j.PORT_CODE, j.DESTINATION_PORT, j.CUST_CODE, c.CUST_NAME
          FROM TRK_SHIPMENT s
          JOIN TI_JOB j ON j.COMPANY_CODE = s.COMPANY_CODE AND j.PRIN_CODE = s.PRIN_CODE AND j.JOB_NO = s.JOB_NO
          LEFT JOIN MS_CUSTOMER c ON c.COMPANY_CODE = j.COMPANY_CODE AND c.PRIN_CODE = j.PRIN_CODE AND c.CUST_CODE = j.CUST_CODE
@@ -1227,14 +1473,28 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
 
     // 7. Recent Live Event Stream
     const eventsRes = await connection.execute(
-      `SELECT EVENT_ID, JOB_NO, EVENT_TYPE, STAGE_FROM, STAGE_TO, ACTOR_ID, REMARK, CREATED_DT
-         FROM TRK_SHIPMENT_EVENTS
-        WHERE COMPANY_CODE = :comp
-        ORDER BY CREATED_DT DESC
+      `SELECT e.EVENT_ID, e.JOB_NO, e.EVENT_TYPE, e.STAGE_FROM, e.STAGE_TO, e.ACTOR_ID, e.REMARK, e.CREATED_DT, j.CUST_CODE
+         FROM TRK_SHIPMENT_EVENTS e
+         LEFT JOIN TI_JOB j ON j.COMPANY_CODE = e.COMPANY_CODE AND j.PRIN_CODE = e.PRIN_CODE AND j.JOB_NO = e.JOB_NO
+        WHERE e.COMPANY_CODE = :comp
+        ORDER BY e.CREATED_DT DESC
         FETCH FIRST 20 ROWS ONLY`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
+
+    const loginId = String((req as any).user?.loginid ?? req.body.loginid ?? req.body.user_id ?? "");
+    const custScope = loginId ? await resolveCustomerScope(connection, String(companyCode), loginId) : { isCustomer: false, custCode: null, custName: null };
+    const filterByCust = <T extends { CUST_CODE?: string | null }>(list: T[]) => {
+      if (!custScope.isCustomer) return list;
+      return custScope.custCode
+        ? list.filter((item) => String(item.CUST_CODE || "").trim().toUpperCase() === custScope.custCode)
+        : [];
+    };
+
+    const filteredHolds = filterByCust((holdsRes.rows as any[]) || []);
+    const filteredDoRadar = filterByCust((doRes.rows as any[]) || []);
+    const filteredEvents = filterByCust((eventsRes.rows as any[]) || []);
 
     res.json({
       success: true,
@@ -1242,17 +1502,21 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
         summary: {
           activeShipments: Number(summaryRow.ACTIVE_SHIPMENTS || 0),
           completedShipments: Number(summaryRow.COMPLETED_SHIPMENTS || 0),
-          activeHolds: Number(summaryRow.ACTIVE_HOLDS || 0),
+          activeHolds: custScope.isCustomer ? filteredHolds.length : Number(summaryRow.ACTIVE_HOLDS || 0),
           totalContainers: Number(summaryRow.TOTAL_CONTAINERS || 0),
           offloadedContainers: Number(summaryRow.OFFLOADED_CONTAINERS || 0),
-          doExpiringCount: Number(summaryRow.DO_EXPIRING_COUNT || 0),
+          doExpiringCount: custScope.isCustomer
+            ? filteredDoRadar.filter((r: any) => Number(r.DAYS_REMAINING ?? 99) <= 3).length
+            : Number(summaryRow.DO_EXPIRING_COUNT || 0),
         },
+        lastLevel: configuredLastLevel,
+        levelCounts,
         stageCounts,
         taskPipeline,
-        activeHolds: holdsRes.rows || [],
+        activeHolds: filteredHolds,
         containerCounts,
-        doRadar: doRes.rows || [],
-        recentActivity: eventsRes.rows || [],
+        doRadar: filteredDoRadar,
+        recentActivity: filteredEvents,
       },
     });
   });
@@ -1271,6 +1535,12 @@ export const trkNotificationList = async (req: Request, res: Response): Promise<
 
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
+      return;
+    }
+
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 
@@ -1328,6 +1598,12 @@ export const trkNotificationMarkRead = async (req: Request, res: Response): Prom
       return;
     }
 
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
+      return;
+    }
+
     if (markAll) {
       await connection.execute(
         `UPDATE TRK_NOTIFICATIONS
@@ -1367,6 +1643,12 @@ export const trkProQueueList = async (req: Request, res: Response): Promise<void
 
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
+      return;
+    }
+
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 
@@ -1497,6 +1779,12 @@ export const trkDcStationList = async (req: Request, res: Response): Promise<voi
       return;
     }
 
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
+      return;
+    }
+
     const result = await connection.execute(
       `SELECT c.CONTAINER_ID, c.JOB_NO, c.PRIN_CODE, s.BL_NUMBER, cust.CUST_NAME,
               c.CONTAINER_NUMBER, c.SEAL_NO, c.STATUS, c.TRUCK_PLATE_NUMBER, c.DRIVER_NAME,
@@ -1534,6 +1822,12 @@ export const trkAdminCcList = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
+      return;
+    }
+
     const result = await connection.execute(
       `SELECT CONFIG_ID, COMPANY_CODE, TEAM_CODE, CC_EMAIL, CREATED_BY, CREATED_DT
          FROM TRK_ALERT_CC_CONFIGS
@@ -1552,7 +1846,12 @@ export const trkAdminCcSave = async (req: Request, res: Response): Promise<void>
     const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE);
     const teamCode = value(req.body.team_code ?? req.body.TEAM_CODE);
     const ccEmail = value(req.body.cc_email ?? req.body.CC_EMAIL);
-    const userId = value(req.body.user_id ?? req.body.USER_ID ?? (req as any).user?.loginid ?? "ADMIN");
+    const userId = value(req.body.user_id ?? req.body.USER_ID ?? (req as any).user?.loginid ?? "");
+    const actorId = String((req as any).user?.loginid || userId || "");
+    if (!(await checkFreightSettingsAccess(connection, String(companyCode || ""), actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Mail & Workflow settings." });
+      return;
+    }
 
     if (!companyCode || !teamCode || !ccEmail) {
       res.status(400).json({ success: false, message: "company_code, team_code, and cc_email are required" });
@@ -1577,6 +1876,12 @@ export const trkAdminCcSave = async (req: Request, res: Response): Promise<void>
 
 export const trkAdminCcDelete = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code);
+    const actorId = String((req as any).user?.loginid || req.body.loginid || "");
+    if (!(await checkFreightSettingsAccess(connection, String(companyCode || ""), actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Mail & Workflow settings." });
+      return;
+    }
     const configId = value(req.body.config_id ?? req.body.CONFIG_ID);
     if (!configId) {
       res.status(400).json({ success: false, message: "config_id is required" });
@@ -1598,6 +1903,12 @@ export const trkAdminDailyReportGet = async (req: Request, res: Response): Promi
     const companyCode = req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code;
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
+      return;
+    }
+
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 
@@ -1624,7 +1935,12 @@ export const trkAdminDailyReportSave = async (req: Request, res: Response): Prom
     const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE);
     const sendTime = value(req.body.send_time ?? req.body.SEND_TIME ?? "17:30");
     const recipientEmails = value(req.body.recipient_emails ?? req.body.RECIPIENT_EMAILS ?? "");
-    const userId = value(req.body.user_id ?? req.body.USER_ID ?? (req as any).user?.loginid ?? "ADMIN");
+    const userId = value(req.body.user_id ?? req.body.USER_ID ?? (req as any).user?.loginid ?? "");
+    const actorId = String((req as any).user?.loginid || userId || "");
+    if (!(await checkFreightSettingsAccess(connection, String(companyCode || ""), actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Mail & Workflow settings." });
+      return;
+    }
 
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
@@ -1654,7 +1970,11 @@ export const trkAdminDailyReportSave = async (req: Request, res: Response): Prom
 export const trkAdminDailyReportTrigger = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
     const companyCode = req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code;
-    const userId = (req as any).user?.loginid ?? "ADMIN";
+    const userId = (req as any).user?.loginid ?? "";
+    if (!(await checkFreightSettingsAccess(connection, String(companyCode || ""), String(userId || "")))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can trigger Mail Admin digests." });
+      return;
+    }
 
     // Insert an audit event indicating manual report dispatch
     await connection.execute(
@@ -1752,6 +2072,12 @@ export const trkWorkflowConfigSave = async (req: Request, res: Response): Promis
 
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
+      return;
+    }
+
+    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
+    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 

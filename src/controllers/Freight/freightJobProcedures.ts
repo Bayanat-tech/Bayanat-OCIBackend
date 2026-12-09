@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import oracledb from "oracledb";
 import TenantManager from "../../../src/database/TenantManager";
 import { getCurrentTenantId } from "../../../src/middleware/tenantContext.middleware";
+import { resolveCustomerScope } from "./freightTrackerProcedures";
 
 type Connection = oracledb.Connection;
 
@@ -27,7 +28,17 @@ export const frtJobList = async (req: Request, res: Response): Promise<void> => 
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
-    const rows = await rowsFromCursor((result.outBinds as any).p_result);
+    let rows = await rowsFromCursor((result.outBinds as any).p_result);
+    const companyCode = String(req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code ?? "");
+    const loginId = String((req as any).user?.loginid ?? req.body.loginid ?? req.body.user_id ?? "");
+    if (companyCode && loginId) {
+      const custScope = await resolveCustomerScope(connection, companyCode, loginId);
+      if (custScope.isCustomer) {
+        rows = custScope.custCode
+          ? rows.filter((r: any) => String(r.CUST_CODE || r.cust_code || "").trim().toUpperCase() === custScope.custCode)
+          : [];
+      }
+    }
     res.json({ success: true, data: rows, totalCount: rows.length });
   });
 };
