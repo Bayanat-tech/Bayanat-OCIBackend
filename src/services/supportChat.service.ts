@@ -118,6 +118,9 @@ async function insertMessage(c: oracledb.Connection, ticketId: number, u: any, m
     return mid;
 }
 
+const BLOCKED_ATTACHMENT_EXT = /\.(exe|bat|cmd|com|msi|vbs|vbe|js|jse|wsf|wsh|ps1|sh|scr|hta|html|htm|svg)$/i;
+const ALLOWED_ATTACHMENT_MIME = /^(?:|application\/octet-stream|image\/(?:png|jpeg|jpg|webp|gif|bmp)|application\/pdf|text\/(?:plain|csv|xml|markdown)|application\/(?:csv|json|xml|zip|x-zip-compressed|x-rar-compressed|vnd\.rar|x-7z-compressed|msword|vnd\.ms-excel|vnd\.ms-powerpoint|rtf)|application\/vnd\.openxmlformats-officedocument\.(?:spreadsheetml\.sheet|wordprocessingml\.document|presentationml\.presentation)|application\/vnd\.ms-excel\.(?:sheet\.macroenabled\.12|sheet\.binary\.macroenabled\.12)|application\/vnd\.oasis\.opendocument\.(?:spreadsheet|text))$/i;
+
 function attachments(input: any) {
     if (input === undefined)
         return [];
@@ -125,17 +128,23 @@ function attachments(input: any) {
         supportError('Attach up to five files');
     let total = 0;
     return input.map((f: any) => {
+        const name = text(f.file_name || 'Attachment', 250).replace(/[\\/\r\n"<>]/g, '_');
+        if (BLOCKED_ATTACHMENT_EXT.test(name))
+            supportError('Executable or HTML/SVG script files are not allowed');
         const data = text(f?.data_url, 7500000);
-        const m = /^data:(image\/(?:png|jpeg|webp)|application\/pdf|text\/plain);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
+        const m = /^data:([a-zA-Z0-9.+/-]*);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
         if (!m || m[2].length % 4 !== 0)
-            supportError('Use PNG, JPEG, WebP, PDF or text attachments');
+            supportError('Invalid attachment file data');
+        const mime = (m[1] || 'application/octet-stream').trim();
+        if (!ALLOWED_ATTACHMENT_MIME.test(mime))
+            supportError(`Unsupported attachment file type: ${mime}`);
         const buf = Buffer.from(m[2], 'base64');
         if (!buf.length || buf.length > 5 * 1024 * 1024)
             supportError('Each attachment must be between 1 byte and 5 MB');
         total += buf.length;
         if (total > 15 * 1024 * 1024)
             supportError('Attachments must total 15 MB or less');
-        return { name: text(f.file_name || 'Attachment', 250).replace(/[\\/\r\n"<>]/g, '_'), type: m[1], size: buf.length, data };
+        return { name, type: mime.slice(0, 120), size: buf.length, data };
     });
 }
 
