@@ -352,7 +352,7 @@ const FONT_LINK = `
 
 // ─── Body Renderer ────────────────────────────────────────────────────────────
 
-const COL_COUNT = 7;
+const COL_COUNT = 6;
 
 function renderRetirementBody(rows: ReportRow[], filtersHtml = ""): string {
   const heading = `
@@ -374,8 +374,7 @@ function renderRetirementBody(rows: ReportRow[], filtersHtml = ""): string {
       (r, i) => `
         <tr>
           <td class="num">${i + 1}</td>
-          <td>${escapeHtml(r.employee_code ?? r.emplyee_code)}</td>
-          <td>${escapeHtml(r.rpt_name)}</td>
+        <td>${escapeHtml(`${text(r.employee_code ?? r.emplyee_code)} - ${text(r.rpt_name)}`)}</td>
           <td class="center">${escapeHtml(fmtDate(r.birth_date))}</td>
           <td class="num">${escapeHtml(r.age)}</td>
           <td class="center">${escapeHtml(fmtDate(r.join_date))}</td>
@@ -394,19 +393,17 @@ function renderRetirementBody(rows: ReportRow[], filtersHtml = ""): string {
     ${filtersHtml}
     <table class="ret-table" style="table-layout:fixed;width:100%;max-width:100%;">
       <colgroup>
-        <col style="width:5%">
-        <col style="width:13%">
-        <col style="width:28%">
-        <col style="width:14%">
-        <col style="width:10%">
-        <col style="width:14%">
-        <col style="width:16%">
-      </colgroup>
+  <col style="width:5%">
+  <col style="width:35%">
+  <col style="width:14%">
+  <col style="width:12%">
+  <col style="width:14%">
+  <col style="width:20%">
+</colgroup>
       <thead>
         <tr>
           <th class="num-head">SNo.</th>
           <th>Employee</th>
-          <th>Employee Name</th>
           <th class="center-head">Date of Birth</th>
           <th class="num-head">Current Age</th>
           <th class="center-head">Join Date</th>

@@ -18,6 +18,7 @@ interface ReqParams {
   todate:       string;
   ac_code:      string; // "All" or customer code
   prod_codes:   string; // "All" or comma separated product codes
+  report_type:  string; // "SUMMARY" | "DETAILS"
 }
 
 const PROC_PARAM = "SO_REGISTER_LISTING";
@@ -107,6 +108,7 @@ function extractParams(req: RequestWithUser): ReqParams {
     todate:       text(b.todate) || "All",
     ac_code:      text(b.ac_code) || "All",
     prod_codes:   text(b.prod_codes) || "All",
+    report_type: text(b.report_type).toUpperCase() === "DETAILS" ? "DETAILS" : "SUMMARY",
   };
 }
 
@@ -253,6 +255,18 @@ const SO_LISTING_EXTRA_CSS = `
   }
 `;
 
+
+const BOX_BASE =
+  "background:#dbeafe !important;color:#0b3d91 !important;font-weight:700;padding:8px 6px;font-size:11px;" +
+  "border-top:1.5px solid #0b4ca1;border-bottom:1.5px solid #0b4ca1;" +
+  "-webkit-print-color-adjust:exact;print-color-adjust:exact;";
+const BOX_L = BOX_BASE + "border-left:1.5px solid #0b4ca1;";
+const BOX_R = BOX_BASE + "border-right:1.5px solid #0b4ca1;";
+
+function reportTitleHtml(typeLabel: "Summary" | "Details"): string {
+  return `<h1 class="center sol-title" style="margin:0 0 6px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;"><u>${escapeHtml(REPORT_TITLE.toUpperCase())} - ${escapeHtml(typeLabel.toUpperCase())}</u></h1>`;
+}
+
 const S = {
   head:  "background:#dce6f4 !important;color:#0b3d91 !important;font-weight:700;padding:6px 8px;border-left:3px solid #0b4ca1;-webkit-print-color-adjust:exact;print-color-adjust:exact;",
   total: "background:#f4f7fb !important;color:#0b3d91 !important;font-weight:700;padding:5px 6px;border-top:1px solid #c5d5ea;-webkit-print-color-adjust:exact;print-color-adjust:exact;",
@@ -266,6 +280,46 @@ const S = {
 // Columns: Product, Unit, Qty, Unit Rate, Disc, Amount
 const COLS = 6;
 const LABEL_COLS = 2; // label spans Product + Unit; then Qty, (Rate+Disc blank), Amount
+
+function renderSalesOrderSummaryBody(rows: ReportRow[]): string {
+  const { groups, grand } = groupBySo(rows);
+
+  const lines = groups.map((g) => `
+    <tr>
+      <td style="${S.td}">${escapeHtml(g.doc_no)}${g.cancelled ? " (Cancelled)" : ""}</td>
+      <td style="${S.td}">${escapeHtml(dateText(g.doc_date))}</td>
+      <td style="${S.td}">${escapeHtml(g.customer)}</td>
+      <td style="${S.td}">${escapeHtml(g.payment_terms)}</td>
+      <td class="right num" style="${S.tdR}">${qtyFmt(g.qtyTotal)}</td>
+      <td class="right num" style="${S.tdR}">${amtFmt(g.amtTotal)}</td>
+    </tr>`).join("");
+
+  const grandRow = `
+    <tr class="grand-total-row">
+      <td colspan="4" style="${BOX_L}">Grand Total</td>
+      <td class="right num" style="${BOX_BASE} text-align:right;">${qtyFmt(grand.qty)}</td>
+      <td class="right num" style="${BOX_R} text-align:right;">${amtFmt(grand.amount)}</td>
+    </tr>`;
+
+  return `
+  <div class="so-listing" style="font-size:9.5px;line-height:1.25;color:#1e293b;">
+    ${reportTitleHtml("Summary")}
+    <table class="data-table sol-summary" style="margin-top:8px;border-collapse:collapse;width:100%;table-layout:fixed;">
+      <colgroup><col style="width:17%"/><col style="width:12%"/><col style="width:29%"/><col style="width:16%"/><col style="width:11%"/><col style="width:15%"/></colgroup>
+      <thead><tr>
+        <th style="${S.th}">SO No</th>
+        <th style="${S.th}">Date</th>
+        <th style="${S.th}">Customer</th>
+        <th style="${S.th}">Payment Term</th>
+        <th class="right" style="${S.thR}">Total Qty</th>
+        <th class="right" style="${S.thR}">Amount</th>
+      </tr></thead>
+      <tbody>${lines}</tbody>
+      <tbody>${grandRow}</tbody>
+    </table>
+  </div>`;
+}
+
 
 function renderSalesOrderListingBody(rows: ReportRow[]): string {
   const { groups, grand } = groupBySo(rows);
@@ -288,7 +342,7 @@ function renderSalesOrderListingBody(rows: ReportRow[]): string {
 
       return `
       <tbody style="break-inside:avoid;page-break-inside:avoid;">
-        <tr class="grand-total-row">
+        <tr class="group-head-row">
           <td colspan="${COLS}" style="${S.head}">${groupHeadParts(g).map(escapeHtml).join(" &nbsp;|&nbsp; ")}</td>
         </tr>
         ${lines}
@@ -302,23 +356,23 @@ function renderSalesOrderListingBody(rows: ReportRow[]): string {
     })
     .join("");
 
-  const grandHtml = `
-          <tr class="grand-total-row">
-            <td colspan="${LABEL_COLS}" style="${S.grand}">Grand Total</td>
-            <td class="right num" style="${S.grand} text-align:right;">${qtyFmt(grand.qty)}</td>
-            <td colspan="2" style="${S.grand}"></td>
-            <td class="right num" style="${S.grand} text-align:right;">${amtFmt(grand.amount)}</td>
-          </tr>`;
+ const grandHtml = `
+  <tr class="grand-total-row">
+    <td colspan="${LABEL_COLS}" style="${BOX_L}">Grand Total</td>
+    <td class="right num" style="${BOX_BASE} text-align:right;">${qtyFmt(grand.qty)}</td>
+    <td colspan="2" style="${BOX_BASE}"></td>
+    <td class="right num" style="${BOX_R} text-align:right;">${amtFmt(grand.amount)}</td>
+  </tr>`;
 
       return `
   <div class="so-listing" style="font-size:9.5px;line-height:1.25;color:#1e293b;">
-       <h1 class="center grl-title" style="margin:0 0 6px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;"><u>${escapeHtml(REPORT_TITLE.toUpperCase())}</u></h1>
+       ${reportTitleHtml("Details")}
 
     ${
       rows.length === 0
         ? `<div style="padding:28px;margin-top:8px;font-size:11px;text-align:center;color:#64748b;">No records found for the selected filters.</div>`
         : `
-      <table class="data-table so-items" style="margin-top:8px;border-collapse:collapse;width:100%;table-layout:fixed;">
+      <table class="data-table sol-items" style="margin-top:8px;border-collapse:collapse;width:100%;table-layout:fixed;">
         <colgroup><col style="width:40%"/><col style="width:9%"/><col style="width:12%"/><col style="width:13%"/><col style="width:12%"/><col style="width:14%"/></colgroup>
         <thead>
           <tr>
@@ -605,12 +659,14 @@ function buildXlsx(sheetName: string, colWidths: number[], rows_: XlRow[], merge
   return zip.toBuffer();
 }
 
-function buildSalesOrderListingExcel(rows: ReportRow[], loginId: string): Buffer {
+function buildSalesOrderListingExcel(rows: ReportRow[], loginId: string, reportType: string): Buffer {
   const printDateTime = new Date().toLocaleString("en-GB", {
     day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
   });
 
   const { groups, grand } = groupBySo(rows);
+  const isSummary = reportType !== "DETAILS";
+  const typeLabel = isSummary ? "SUMMARY" : "DETAILS";
   const COL_COUNT = 6;
   const blanks = (n: number): null[] => new Array(n).fill(null);
   const rows_: XlRow[] = [];
@@ -618,7 +674,7 @@ function buildSalesOrderListingExcel(rows: ReportRow[], loginId: string): Buffer
   const mergeRow = (r: number, c1 = 0, c2 = COL_COUNT - 1) => merges.push({ s: { r, c: c1 }, e: { r, c: c2 } });
 
   // Title
-  rows_.push([xlCell(REPORT_TITLE, "title"), ...blanks(COL_COUNT - 1)]);
+  rows_.push([xlCell(`${REPORT_TITLE} - ${typeLabel}`, "title"), ...blanks(COL_COUNT - 1)]);
   mergeRow(0);
 
   // Meta
@@ -631,53 +687,82 @@ function buildSalesOrderListingExcel(rows: ReportRow[], loginId: string): Buffer
 
   rows_.push(blanks(COL_COUNT));
 
-  // Header
-  rows_.push([
-    xlCell("Product / Description", "header"), xlCell("Unit", "header"), xlCell("Qty", "header"),
-    xlCell("Unit Rate", "header"), xlCell("Disc", "header"), xlCell("Amount", "header"),
-  ]);
+  if (isSummary) {
+    rows_.push([
+      xlCell("SO No", "header"), xlCell("Date", "header"), xlCell("Customer", "header"),
+      xlCell("Payment Term", "header"), xlCell("Total Qty", "header"), xlCell("Amount", "header"),
+    ]);
 
-  // Groups
-  groups.forEach((g) => {
-    const hr = rows_.length;
-    rows_.push([xlCell(groupHeadParts(g).join("   |   "), "poHead"), ...blanks(COL_COUNT - 1)]);
-    mergeRow(hr);
-
-    g.rows.forEach((r) => {
+    groups.forEach((g) => {
       rows_.push([
-        xlCell(productText(r), "data"),
-        xlCell(text(r.p_uom), "data"),
-        xlCell(num(r.quantity), "dataNum"),
-        xlCell(num(r.unit_price), "dataNum"),
-        xlCell(lineDiscOf(r), "dataNum"),
-        xlCell(num(r.amount), "dataNum"),
+        xlCell(`${g.doc_no}${g.cancelled ? " (Cancelled)" : ""}`, "data"),
+        xlCell(dateText(g.doc_date), "data"),
+        xlCell(g.customer, "data"),
+        xlCell(g.payment_terms, "data"),
+        xlCell(g.qtyTotal, "dataNum"),
+        xlCell(g.amtTotal, "dataNum"),
       ]);
     });
 
-    const tr = rows_.length;
+    rows_.push(blanks(COL_COUNT));
+
+    const gr = rows_.length;
     rows_.push([
-      xlCell(`Total for : ${g.doc_no}`, "poTotal"), null,
-      xlCell(g.qtyTotal, "poTotalNum"), xlCell("", "poTotal"), xlCell("", "poTotal"),
-      xlCell(g.amtTotal, "poTotalNum"),
+      xlCell("Grand Total", "grandTotal"), null, null, null,
+      xlCell(grand.qty, "grandTotalNum"), xlCell(grand.amount, "grandTotalNum"),
     ]);
-    mergeRow(tr, 0, 1);
-  });
+    mergeRow(gr, 0, 3);
+  } else {
+    rows_.push([
+      xlCell("Product / Description", "header"), xlCell("Unit", "header"), xlCell("Qty", "header"),
+      xlCell("Unit Rate", "header"), xlCell("Disc", "header"), xlCell("Amount", "header"),
+    ]);
 
-  rows_.push(blanks(COL_COUNT));
+    groups.forEach((g) => {
+      const hr = rows_.length;
+      rows_.push([xlCell(groupHeadParts(g).join("   |   "), "poHead"), ...blanks(COL_COUNT - 1)]);
+      mergeRow(hr);
 
-  // Grand total
-  const gr = rows_.length;
-  rows_.push([
-    xlCell("Grand Total", "grandTotal"), null,
-    xlCell(grand.qty, "grandTotalNum"), xlCell("", "grandTotal"), xlCell("", "grandTotal"),
-    xlCell(grand.amount, "grandTotalNum"),
-  ]);
-  mergeRow(gr, 0, 1);
+      g.rows.forEach((r) => {
+        rows_.push([
+          xlCell(productText(r), "data"),
+          xlCell(text(r.p_uom), "data"),
+          xlCell(num(r.quantity), "dataNum"),
+          xlCell(num(r.unit_price), "dataNum"),
+          xlCell(lineDiscOf(r), "dataNum"),
+          xlCell(num(r.amount), "dataNum"),
+        ]);
+      });
+
+      const tr = rows_.length;
+      rows_.push([
+        xlCell(`Total for : ${g.doc_no}`, "poTotal"), null,
+        xlCell(g.qtyTotal, "poTotalNum"), xlCell("", "poTotal"), xlCell("", "poTotal"),
+        xlCell(g.amtTotal, "poTotalNum"),
+      ]);
+      mergeRow(tr, 0, 1);
+    });
+
+    rows_.push(blanks(COL_COUNT));
+
+    const gr = rows_.length;
+    rows_.push([
+      xlCell("Grand Total", "grandTotal"), null,
+      xlCell(grand.qty, "grandTotalNum"), xlCell("", "grandTotal"), xlCell("", "grandTotal"),
+      xlCell(grand.amount, "grandTotalNum"),
+    ]);
+    mergeRow(gr, 0, 1);
+  }
 
   // Footer
   rows_.push([...blanks(COL_COUNT - 1), xlCell("Powered by Bayanat Technology", "footer")]);
 
-  return buildXlsx("SO Listing", [48, 10, 14, 14, 14, 16], rows_, merges);
+  return buildXlsx(
+    "SO Listing",
+    isSummary ? [18, 12, 34, 20, 14, 16] : [48, 10, 14, 14, 14, 16],
+    rows_,
+    merges
+  );
 }
 
 // ─── Route handlers ─────────────────────────────────────────────────────────
@@ -705,7 +790,10 @@ export const getSalesOrderListingReportHtml = async (req: RequestWithUser, res: 
       userName: params.loginid,
       endLabel: "Powered by Bayanat Technology",
     });
-  const bodyHtml = renderSalesOrderListingBody(rows).replace(/>\s+</g, "><");
+  const bodyHtml = (params.report_type === "DETAILS"
+  ? renderSalesOrderListingBody(rows)
+  : renderSalesOrderSummaryBody(rows)
+).replace(/>\s+</g, "><");
  
     const html = buildReportDocument({
       title: REPORT_TITLE,
@@ -734,7 +822,7 @@ export const getSalesOrderListingReportExcel = async (req: RequestWithUser, res:
       res.status(200).json({ success: false, message: NO_DATA_MESSAGE });
       return;
     }
-    const buffer = buildSalesOrderListingExcel(rows, params.loginid);
+    const buffer = buildSalesOrderListingExcel(rows, params.loginid, params.report_type);
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", 'attachment; filename="Sales_Order_Listing.xlsx"');

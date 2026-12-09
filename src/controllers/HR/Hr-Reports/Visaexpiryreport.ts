@@ -18,6 +18,13 @@ const ALL = "All";
 
 const text = (v: any): string => (v == null ? "" : String(v));
 
+/** "EMPCODE - Employee Name" (skips the dash if either part is blank). */
+const empLabel = (r: { employee_code?: any; rpt_name?: any }): string =>
+  [r.employee_code, r.rpt_name]
+    .map((v) => text(v).trim())
+    .filter(Boolean)
+    .join(" - ") || DASH;
+
 // Empty / placeholder dates (null, 01/01/1970 epoch) show as a dash
 const formatDateStr = (v: any): string => {
   if (!v) return "";
@@ -239,6 +246,8 @@ const filterRows = (p: VisaReportParams): { label: string; value: string }[] => 
 
 // ─── Excel HTML (standalone .xls export – same colours as the PDF) ───────────
 
+const EXCEL_COLS = 10;
+
 function buildVisaExpiryExcelHtml(rows: VisaRow[], params: VisaReportParams): string {
   const reportDate = formatDateStr(new Date());
   const generatedBy = text(params.loginid) || "Unknown User";
@@ -260,8 +269,7 @@ function buildVisaExpiryExcelHtml(rows: VisaRow[], params: VisaReportParams): st
 
     return `<tr style="background:#fafcfe">
           <td style="text-align:center">${i + 1}</td>
-          <td style="font-weight:bold;color:#00378c">${escapeHtml(r.employee_code)}</td>
-          <td>${escapeHtml(r.rpt_name)}</td>
+          <td>${escapeHtml(empLabel(r))}</td>
           <td>${escapeHtml(r.dept_name)}</td>
           <td>${escapeHtml(r.div_name)}</td>
           <td>${escapeHtml(r.section_name)}</td>
@@ -312,8 +320,7 @@ function buildVisaExpiryExcelHtml(rows: VisaRow[], params: VisaReportParams): st
   <thead>
     <tr>
       <th style="width:30px">#</th>
-      <th style="width:90px">Emp. Code</th>
-      <th style="min-width:140px">Employee Name</th>
+      <th style="min-width:200px">Employee</th>
       <th style="width:100px">Department</th>
       <th style="width:100px">Division</th>
       <th style="width:80px">Section</th>
@@ -325,11 +332,11 @@ function buildVisaExpiryExcelHtml(rows: VisaRow[], params: VisaReportParams): st
     </tr>
   </thead>
   <tbody>
-    ${excelRows || `<tr><td colspan="11" style="text-align:center;padding:20px;color:#64748b">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`}
+    ${excelRows || `<tr><td colspan="${EXCEL_COLS}" style="text-align:center;padding:20px;color:#64748b">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`}
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="11" style="padding:8px;font-weight:bold;text-align:right;background:#dbe4f0;border-top:1px solid #cbd5e1;color:#00378c">
+      <td colspan="${EXCEL_COLS}" style="padding:8px;font-weight:bold;text-align:right;background:#dbe4f0;border-top:1px solid #cbd5e1;color:#00378c">
         Total: ${rows.length} Records &nbsp;|&nbsp;
         <span style="color:#b91c1c">Expired: ${totalExpired}</span> &nbsp;|&nbsp;
         <span style="color:#b45309">Expiring Soon: ${totalExpiring}</span> &nbsp;|&nbsp;
@@ -466,8 +473,10 @@ const VISA_EXTRA_CSS = `
 
 // ─── Body ─────────────────────────────────────────────────────────────────────
 
-// % widths – add up to 100
-const COL_WIDTHS = [11.5, 12, 11, 9, 9, 12, 9, 10.3, 10.3, 5.9];
+// % widths – 9 columns, add up to 100
+// Employee (Code - Name), Department, Division, Section, Designation, Sponsor, Visa From, Visa To, Days
+const COL_WIDTHS = [23.5, 11, 9, 9, 12, 9, 10.3, 10.3, 5.9];
+const COL_COUNT = COL_WIDTHS.length; // 9
 
 function renderVisaBody(rows: VisaRow[], params: VisaReportParams): string {
   let totalExpired = 0;
@@ -483,8 +492,7 @@ function renderVisaBody(rows: VisaRow[], params: VisaReportParams): string {
 
     return `
         <tr class="data-row">
-          <td class="left nw primary-text">${escapeHtml(r.employee_code)}</td>
-          <td class="left">${escapeHtml(r.rpt_name)}</td>
+          <td class="left">${escapeHtml(empLabel(r))}</td>
           <td class="left">${escapeHtml(r.dept_name)}</td>
           <td class="left">${escapeHtml(r.div_name)}</td>
           <td class="left">${escapeHtml(r.section_name)}</td>
@@ -497,12 +505,12 @@ function renderVisaBody(rows: VisaRow[], params: VisaReportParams): string {
   }).join("");
 
   if (!rows.length) {
-    tableRows = `<tr class="empty-row"><td colspan="10">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`;
+    tableRows = `<tr class="empty-row"><td colspan="${COL_COUNT}">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`;
   } else {
     const sep = `<span class="t-sep">|</span>`;
     tableRows += `
         <tr class="grand-total-row">
-          <td colspan="10">
+          <td colspan="${COL_COUNT}">
             Total: ${rows.length} Records ${sep}
             <span class="t-exp">Expired: ${totalExpired}</span> ${sep}
             <span class="t-warn">Expiring Soon: ${totalExpiring}</span> ${sep}
@@ -522,8 +530,7 @@ function renderVisaBody(rows: VisaRow[], params: VisaReportParams): string {
       <colgroup>${colgroup}</colgroup>
       <thead>
         <tr>
-          <th class="left">Emp. Code</th>
-          <th class="left">Employee Name</th>
+          <th class="left">Employee</th>
           <th class="left">Department</th>
           <th class="left">Division</th>
           <th class="left">Section</th>

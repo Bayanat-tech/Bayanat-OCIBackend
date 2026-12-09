@@ -356,7 +356,8 @@ function renderPoRegisterBody(rows: ReportRow[], loginId: string): string {
 
   return `
   <div class="po-register" style="font-size:9.5px;line-height:1.25;color:#1e293b;">
-        <h1 class="center po-reg-title" style="margin:0 0 4px 0;padding:0;text-align:center;font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;"><u>PURCHASE ORDERS REGISTER</u></h1>
+        <h1 class="center po-reg-title" style="margin:0 0 4px 0;padding:0;text-align:center;
+        font-size:16px;font-weight:800;color:#0b4ca1;line-height:1.2;"><u>PURCHASE ORDERS REGISTER</u></h1>
 
     ${
       rows.length === 0

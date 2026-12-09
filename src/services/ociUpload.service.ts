@@ -268,6 +268,28 @@ export const uploadFile = async (
   }
 }
 
+export const uploadPdfBufferToOci = async (
+  buffer: Buffer,
+  requestNumber: string,
+  originalname: string
+): Promise<string> => {
+  const fileName = `Accounts/FRT_JOB_DOC/${new Date().getFullYear()}/${
+    new Date().getMonth() + 1
+  }/${requestNumber}/${randomUUID()}.pdf`;
+
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: constants.OCI_S3_COMPATIBILITY.BUCKET_NAME,
+      Key: fileName,
+      Body: buffer,
+      ContentType: "application/pdf",
+      ContentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(originalname).replace(/['()*]/g, (c: string) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}`,
+    })
+  );
+
+  return constants.OCI_S3_COMPATIBILITY.getObjectUrl(fileName);
+};
+
 export const uploadEmployeeFace = async (
   buffer: Buffer,
   employeeId: string,

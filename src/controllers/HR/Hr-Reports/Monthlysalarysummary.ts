@@ -14,6 +14,7 @@ import {
 
 const NO_DATA_MESSAGE = "No records found for the selected criteria.";
 const ALL = "All";
+const DASH = "\u2014";
 const REPORT_TITLE = "Monthly Salary Summary";
 const ALL_MONTHS = 99;
 const ALL_YEARS = 9999;
@@ -37,7 +38,55 @@ const escapeHtml = (v: unknown): string =>
         .replace(/'/g, "&#039;");
 
 const num = (v: any): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
-const money = (v: number): string => v.toFixed(3);
+
+/** "EMPCODE - Employee Name" (skips the dash if either part is blank). */
+const empLabel = (r: { employee_code?: any; emp_name?: any }): string =>
+    [r.employee_code, r.emp_name]
+        .map((v) => text(v).trim())
+        .filter(Boolean)
+        .join(" - ") || DASH;
+
+// ─── Account setup (currency + decimals from MS_AC_SETUP) ─────────────────────
+
+interface AcSetup {
+    baseCurr: string;
+    priceDec: number;
+    amountDec: number;
+    qtyDec: number;
+}
+
+const DEFAULT_SETUP: AcSetup = { baseCurr: "", priceDec: 3, amountDec: 3, qtyDec: 0 };
+
+const makeFmt = (s: AcSetup) => ({
+    money: (v: number): string => v.toFixed(s.amountDec),
+});
+
+const curSuffix = (s: AcSetup): string => (s.baseCurr ? ` (${escapeHtml(s.baseCurr)})` : "");
+
+async function fetchAcSetup(connection: any, companyCode: string): Promise<AcSetup> {
+    try {
+        const r = await connection.execute(
+            `SELECT SELECT_BASE_CURR_CODE, PRICE_DECIMAL_NOS, AMOUNT_DECIMAL_NOS, QTY_DECIMAL_NOS
+               FROM MS_AC_SETUP
+              WHERE COMPANY_CODE = :company_code
+                AND ROWNUM = 1`,
+            { company_code: companyCode },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const row: any = (r.rows as any[])?.[0];
+        if (!row) return DEFAULT_SETUP;
+        const pick = (v: any, d: number) => (v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : d);
+        return {
+            baseCurr: text(row.SELECT_BASE_CURR_CODE).trim(),
+            priceDec: pick(row.PRICE_DECIMAL_NOS, DEFAULT_SETUP.priceDec),
+            amountDec: pick(row.AMOUNT_DECIMAL_NOS, DEFAULT_SETUP.amountDec),
+            qtyDec: pick(row.QTY_DECIMAL_NOS, DEFAULT_SETUP.qtyDec),
+        };
+    } catch (e) {
+        console.warn("MS_AC_SETUP read failed, using defaults:", e);
+        return DEFAULT_SETUP;
+    }
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -103,7 +152,9 @@ function addInClause(col: string, csv: string, prefix: string, binds: Record<str
 
 // ─── Fetch rows (your SQL, with bind variables) ───────────────────────────────
 
-async function fetchRows(body: any): Promise<{ rows: SalaryRow[]; connection: any }> {
+async function fetchRows(
+    body: any
+): Promise<{ rows: SalaryRow[]; connection: any; setup: AcSetup }> {
     const p = resolveParams(body);
 
     let tenantId = getCurrentTenantId();
@@ -198,7 +249,10 @@ async function fetchRows(body: any): Promise<{ rows: SalaryRow[]; connection: an
             };
         });
 
-        return { rows, connection };
+        // currency + decimal settings
+        const setup = await fetchAcSetup(connection, p.companyCode);
+
+        return { rows, connection, setup };
     } catch (err) {
         try { await connection.close(); } catch (e) { console.error(e); }
         throw err;
@@ -229,15 +283,16 @@ const filterRows = (p: SalaryParams): { label: string; value: string }[] => [
 
 // ─── Excel HTML (.xls) ────────────────────────────────────────────────────────
 
-function buildExcelHtml(rows: SalaryRow[], p: SalaryParams): string {
+function buildExcelHtml(rows: SalaryRow[], p: SalaryParams, setup: AcSetup): string {
+    const { money } = makeFmt(setup);
+    const cur = curSuffix(setup);
     const reportDate = formatDateStr(new Date());
     const t = totalsOf(rows);
 
     const body = rows
         .map((r, i) => `<tr>
           <td style="text-align:center">${i + 1}</td>
-          <td style="font-weight:bold;color:#00378c">${escapeHtml(r.employee_code)}</td>
-          <td>${escapeHtml(r.emp_name)}</td>
+          <td>${escapeHtml(empLabel(r))}</td>
           <td style="text-align:right">${money(r.net_salary)}</td>
           <td style="text-align:right">${money(r.al)}</td>
           <td style="text-align:right">${money(r.gr)}</td>
@@ -277,14 +332,14 @@ function buildExcelHtml(rows: SalaryRow[], p: SalaryParams): string {
 <table>
   <thead>
     <tr>
-      <th>SI No.</th><th>Employee Code</th><th>Employee Name</th><th>Net Salary</th>
-      <th>Annual Leave Accrual</th><th>Gratuity Accrual</th><th>Airfare Accrual</th><th>PASI Accrued</th>
+      <th>SI No.</th><th>Employee</th><th>Net Salary${cur}</th>
+      <th>Annual Leave Accrual${cur}</th><th>Gratuity Accrual${cur}</th><th>Airfare Accrual${cur}</th><th>PASI Accrued${cur}</th>
     </tr>
   </thead>
   <tbody>
     ${body}
     <tr>
-      <td colspan="3" style="${tot}">Grand Total (${rows.length} Records)</td>
+      <td colspan="2" style="${tot}">Grand Total (${rows.length} Records)</td>
       <td style="${tot}">${money(t.net_salary)}</td>
       <td style="${tot}">${money(t.al)}</td>
       <td style="${tot}">${money(t.gr)}</td>
@@ -389,29 +444,33 @@ const buildSalaryCss = (orientation: Orientation): string => `
 
 // ─── Body ─────────────────────────────────────────────────────────────────────
 
-// % widths – add up to 100
-const COL_WIDTHS = [5, 11, 25, 13, 12, 12, 11, 11];
+// % widths – 7 columns, add up to 100
+// SI | Employee | Net Salary | AL | Gratuity | Airfare | PASI
+const COL_WIDTHS = [5, 30, 13, 13, 13, 13, 13];
+const COL_COUNT = COL_WIDTHS.length; // 7
+const LABEL_COLS = 2;                // SI No + Employee
 
-function renderBody(rows: SalaryRow[], p: SalaryParams): string {
+function renderBody(rows: SalaryRow[], p: SalaryParams, setup: AcSetup): string {
+    const { money } = makeFmt(setup);
+    const cur = curSuffix(setup);
     const amt = (v: number) => `<td class="right nw">${money(v)}</td>`;
 
     let tableRows = "";
     if (!rows.length) {
-        tableRows = `<tr class="empty-row"><td colspan="8">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`;
+        tableRows = `<tr class="empty-row"><td colspan="${COL_COUNT}">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`;
     } else {
         rows.forEach((r, i) => {
             tableRows += `
         <tr class="data-row">
           <td class="center nw">${i + 1}</td>
-          <td class="left nw primary-text">${escapeHtml(r.employee_code)}</td>
-          <td class="left">${escapeHtml(r.emp_name)}</td>
+          <td class="left">${escapeHtml(empLabel(r))}</td>
           ${amt(r.net_salary)}${amt(r.al)}${amt(r.gr)}${amt(r.ta)}${amt(r.pasi)}
         </tr>`;
         });
         const t = totalsOf(rows);
         tableRows += `
         <tr class="grand-total-row">
-          <td colspan="3">Grand Total (${rows.length} Records)</td>
+          <td colspan="${LABEL_COLS}">Grand Total (${rows.length} Records)</td>
           ${amt(t.net_salary)}${amt(t.al)}${amt(t.gr)}${amt(t.ta)}${amt(t.pasi)}
         </tr>`;
     }
@@ -427,13 +486,12 @@ function renderBody(rows: SalaryRow[], p: SalaryParams): string {
       <thead>
         <tr>
           <th>SI No.</th>
-          <th>Employee Code</th>
-          <th>Employee Name</th>
-          <th>Net Salary</th>
-          <th>Annual Leave Accrual</th>
-          <th>Gratuity Accrual</th>
-          <th>Airfare Accrual</th>
-          <th>PASI Accrued</th>
+          <th>Employee</th>
+          <th>Net Salary${cur}</th>
+          <th>Annual Leave Accrual${cur}</th>
+          <th>Gratuity Accrual${cur}</th>
+          <th>Airfare Accrual${cur}</th>
+          <th>PASI Accrued${cur}</th>
         </tr>
       </thead>
       <tbody>
@@ -448,7 +506,7 @@ function renderBody(rows: SalaryRow[], p: SalaryParams): string {
 export const getMonthlySalarySummaryReport = async (req: RequestWithUser, res: Response): Promise<void> => {
     let connection: any;
     try {
-        const { rows, connection: conn } = await fetchRows(req.body);
+        const { rows, connection: conn, setup } = await fetchRows(req.body);
         connection = conn;
 
         const params      = resolveParams(req.body);
@@ -456,7 +514,7 @@ export const getMonthlySalarySummaryReport = async (req: RequestWithUser, res: R
 
         const printed    = new Date().toLocaleString("en-US");
         const headerHtml = await reportHeader({ company_code: companyCode, req });
-        const bodyHtml   = renderBody(rows, params);
+        const bodyHtml   = renderBody(rows, params, setup);
         const footerHtml = reportFooter({
             reportName: REPORT_TITLE,
             userName:   params.loginid,
@@ -490,7 +548,7 @@ export const getMonthlySalarySummaryReport = async (req: RequestWithUser, res: R
 export const exportMonthlySalarySummaryReportExcel = async (req: Request, res: Response): Promise<void> => {
     let connection: any;
     try {
-        const { rows, connection: conn } = await fetchRows(req.body);
+        const { rows, connection: conn, setup } = await fetchRows(req.body);
         connection = conn;
 
         if (!rows.length) {
@@ -498,7 +556,7 @@ export const exportMonthlySalarySummaryReportExcel = async (req: Request, res: R
             return;
         }
 
-        const excelHtml = buildExcelHtml(rows, resolveParams(req.body));
+        const excelHtml = buildExcelHtml(rows, resolveParams(req.body), setup);
 
         res.setHeader("Content-Type", "application/vnd.ms-excel");
         res.setHeader(

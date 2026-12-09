@@ -4,7 +4,7 @@ const AdmZip = require("adm-zip");
 import TenantManager from "../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../middleware/tenantContext.middleware";
 import { RequestWithUser } from "../../../interfaces/common.interface";
-import { buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
+import { amountInWordsHtml, buildReportDocument, reportFooter, reportHeader } from "../../../controllers/common/report_common";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -80,6 +80,19 @@ function amtFmt(value: unknown): string {
   return n.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 }
 
+
+
+const qtyBlank = (value: unknown): string => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return "";
+  return qtyFmt(n);
+};
+
+const amtBlank = (value: unknown): string => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return "";
+  return amtFmt(n);
+};
 // ─── Boxed header helpers (same markup the frontend PDF already understands) ─
 
 /** One boxed table: light-blue title row + "Label : value" rows (values bold). */
@@ -108,6 +121,8 @@ function kvTwoBoxesHtml(leftTitle: string, left: KvPair[], rightTitle: string, r
 /** First `required` pairs are always shown; the rest only when filled. */
 const keepFilled = (pairs: KvPair[], required: number): KvPair[] =>
   pairs.filter(([, v], i) => i < required || !!text(v).trim());
+
+
 
 // ─── Param extraction ───────────────────────────────────────────────────────
 
@@ -238,7 +253,7 @@ const lineNetOf = (r: ReportRow) => round2(lineGrossOf(r) - lineDiscOf(r));
 const lineTaxOf = (r: ReportRow) => {
   const stored = num(r.tx_compnt_amt_1);
   if (stored) return round2(stored);
-  return round2((lineNetOf(r) * num(r.tx_compnt_perc_1)) / 100); // fallback
+  return round2((lineNetOf(r) * num(r.tx_compnt_perc_1)) / 100); 
 };
 
 function computeQuotationTotals(rows: ReportRow[], header: PurchaseQuotationHeader) {
@@ -285,7 +300,10 @@ const PQ_EXTRA_CSS = `
     font-size: 10.5px;
     padding: 6px 6px;
   }
-
+table.pq-items td.nowrap,
+table.pq-items-tax td.nowrap {
+  white-space: nowrap !important;
+}
   /* ── PO-style layout (Quotation and Quotation With Rates) ── */
   h1.center { text-align: center; margin: 4px 0 12px; font-size: 18px; font-weight: 800; color: #0b4ca1; letter-spacing: 1px; }
 
@@ -398,28 +416,38 @@ function quotationInfoBoxesHtml(header: PurchaseQuotationHeader): string {
 
 function quotationItemsTableHtml(rows: ReportRow[], withTax = false): string {
   const bodyRows = rows
-    .map(
-      (r) => `
-      <tr>
-        <td>${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
-        <td class="num">${qtyFmt(r.qty_puom)}<br/><span class="muted">${escapeHtml(r.p_uom)}</span></td>
-        <td class="num">${qtyFmt(r.qty_luom)}<br/><span class="muted">${escapeHtml(r.l_uom)}</span></td>
-        <td class="num">${qtyFmt(r.quantity)}</td>
-        <td class="num">${amtFmt(r.unit_price)}</td>
-        <td class="num">${amtFmt(r.disc_price)}<br/><span class="muted">${amtFmt(r.disc_percent)}%</span></td>
-        <td class="num strong">${amtFmt(r.amount)}</td>
-        ${
-          withTax
-            ? `<td class="num">${amtFmt(lineTaxOf(r))}${
-                num(r.tx_compnt_perc_1) ? `<br/><span class="muted">${amtFmt(r.tx_compnt_perc_1)}%</span>` : ""
-              }</td>`
-            : ""
-        }
-      </tr>`
-    )
+    .map((r) => {
+     const pQty = qtyBlank(r.qty_puom);
+const lQty = qtyBlank(r.qty_luom);
+const pUom = text(r.p_uom);
+const lUom = text(r.l_uom);
+
+const pCell = pQty ? `${pQty}${pUom ? " " + escapeHtml(pUom) : ""}` : "";
+const lCell = lQty ? `${lQty}${lUom ? " " + escapeHtml(lUom) : ""}` : "";
+     return `
+  <tr>
+    <td>${escapeHtml(r.prod_name)}${r.det_remarks ? ` — ${escapeHtml(r.det_remarks)}` : ""}</td>
+    <td class="num nowrap">${pCell}</td>
+    <td class="num nowrap">${lCell}</td>
+    <td class="num">${qtyBlank(r.quantity)}</td>
+    <td class="num">${amtBlank(r.unit_price)}</td>
+    <td class="num">${amtBlank(r.disc_price)}${
+      num(r.disc_percent) ? ` (${amtBlank(r.disc_percent)}%)` : ""
+    }</td>
+    <td class="num strong">${amtBlank(r.amount)}</td>
+    ${
+      withTax
+       ? `<td class="num nowrap">${amtBlank(lineTaxOf(r))}${
+    num(r.tx_compnt_perc_1)
+      ? ` <span class="muted" style="font-style:italic">${amtBlank(r.tx_compnt_perc_1)}%</span>`
+      : ""
+  }</td>`
+        : ""
+    }
+  </tr>`;
+    })
     .join("");
 
-  // Single-word headers so every column name stays on one line
   const headCols = withTax
     ? `
           <th style="width:24%">Product / Description</th>
@@ -448,7 +476,6 @@ function quotationItemsTableHtml(rows: ReportRow[], withTax = false): string {
       <tbody>${bodyRows}</tbody>
     </table>`;
 }
-
 // ─── Report 1: Quotation ────────────────────────────────────────────────────
 
 /** Body only – no full HTML document */
@@ -469,6 +496,7 @@ function renderPurchaseQuotationBody(rows: ReportRow[], _loginId: string): strin
       <div class="row"><span>Total</span><span>${amtFmt(t.totalAmount)}</span></div>
       <div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
       <div class="row grand"><span>Grand Total</span><span>${amtFmt(t.grandTotal)}</span></div>
+      ${amountInWordsHtml(t.grandTotal)}
     </div>
 
     ${quotationSignTableHtml()}
@@ -483,7 +511,7 @@ function renderPurchaseQuotationWithRatesBody(rows: ReportRow[], _loginId: strin
   const t = computeQuotationTotals(rows, header);
 
   return `
-    ${reportTitleHtml("Quotation")}
+    ${reportTitleHtml("Quotation-Rates")}
 
     ${quotationInfoBoxesHtml(header)}
 
@@ -496,6 +524,7 @@ function renderPurchaseQuotationWithRatesBody(rows: ReportRow[], _loginId: strin
       <div class="row"><span>Overall Discount</span><span>${amtFmt(t.overallDiscount)}</span></div>
       <div class="row"><span>TAX Amt</span><span>${amtFmt(t.totalTax)}</span></div>
       <div class="row grand"><span>Grand Total</span><span>${amtFmt(t.grandTotal)}</span></div>
+      ${amountInWordsHtml(t.grandTotal)}
     </div>
 
     ${quotationSignTableHtml()}
