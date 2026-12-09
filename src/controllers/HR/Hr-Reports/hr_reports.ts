@@ -18,6 +18,13 @@
  * `accrual` builds its title + columns per request from the "Accrual Type" dropdown (accrual_type:
  *           LEAVE | GRATUITY).
  *
+ * Employee column: wherever a report has "Employee Code" + "Employee Name" side by side they are
+ *   merged into ONE "Employee" column ("CODE - NAME") – see mergeEmployeeColumns().
+ *
+ * Currency / decimals: read from MS_AC_SETUP (SELECT_BASE_CURR_CODE, PRICE_DECIMAL_NOS,
+ *   AMOUNT_DECIMAL_NOS, QTY_DECIMAL_NOS). Amount columns use AMOUNT_DECIMAL_NOS and their
+ *   header shows the base currency, e.g. "Basic (OMR)".
+ *
  * HTML layout: the table always fits the page width (no clipping, no horizontal scroll).
  * Font size shrinks with the column count (see densityCss).
  */
@@ -95,6 +102,9 @@ interface ColumnDef {
   align?: "left" | "right" | "center";
   width?: number;        // HTML column width in % (Excel auto-fits instead)
   format?: "text" | "date" | "number" | "amount" | "sno";
+  /** for the merged "employee" column: which row field holds the name */
+  nameKey?: string;
+  codeKey?: string;
   /** optional custom cell renderer for HTML */
   html?: (row: ReportRow, index: number) => string;
 }
@@ -172,12 +182,6 @@ function dateText(v: unknown): string {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-function amtFmt(v: unknown): string {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return "0.00";
-  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
-}
-
 function escapeHtml(v: unknown): string {
   return text(v)
     .replace(/&/g, "&amp;")
@@ -195,6 +199,10 @@ function escapeXml(v: unknown): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
 }
+
+/** "EMPCODE - Employee Name" (skips the dash if either part is blank) */
+const empLabel = (code: unknown, name: unknown): string =>
+  [text(code), text(name)].filter(Boolean).join(" - ") || "—";
 
 function pick(req: RequestWithUser, ...keys: string[]): string {
   const b = req.body || {};
@@ -256,6 +264,91 @@ function emptyBinds(loginid: string, parameter: string): HrBinds {
     number1: null, number2: null, number3: null, number4: null,
     date1: null, date2: null, date3: null, date4: null,
   };
+}
+
+// ─── Account setup (currency + decimals from MS_AC_SETUP) ─────────────────
+
+interface AcSetup {
+  baseCurr: string;
+  priceDec: number;
+  amountDec: number;
+  qtyDec: number;
+}
+
+const DEFAULT_SETUP: AcSetup = { baseCurr: "", priceDec: 3, amountDec: 3, qtyDec: 0 };
+
+async function fetchAcSetup(conn: oracledb.Connection, companyCode: string): Promise<AcSetup> {
+  try {
+    const hasCo = !!companyCode && companyCode.toLowerCase() !== "all";
+    const r = await conn.execute(
+      `SELECT SELECT_BASE_CURR_CODE, PRICE_DECIMAL_NOS, AMOUNT_DECIMAL_NOS, QTY_DECIMAL_NOS
+         FROM MS_AC_SETUP
+        WHERE ${hasCo ? "COMPANY_CODE = :company_code AND " : ""}ROWNUM = 1`,
+      hasCo ? { company_code: companyCode } : {},
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const row: any = (r.rows as any[])?.[0];
+    if (!row) return DEFAULT_SETUP;
+    const numOr = (v: any, d: number) => (v != null && Number.isFinite(Number(v)) ? Number(v) : d);
+    return {
+      baseCurr: text(row.SELECT_BASE_CURR_CODE),
+      priceDec: numOr(row.PRICE_DECIMAL_NOS, DEFAULT_SETUP.priceDec),
+      amountDec: numOr(row.AMOUNT_DECIMAL_NOS, DEFAULT_SETUP.amountDec),
+      qtyDec: numOr(row.QTY_DECIMAL_NOS, DEFAULT_SETUP.qtyDec),
+    };
+  } catch (e) {
+    console.warn("MS_AC_SETUP read failed, using defaults:", e);
+    return DEFAULT_SETUP;
+  }
+}
+
+const makeFmt = (s: AcSetup) => ({
+  amt: (v: unknown): string => {
+    const n = Number(v);
+    return (Number.isFinite(n) ? n : 0).toLocaleString("en-US", {
+      minimumFractionDigits: s.amountDec,
+      maximumFractionDigits: s.amountDec,
+    });
+  },
+});
+type Fmt = ReturnType<typeof makeFmt>;
+
+// ─── Column post-processing (employee merge + currency headers) ───────────
+
+const NAME_KEYS = ["rpt_name", "emp_name", "employee_name"];
+
+/** employee_code + (rpt_name | emp_name | employee_name) side by side -> one "Employee" column */
+function mergeEmployeeColumns(cols: ColumnDef[]): ColumnDef[] {
+  const out: ColumnDef[] = [];
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
+    const n = cols[i + 1];
+    if (c.key === "employee_code" && n && NAME_KEYS.includes(n.key)) {
+      const nameKey = n.key;
+      out.push({
+        key: "employee",
+        header: "Employee",
+        align: "left",
+        width: (c.width || 0) + (n.width || 0) || undefined,
+        nameKey,
+        html: (r) => escapeHtml(empLabel(r.employee_code, r[nameKey])),
+      });
+      i++;
+    } else {
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+/** amount columns get the base currency in the header: "Basic (OMR)". Unit / leave-day columns are skipped. */
+function withCurrencyHeaders(cols: ColumnDef[], s: AcSetup): ColumnDef[] {
+  if (!s.baseCurr) return cols;
+  return cols.map((c) =>
+    c.format === "amount" && !/unit|^lve_/i.test(c.key)
+      ? { ...c, header: `${c.header} (${s.baseCurr})` }
+      : c
+  );
 }
 
 // ─── Grouping ─────────────────────────────────────────────────────────────
@@ -621,8 +714,8 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
         key: "employee",
         header: "Employee",
         width: 32,
-        html: (r) =>
-          `<div><strong>${escapeHtml(r.employee_code)}</strong></div><div class="muted">${escapeHtml(r.rpt_name)}</div>`,
+        nameKey: "rpt_name",
+        html: (r) => escapeHtml(empLabel(r.employee_code, r.rpt_name)),
       },
       { key: "desg_name", header: "Designation", width: 22 },
       { key: "grade_name", header: "Grade", width: 16 },
@@ -716,8 +809,14 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
     title: "Employee Tenure Report",
     orientation: "portrait",
     columns: [
-      { key: "employee_id", header: "Employee ID", width: 12 },
-      { key: "rpt_name", header: "Employee Name", width: 30 },
+      {
+  key: "employee",
+  header: "Employee",
+  width: 46,
+  nameKey: "rpt_name",
+  codeKey: "employee_id",
+  html: (r) => escapeHtml(empLabel(r.employee_id, r.rpt_name)),
+},
       { key: "join_date", header: "Join Date", width: 12, format: "date", align: "center" },
       // days from join date to today (or to the "To Date" if given) – calculated in the procedure
       { key: "service_days", header: "Service Days", width: 14, format: "number", align: "right" },
@@ -810,8 +909,8 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
             key: "employee",
             header: "Employee",
             width: 40,
-            html: (r) =>
-              `<strong>${escapeHtml(r.employee_code)}</strong>&nbsp;&nbsp;${escapeHtml(r.rpt_name)}`,
+            nameKey: "rpt_name",
+            html: (r) => escapeHtml(empLabel(r.employee_code, r.rpt_name)),
           },
           { key: "join_date", header: "Join Date", width: 12, format: "date", align: "center" },
           { key: "service_days", header: "Service Days", width: 12, format: "number", align: "right" },
@@ -1292,7 +1391,10 @@ const REPORT_CONFIG: Record<ReportKey, ReportConfig> = {
 
 // ─── Data loader ──────────────────────────────────────────────────────────
 
-async function loadReportData(req: RequestWithUser, cfg: ReportConfig): Promise<ReportRow[]> {
+async function loadReportData(
+  req: RequestWithUser,
+  cfg: ReportConfig
+): Promise<{ rows: ReportRow[]; setup: AcSetup }> {
   const loginid = loginOf(req);
   const binds = cfg.buildBinds(req, loginid);
   binds.code1 = companyOf(req); // company_code is ALWAYS code1, for every report
@@ -1387,7 +1489,10 @@ async function loadReportData(req: RequestWithUser, cfg: ReportConfig): Promise<
       }));
     }
 
-    return rows;
+    // currency + decimal settings (MS_AC_SETUP)
+    const setup = await fetchAcSetup(conn, text(binds.code1));
+
+    return { rows, setup };
   } finally {
     await closeConn(conn);
   }
@@ -1395,7 +1500,7 @@ async function loadReportData(req: RequestWithUser, cfg: ReportConfig): Promise<
 
 // ─── Cell value helpers ───────────────────────────────────────────────────
 
-function cellValue(col: ColumnDef, row: ReportRow, index: number): string {
+function cellValue(col: ColumnDef, row: ReportRow, index: number, fmt: Fmt): string {
   if (col.format === "sno") return String(index + 1);
   if (col.html) return col.html(row, index);
 
@@ -1404,7 +1509,7 @@ function cellValue(col: ColumnDef, row: ReportRow, index: number): string {
     case "date":
       return dateText(raw);
     case "amount":
-      return amtFmt(raw);
+      return fmt.amt(raw);
     case "number":
       return String(num(raw));
     default:
@@ -1583,8 +1688,8 @@ function renderAttendanceBody(cfg: ReportConfig, rows: ReportRow[], req: Request
     )}${orgLine("Section", org.sect)}</td></tr>`;
 
     for (const emp of org.employees) {
-      html += `<tr class="emp-head"><td colspan="${colCount}">${escapeHtml(emp.code)}&nbsp;&nbsp;${escapeHtml(
-        emp.name
+      html += `<tr class="emp-head"><td colspan="${colCount}">${escapeHtml(
+        empLabel(emp.code, emp.name)
       )}</td></tr>`;
 
       for (const l of emp.lines) {
@@ -1613,8 +1718,10 @@ function renderHtmlBody(
   cfg: ReportConfig,
   rows: ReportRow[],
   req: RequestWithUser,
-  group: GroupDef | null
+  group: GroupDef | null,
+  setup: AcSetup
 ): string {
+  const fmt = makeFmt(setup);
   const subtitle = cfg.subtitle ? cfg.subtitle(req, rows) : "";
   const filtersHtml = reportAppliedFilters(cfg.buildFilters(req), { includeAll: false });
 
@@ -1663,7 +1770,7 @@ function renderHtmlBody(
     const cells = sumCols
       .map((c) =>
         c.format === "amount"
-          ? `<td class="right strong nowrap">${amtFmt(list.reduce((s, r) => s + num(r[c.key]), 0))}</td>`
+          ? `<td class="right strong nowrap">${fmt.amt(list.reduce((s, r) => s + num(r[c.key]), 0))}</td>`
           : `<td></td>`
       )
       .join("");
@@ -1707,7 +1814,7 @@ function renderHtmlBody(
       ]
         .filter(Boolean)
         .join(" ");
-      html += `<td class="${cls}">${cellValue(col, row, sno - 1)}</td>`;
+      html += `<td class="${cls}">${cellValue(col, row, sno - 1, fmt)}</td>`;
     }
     html += `</tr>`;
   }
@@ -1725,8 +1832,12 @@ function buildExcelBuffer(
   cfg: ReportConfig,
   rows: ReportRow[],
   loginId: string,
-  group: GroupDef | null
+  group: GroupDef | null,
+  setup: AcSetup
 ): Buffer {
+  const fmt = makeFmt(setup);
+  const amtNumFmt = setup.amountDec > 0 ? `#,##0.${"0".repeat(setup.amountDec)}` : "#,##0";
+
   const BLUE = "FF00378C";
   const WHITE = "FFFFFFFF";
   const STRIP = "FFEAF0F8";
@@ -1783,7 +1894,7 @@ function buildExcelBuffer(
       for (const emp of org.employees) {
         r = sheetRows.length;
         const head: XlRow = Array(COL).fill(null);
-        head[0] = cell(`${emp.code}   ${emp.name}`, "empHeader");
+        head[0] = cell(empLabel(emp.code, emp.name), "empHeader");
         sheetRows.push(head);
         fullRow(r);
 
@@ -1862,7 +1973,10 @@ function buildExcelBuffer(
         if (col.format === "number") return cell(num(raw), "dataInt"); // whole numbers (days, durations)
         if (col.format === "date") return cell(dateText(raw), "dataCenter");
         if (col.key === "employee") {
-          return cell(`${text(row.employee_code)} ${text(row.rpt_name)}`, "data");
+        return cell(
+  empLabel(row[col.codeKey || "employee_code"], row[col.nameKey || "rpt_name"]),
+  "data"
+);
         }
         if (col.align === "center") return cell(text(raw), "dataCenter");
         return cell(text(raw), "data");
@@ -1946,13 +2060,13 @@ function buildExcelBuffer(
       font: { bold: true, sz: 10, color: { rgb: BLUE } },
       fill: { fgColor: { rgb: "FFF1F5F9" } },
       alignment: { horizontal: "right", vertical: "center" },
-      numFmt: "#,##0.00",
+      numFmt: amtNumFmt,
     },
     grandTotalNum: {
       font: { bold: true, sz: 11, color: { rgb: WHITE } },
       fill: { fgColor: { rgb: BLUE } },
       alignment: { horizontal: "right", vertical: "center" },
-      numFmt: "#,##0.00",
+      numFmt: amtNumFmt,
     },
     data: {
       font: { sz: 10 },
@@ -1967,7 +2081,7 @@ function buildExcelBuffer(
     dataNum: {
       font: { sz: 10 },
       alignment: { horizontal: "right", vertical: "center" },
-      numFmt: "#,##0.00",
+      numFmt: amtNumFmt,
       border: { bottom: { color: { rgb: "FFE2E8F0" } } },
     },
     dataInt: {
@@ -2072,7 +2186,7 @@ function buildExcelBuffer(
   sheetRows.forEach((row) => {
     row.forEach((c, ci) => {
       if (!c || ci >= COL || !FIT_STYLES.has(c.styleKey)) return;
-      const len = typeof c.v === "number" ? amtFmt(c.v).length : text(c.v).length;
+      const len = typeof c.v === "number" ? fmt.amt(c.v).length : text(c.v).length;
       if (len > fitLen[ci]) fitLen[ci] = len;
     });
   });
@@ -2246,7 +2360,7 @@ function buildExcelBuffer(
 /**
  * GET|POST /hr-reports/:type/:report
  * type   = html | excel
- * report = joiner | register | leavers | tenure | attendance | accrual | payunit | passport | airticket | listing | airfare
+ * report = joiner | register | leavers | tenure | attendance | accrual | payunit | passport | airticket | listing | airfare | advance_deduction
  */
 export const getHrReport = async (req: RequestWithUser, res: Response): Promise<void> => {
   try {
@@ -2267,19 +2381,23 @@ export const getHrReport = async (req: RequestWithUser, res: Response): Promise<
       return;
     }
 
-    // Per-request columns / title (Listing, Pay Unit and Accrual change with their dropdowns)
+    // Per-request columns / title (Listing, Pay Unit and Accrual change with their dropdowns).
+    // Employee Code + Employee Name are merged into one "Employee" column (not for attendance).
+    const rawCols = baseCfg.columnsFor ? baseCfg.columnsFor(req) : baseCfg.columns;
     const cfg: ReportConfig = {
       ...baseCfg,
-      columns: baseCfg.columnsFor ? baseCfg.columnsFor(req) : baseCfg.columns,
+      columns: baseCfg.custom ? rawCols : mergeEmployeeColumns(rawCols),
       title: baseCfg.titleFor ? baseCfg.titleFor(req) : baseCfg.title,
     };
 
     const group = resolveGroup(req, cfg);
-    const rows = applyGrouping(await loadReportData(req, cfg), group);
+    const { rows: loaded, setup } = await loadReportData(req, cfg);
+    cfg.columns = withCurrencyHeaders(cfg.columns, setup); // "Basic" -> "Basic (OMR)"
+    const rows = applyGrouping(loaded, group);
     const loginid = loginOf(req);
 
     if (type === "excel") {
-      const buffer = buildExcelBuffer(cfg, rows, loginid, group);
+      const buffer = buildExcelBuffer(cfg, rows, loginid, group, setup);
       const filename = `HR_${reportKey}_${Date.now()}.xlsx`;
       res.setHeader(
         "Content-Type",
@@ -2300,7 +2418,7 @@ export const getHrReport = async (req: RequestWithUser, res: Response): Promise<
       userName: loginid,
       endLabel: "Powered by AWARE",
     });
-    const bodyHtml = renderHtmlBody(cfg, rows, req, group);
+    const bodyHtml = renderHtmlBody(cfg, rows, req, group, setup);
 
     const html = buildReportDocument({
       title: cfg.title,
