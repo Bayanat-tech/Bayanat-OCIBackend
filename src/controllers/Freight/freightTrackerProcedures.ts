@@ -289,12 +289,6 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
-      return;
-    }
-
     // Step A: Determine flow code if job_no provided
     let effectiveFlowCode = (flowCode === "CFS" || flowCode === "CFS_TRANSFER") ? "CFS" : "NORM";
     if (jobNo) {
@@ -1332,12 +1326,6 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
-      return;
-    }
-
     // 1. High-level Summary Counts
     const summaryRes = await connection.execute(
       `SELECT 
@@ -1538,12 +1526,6 @@ export const trkNotificationList = async (req: Request, res: Response): Promise<
       return;
     }
 
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
-      return;
-    }
-
     let sql = `
       SELECT NOTIFICATION_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, RECIPIENT_ID,
              CHANNEL, CATEGORY, TITLE, MESSAGE, IS_READ, READ_AT, CREATED_DT
@@ -1598,12 +1580,6 @@ export const trkNotificationMarkRead = async (req: Request, res: Response): Prom
       return;
     }
 
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
-      return;
-    }
-
     if (markAll) {
       await connection.execute(
         `UPDATE TRK_NOTIFICATIONS
@@ -1643,12 +1619,6 @@ export const trkProQueueList = async (req: Request, res: Response): Promise<void
 
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
-      return;
-    }
-
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 
@@ -1779,12 +1749,6 @@ export const trkDcStationList = async (req: Request, res: Response): Promise<voi
       return;
     }
 
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
-      return;
-    }
-
     const result = await connection.execute(
       `SELECT c.CONTAINER_ID, c.JOB_NO, c.PRIN_CODE, s.BL_NUMBER, cust.CUST_NAME,
               c.CONTAINER_NUMBER, c.SEAL_NO, c.STATUS, c.TRUCK_PLATE_NUMBER, c.DRIVER_NAME,
@@ -1819,12 +1783,6 @@ export const trkAdminCcList = async (req: Request, res: Response): Promise<void>
     const companyCode = req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code;
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
-      return;
-    }
-
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 
@@ -1903,12 +1861,6 @@ export const trkAdminDailyReportGet = async (req: Request, res: Response): Promi
     const companyCode = req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code;
     if (!companyCode) {
       res.status(400).json({ success: false, message: "Company code is required" });
-      return;
-    }
-
-    const actorId = String((req as any).user?.loginid || req.body.loginid || req.body.user_id || "");
-    if (!(await checkFreightSettingsAccess(connection, companyCode, actorId))) {
-      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Freight Workflow configuration." });
       return;
     }
 
