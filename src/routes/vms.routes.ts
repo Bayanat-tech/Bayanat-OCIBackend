@@ -9,7 +9,7 @@ import {
   listWaybillVendors,
   updateWaybillRequest,
 } from "../controllers/vms/waybill.controller";
-import { deleteWaybillMaster, listWaybillMaster, saveWaybillMaster } from "../controllers/vms/waybillMasters.controller";
+import { deleteWaybillMaster, importWaybillMaster, listWaybillMaster, saveWaybillMaster } from "../controllers/vms/waybillMasters.controller";
 import { getWaybillBilling, processWaybillBilling, reviewWaybillRevenue, saveWaybillBillingSettings } from "../controllers/vms/waybillBilling.controller";
 
 const router = express.Router();
@@ -32,6 +32,7 @@ router.put("/waybill-revenue/:id/review", ...secured, reviewWaybillRevenue);
 for (const kind of ["rates", "wells", "distances"] as const) {
   router.get(`/waybill-masters/${kind}`, ...secured, listWaybillMaster(kind));
   router.post(`/waybill-masters/${kind}`, ...secured, saveWaybillMaster(kind));
+  router.post(`/waybill-masters/${kind}/import`, ...secured, importWaybillMaster(kind));
   router.put(`/waybill-masters/${kind}/:id`, ...secured, saveWaybillMaster(kind, true));
   router.delete(`/waybill-masters/${kind}/:id`, ...secured, deleteWaybillMaster(kind));
 }

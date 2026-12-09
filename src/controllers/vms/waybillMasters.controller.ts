@@ -1,5 +1,7 @@
 import { Response } from "express";
+import { Connection } from "oracledb";
 import { QueryExecutor } from "../../database/QueryExecutor";
+import { TenantManager } from "../../database/TenantManager";
 import { RequestWithUser } from "../../interfaces/common.interface";
 import { getCurrentTenantId } from "../../middleware/tenantContext.middleware";
 import { masterDefinitions, masterTableStatements, MasterKind, validateMaster } from "./waybillMasters.model";
@@ -148,5 +150,51 @@ export function deleteWaybillMaster(kind: MasterKind) {
       }
       res.json({ success: true, message: "Master entry deleted." });
     } catch (error) { failure(error, res); }
+  };
+}
+
+const spByKind: Record<MasterKind, string> = {
+  rates: `BEGIN SP_UPSERT_WAYBILL_RATE(:company_code, :city, :base_kms, :standard_revenue, :non_standard_revenue, :standard_kms_charge, :non_standard_kms_charge, :actor); END;`,
+  wells: `BEGIN SP_UPSERT_WAYBILL_WELL(:company_code, :well_id, :city, :actual_kms, :actor); END;`,
+  distances: `BEGIN SP_UPSERT_WAYBILL_DISTANCE(:company_code, :well_id_1, :well_id_2, :distance, :actor); END;`,
+};
+
+export function importWaybillMaster(kind: MasterKind) {
+  return async (req: RequestWithUser, res: Response) => {
+    const context = scope(req, res);
+    if (!context) return;
+    const rawRows = (req.body as { rows?: unknown })?.rows;
+    if (!Array.isArray(rawRows) || rawRows.length === 0 || rawRows.length > 2000) {
+      res.status(400).json({ success: false, message: "Provide between 1 and 2000 rows to import." });
+      return;
+    }
+
+    const validated: Array<Record<string, string | number>> = [];
+    for (let i = 0; i < rawRows.length; i += 1) {
+      try {
+        validated.push(validateMaster(kind, (rawRows[i] || {}) as Record<string, unknown>));
+      } catch (error) {
+        res.status(400).json({ success: false, message: `Row ${i + 1}: ${(error as Error).message}` });
+        return;
+      }
+    }
+
+    let conn: Connection | undefined;
+    try {
+      await ensureMasterTables(context.tenantId);
+      conn = await TenantManager.getConnection(context.tenantId);
+      const actor = String(req.user?.loginid || "");
+      const plsql = spByKind[kind];
+      for (const values of validated) {
+        await conn.execute(plsql, { ...values, company_code: context.companyCode, actor });
+      }
+      await conn.commit();
+      res.json({ success: true, count: validated.length, message: `${validated.length} master record(s) imported.` });
+    } catch (error) {
+      if (conn) await conn.rollback().catch(() => {});
+      failure(error, res);
+    } finally {
+      if (conn) await conn.close().catch(() => {});
+    }
   };
 }
