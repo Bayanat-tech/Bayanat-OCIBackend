@@ -38,8 +38,54 @@ const escapeHtml = (v: unknown): string =>
 
 const valueOrDash = (v: any): string => (text(v).trim() ? text(v) : DASH);
 const num = (v: any): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
-const money = (v: number): string => v.toFixed(3);
-const int = (v: number): string => String(Math.round(v));
+
+/** "EMPCODE - Employee Name" (skips the dash if either part is blank). */
+const empLabel = (r: { employee_code?: any; rpt_name?: any }): string =>
+    [r.employee_code, r.rpt_name]
+        .map((v) => text(v).trim())
+        .filter(Boolean)
+        .join(" - ");
+
+// ─── Account setup (currency + decimals from MS_AC_SETUP) ─────────────────────
+
+interface AcSetup {
+    baseCurr: string;
+    priceDec: number;
+    amountDec: number;
+    qtyDec: number;
+}
+
+const DEFAULT_SETUP: AcSetup = { baseCurr: "", priceDec: 3, amountDec: 3, qtyDec: 0 };
+
+const makeFmt = (s: AcSetup) => ({
+    money: (v: number): string => v.toFixed(s.amountDec),
+    int: (v: number): string => v.toFixed(s.qtyDec),
+});
+
+async function fetchAcSetup(connection: any, companyCode: string): Promise<AcSetup> {
+    try {
+        const r = await connection.execute(
+            `SELECT BASE_CURR_CODE, PRICE_DECIMAL_NOS, AMOUNT_DECIMAL_NOS, QTY_DECIMAL_NOS
+               FROM MS_AC_SETUP
+              WHERE COMPANY_CODE = :company_code
+                AND ROWNUM = 1`,
+            { company_code: companyCode },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const row: any = (r.rows as any[])?.[0];
+        if (!row) return DEFAULT_SETUP;
+        const pick = (v: any, d: number) => (Number.isFinite(Number(v)) && v !== null ? Number(v) : d);
+        return {
+            baseCurr: text(row.SELECT_BASE_CURR_CODE).trim(),
+            priceDec: pick(row.PRICE_DECIMAL_NOS, DEFAULT_SETUP.priceDec),
+            amountDec: pick(row.AMOUNT_DECIMAL_NOS, DEFAULT_SETUP.amountDec),
+            qtyDec: pick(row.QTY_DECIMAL_NOS, DEFAULT_SETUP.qtyDec),
+        };
+    } catch (e) {
+        console.warn("MS_AC_SETUP read failed, using defaults:", e);
+        return DEFAULT_SETUP;
+    }
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -130,7 +176,9 @@ function addInClause(col: string, csv: string, prefix: string, binds: Record<str
 
 // ─── Fetch rows (your SQL, with bind variables) ───────────────────────────────
 
-async function fetchTicketRows(body: any): Promise<{ rows: TicketRow[]; connection: any }> {
+async function fetchTicketRows(
+    body: any
+): Promise<{ rows: TicketRow[]; connection: any; setup: AcSetup }> {
     const p = resolveParams(body);
 
     let tenantId = getCurrentTenantId();
@@ -147,7 +195,7 @@ async function fetchTicketRows(body: any): Promise<{ rows: TicketRow[]; connecti
         const binds: Record<string, any> = {};
         const where: string[] = [
             "E.EMPLOYEE_ID = V.EMPLOYEE_ID",
-             "E.COMPANY_CODE = V.COMPANY_CODE",
+            "E.COMPANY_CODE = V.COMPANY_CODE",
             "E.TICKET_ELIGIBILITY = 'Y'",
             "E.EMP_STATUS IN ('C', 'P')",
         ];
@@ -210,7 +258,10 @@ E.AIRPORT_CODE,
             }, {})
         );
 
-        return { rows, connection };
+        // currency + decimal settings
+        const setup = await fetchAcSetup(connection, p.companyCode);
+
+        return { rows, connection, setup };
     } catch (err) {
         try { await connection.close(); } catch (e) { console.error(e); }
         throw err;
@@ -293,7 +344,12 @@ const filterRows = (p: TicketParams): { label: string; value: string }[] => [
 
 // ─── Excel HTML (.xls) ────────────────────────────────────────────────────────
 
-function buildExcelHtml(rows: TicketRow[], params: TicketParams): string {
+const EXCEL_COLS = 12;
+const EXCEL_LABEL_COLS = 4; // SI No, Employee, Period, Airport
+
+function buildExcelHtml(rows: TicketRow[], params: TicketParams, setup: AcSetup): string {
+    const { money, int } = makeFmt(setup);
+    const cur = setup.baseCurr ? ` (${escapeHtml(setup.baseCurr)})` : "";
     const reportDate = formatDateStr(new Date());
     const { groups, grand } = buildGroups(rows, params.groupBy);
 
@@ -309,12 +365,11 @@ function buildExcelHtml(rows: TicketRow[], params: TicketParams): string {
 
     let body = "";
     groups.forEach((g) => {
-        body += `<tr><td colspan="13" style="font-weight:bold;color:#00378c;background:#eef3fb">${escapeHtml(g.label)}</td></tr>`;
+        body += `<tr><td colspan="${EXCEL_COLS}" style="font-weight:bold;color:#00378c;background:#eef3fb">${escapeHtml(g.label)}</td></tr>`;
         g.rows.forEach(({ row: r, fig }, i) => {
             body += `<tr>
           <td style="text-align:center">${i + 1}</td>
-          <td style="font-weight:bold;color:#00378c">${escapeHtml(r.employee_code)}</td>
-          <td>${escapeHtml(r.rpt_name)}</td>
+          <td>${escapeHtml(empLabel(r))}</td>
           <td style="text-align:center">${escapeHtml(valueOrDash(r.ticket_eligible_period))}</td>
           <td>${escapeHtml(valueOrDash(r.airport_name))}</td>
           <td style="text-align:right">${int(fig.adultNo)}</td><td style="text-align:right">${money(fig.adultFare)}</td>
@@ -323,9 +378,9 @@ function buildExcelHtml(rows: TicketRow[], params: TicketParams): string {
           <td style="text-align:right">${int(fig.airNo)}</td><td style="text-align:right">${money(fig.airFare)}</td>
         </tr>`;
         });
-        body += `<tr><td colspan="5" style="font-weight:bold;text-align:right;background:#f1f5f9">Sub Total</td>${totalCells(g.totals, "font-weight:bold;background:#f1f5f9")}</tr>`;
+        body += `<tr><td colspan="${EXCEL_LABEL_COLS}" style="font-weight:bold;text-align:right;background:#f1f5f9">Sub Total</td>${totalCells(g.totals, "font-weight:bold;background:#f1f5f9")}</tr>`;
     });
-    body += `<tr><td colspan="5" style="font-weight:bold;text-align:right;background:#dbe4f0;color:#00378c">Grand Total (${rows.length} Records)</td>${totalCells(grand, "font-weight:bold;background:#dbe4f0;color:#00378c")}</tr>`;
+    body += `<tr><td colspan="${EXCEL_LABEL_COLS}" style="font-weight:bold;text-align:right;background:#dbe4f0;color:#00378c">Grand Total (${rows.length} Records)</td>${totalCells(grand, "font-weight:bold;background:#dbe4f0;color:#00378c")}</tr>`;
 
     return `
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -356,14 +411,14 @@ function buildExcelHtml(rows: TicketRow[], params: TicketParams): string {
 <table>
   <thead>
     <tr>
-      <th rowspan="2">SI No.</th><th rowspan="2">Employee Code</th><th rowspan="2">Employee Name</th>
+      <th rowspan="2">SI No.</th><th rowspan="2">Employee</th>
       <th rowspan="2">Ticket Eligible Period</th><th rowspan="2">Airport Name</th>
       <th colspan="2">Ticket Adult</th><th colspan="2">Ticket Child</th>
-      <th colspan="2">Ticket Infant</th><th colspan="2">Airfare</th>
+      <th colspan="2">Ticket Infant</th><th colspan="2">Airfare${cur}</th>
     </tr>
     <tr>
-      <th>Number</th><th>Fair</th><th>Number</th><th>Fair</th>
-      <th>Number</th><th>Fair</th><th>Number</th><th>Fair</th>
+      <th>Number</th><th>Fair${cur}</th><th>Number</th><th>Fair${cur}</th>
+      <th>Number</th><th>Fair${cur}</th><th>Number</th><th>Fair${cur}</th>
     </tr>
   </thead>
   <tbody>${body}</tbody>
@@ -439,10 +494,16 @@ const TICKET_EXTRA_CSS = `
 
 // ─── Body ─────────────────────────────────────────────────────────────────────
 
-// % widths – add up to 100
-const COL_WIDTHS = [4, 9, 17, 7, 13, 6, 6, 6, 6, 6, 6, 7, 7];
+// % widths – 12 columns, add up to 100
+// SI | Employee | Period | Airport | Adult(2) | Child(2) | Infant(2) | Airfare(2)
+const COL_WIDTHS = [4, 26, 7, 13, 6, 6, 6, 6, 6, 6, 7, 7];
+const TOTAL_COLS = COL_WIDTHS.length;   // 12
+const LABEL_COLS = 4;                   // columns before the numeric block
 
-function renderBody(rows: TicketRow[], params: TicketParams): string {
+function renderBody(rows: TicketRow[], params: TicketParams, setup: AcSetup): string {
+    const { money, int } = makeFmt(setup);
+    const cur = setup.baseCurr ? ` (${escapeHtml(setup.baseCurr)})` : "";
+
     const cell = (v: number, fare = false) =>
         `<td class="right nw">${fare ? money(v) : int(v)}</td>`;
     const totalCells = (t: Totals) =>
@@ -451,25 +512,24 @@ function renderBody(rows: TicketRow[], params: TicketParams): string {
 
     let tableRows = "";
     if (!rows.length) {
-        tableRows = `<tr class="empty-row"><td colspan="13">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`;
+        tableRows = `<tr class="empty-row"><td colspan="${TOTAL_COLS}">${escapeHtml(NO_DATA_MESSAGE)}</td></tr>`;
     } else {
         const { groups, grand } = buildGroups(rows, params.groupBy);
         groups.forEach((g) => {
-            tableRows += `<tr class="group-row"><td colspan="13">${escapeHtml(g.label)}</td></tr>`;
+            tableRows += `<tr class="group-row"><td colspan="${TOTAL_COLS}">${escapeHtml(g.label)}</td></tr>`;
             g.rows.forEach(({ row: r, fig }, i) => {
                 tableRows += `
         <tr class="data-row">
           <td class="center nw">${i + 1}</td>
-          <td class="left nw primary-text">${escapeHtml(r.employee_code)}</td>
-          <td class="left">${escapeHtml(r.rpt_name)}</td>
+          <td class="left">${escapeHtml(empLabel(r))}</td>
           <td class="center">${escapeHtml(valueOrDash(r.ticket_eligible_period))}</td>
           <td class="left">${escapeHtml(valueOrDash(r.airport_name))}</td>
           ${totalCells(fig)}
         </tr>`;
             });
-            tableRows += `<tr class="sub-total-row"><td colspan="5">Sub Total</td>${totalCells(g.totals)}</tr>`;
+            tableRows += `<tr class="sub-total-row"><td colspan="${LABEL_COLS}">Sub Total</td>${totalCells(g.totals)}</tr>`;
         });
-        tableRows += `<tr class="grand-total-row"><td colspan="5">Grand Total (${rows.length} Records)</td>${totalCells(grand)}</tr>`;
+        tableRows += `<tr class="grand-total-row"><td colspan="${LABEL_COLS}">Grand Total (${rows.length} Records)</td>${totalCells(grand)}</tr>`;
     }
 
     const filtersHtml = reportAppliedFilters(filterRows(params));
@@ -484,20 +544,19 @@ function renderBody(rows: TicketRow[], params: TicketParams): string {
       <thead>
         <tr>
           <th rowspan="2">SI No.</th>
-          <th rowspan="2">Employee Code</th>
-          <th rowspan="2">Employee Name</th>
+          <th rowspan="2">Employee</th>
           <th rowspan="2">Ticket Eligible Period</th>
           <th rowspan="2">Airport Name</th>
           <th colspan="2">Ticket Adult</th>
           <th colspan="2">Ticket Child</th>
           <th colspan="2">Ticket Infant</th>
-          <th colspan="2">Airfare</th>
+          <th colspan="2">Airfare${cur}</th>
         </tr>
         <tr>
-          <th>Number</th><th>Fair</th>
-          <th>Number</th><th>Fair</th>
-          <th>Number</th><th>Fair</th>
-          <th>Number</th><th>Fair</th>
+          <th>Number</th><th>Fair${cur}</th>
+          <th>Number</th><th>Fair${cur}</th>
+          <th>Number</th><th>Fair${cur}</th>
+          <th>Number</th><th>Fair${cur}</th>
         </tr>
       </thead>
       <tbody>
@@ -512,7 +571,7 @@ function renderBody(rows: TicketRow[], params: TicketParams): string {
 export const getEmployeeTicketEligibilityReport = async (req: RequestWithUser, res: Response): Promise<void> => {
     let connection: any;
     try {
-        const { rows, connection: conn } = await fetchTicketRows(req.body);
+        const { rows, connection: conn, setup } = await fetchTicketRows(req.body);
         connection = conn;
 
         const params = resolveParams(req.body);
@@ -520,7 +579,7 @@ export const getEmployeeTicketEligibilityReport = async (req: RequestWithUser, r
 
         const printed = new Date().toLocaleString("en-US");
         const headerHtml = await reportHeader({ company_code: companyCode, req });
-        const bodyHtml = renderBody(rows, params);
+        const bodyHtml = renderBody(rows, params, setup);
         const footerHtml = reportFooter({
             reportName: REPORT_TITLE,
             userName: params.loginid,
@@ -554,7 +613,7 @@ export const getEmployeeTicketEligibilityReport = async (req: RequestWithUser, r
 export const exportEmployeeTicketEligibilityReportExcel = async (req: Request, res: Response): Promise<void> => {
     let connection: any;
     try {
-        const { rows, connection: conn } = await fetchTicketRows(req.body);
+        const { rows, connection: conn, setup } = await fetchTicketRows(req.body);
         connection = conn;
 
         if (!rows.length) {
@@ -562,7 +621,7 @@ export const exportEmployeeTicketEligibilityReportExcel = async (req: Request, r
             return;
         }
 
-        const excelHtml = buildExcelHtml(rows, resolveParams(req.body));
+        const excelHtml = buildExcelHtml(rows, resolveParams(req.body), setup);
 
         res.setHeader("Content-Type", "application/vnd.ms-excel");
         res.setHeader(

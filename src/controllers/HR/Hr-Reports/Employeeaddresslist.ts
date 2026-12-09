@@ -38,6 +38,13 @@ const escapeHtml = (v: unknown): string =>
 
 const valueOrDash = (v: any): string => (text(v).trim() ? text(v).trim() : DASH);
 
+/** "EMPCODE - Employee Name" (skips the dash if either part is blank). */
+const empLabel = (r: { employee_code?: any; employee_name?: any }): string =>
+    [r.employee_code, r.employee_name]
+        .map((v) => text(v).trim())
+        .filter(Boolean)
+        .join(" - ") || DASH;
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface AddressRow {
@@ -159,7 +166,7 @@ async function fetchAddressRows(body: any): Promise<{ rows: AddressRow[]; connec
         }
 
         // LEFT JOIN: master row ya LABOUR_DESG_CODE blank ho tab bhi employee report se gayab nahi hoga.
-                const sql = `
+        const sql = `
             SELECT E.EMPLOYEE_ID,
                    E.EMPLOYEE_CODE,
                    NVL(TRIM(E.RPT_NAME), TRIM(E.FIRST_NAME || ' ' || E.LAST_NAME)) EMPLOYEE_NAME,
@@ -236,6 +243,8 @@ const filterRows = (p: AddressParams): { label: string; value: string }[] => [
 
 // ─── Excel HTML (.xls) ────────────────────────────────────────────────────────
 
+const EXCEL_COLS = 12;
+
 function buildExcelHtml(rows: AddressRow[], params: AddressParams): string {
     const reportDate = formatDateStr(new Date());
 
@@ -243,8 +252,7 @@ function buildExcelHtml(rows: AddressRow[], params: AddressParams): string {
         .map(
             (r, i) => `<tr>
           <td style="text-align:center">${i + 1}</td>
-          <td style="font-weight:bold;color:#00378c">${escapeHtml(r.employee_code)}</td>
-          <td>${escapeHtml(valueOrDash(r.employee_name))}</td>
+          <td>${escapeHtml(empLabel(r))}</td>
           <td style="text-align:center">${escapeHtml(valueOrDash(formatDateStr(r.join_date)))}</td>
           <td>${escapeHtml(valueOrDash(r.div_name))}</td>
           <td>${escapeHtml(valueOrDash(r.dept_name))}</td>
@@ -288,14 +296,14 @@ function buildExcelHtml(rows: AddressRow[], params: AddressParams): string {
 <table>
   <thead>
     <tr>
-      <th>SI No.</th><th>Employee Code</th><th>Employee Name</th><th>Join Date</th>
+      <th>SI No.</th><th>Employee</th><th>Join Date</th>
       <th>Division</th><th>Department</th><th>Section</th>
       <th>Designation</th><th>Formal Designation</th><th>Grade</th>
       <th>Phone (Office)</th><th>Mobile No.</th><th>Email-ID</th>
     </tr>
   </thead>
   <tbody>${body}
-    <tr><td colspan="13" style="font-weight:bold;background:#dbe4f0;color:#00378c">Total Records : ${rows.length}</td></tr>
+    <tr><td colspan="${EXCEL_COLS}" style="font-weight:bold;background:#dbe4f0;color:#00378c">Total Records : ${rows.length}</td></tr>
   </tbody>
 </table>
 </body></html>`;
@@ -366,9 +374,9 @@ const ADDRESS_EXTRA_CSS = `
 // ─── Body ─────────────────────────────────────────────────────────────────────
 
 // % widths – total 100
-// Code, Name, Join Date, Division, Department, Section, Designation, Formal Desg, Grade
-const COL_WIDTHS = [8, 17, 8, 11, 12, 11, 13, 12, 8];
-const COL_COUNT = COL_WIDTHS.length;
+// Employee (Code - Name), Join Date, Division, Department, Section, Designation, Formal Desg, Grade
+const COL_WIDTHS = [25, 8, 11, 12, 11, 13, 12, 8];
+const COL_COUNT = COL_WIDTHS.length; // 8
 
 function renderBody(rows: AddressRow[], params: AddressParams): string {
     let tableRows = "";
@@ -378,8 +386,7 @@ function renderBody(rows: AddressRow[], params: AddressParams): string {
         rows.forEach((r) => {
             tableRows += `
         <tr class="data-row">
-          <td class="left nw primary-text" rowspan="2">${escapeHtml(r.employee_code)}</td>
-          <td class="left" rowspan="2">${escapeHtml(valueOrDash(r.employee_name))}</td>
+          <td class="left primary-text" rowspan="2">${escapeHtml(empLabel(r))}</td>
           <td class="center nw">${escapeHtml(valueOrDash(formatDateStr(r.join_date)))}</td>
           <td class="left">${escapeHtml(valueOrDash(r.div_name))}</td>
           <td class="left">${escapeHtml(valueOrDash(r.dept_name))}</td>
@@ -408,8 +415,7 @@ function renderBody(rows: AddressRow[], params: AddressParams): string {
       <colgroup>${colgroup}</colgroup>
       <thead>
         <tr>
-          <th rowspan="2">Employee Code</th>
-          <th rowspan="2">Employee Name</th>
+          <th rowspan="2">Employee</th>
           <th>Join Date</th>
           <th>Division</th>
           <th>Department</th>
