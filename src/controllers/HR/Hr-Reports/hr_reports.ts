@@ -21,7 +21,7 @@
  * Employee column: wherever a report has "Employee Code" + "Employee Name" side by side they are
  *   merged into ONE "Employee" column ("CODE - NAME") – see mergeEmployeeColumns().
  *
- * Currency / decimals: read from MS_AC_SETUP (SELECT_BASE_CURR_CODE, PRICE_DECIMAL_NOS,
+ * Currency / decimals: read from MS_AC_SETUP (BASE_CURR_CODE, PRICE_DECIMAL_NOS,
  *   AMOUNT_DECIMAL_NOS, QTY_DECIMAL_NOS). Amount columns use AMOUNT_DECIMAL_NOS and their
  *   header shows the base currency, e.g. "Basic (OMR)".
  *
@@ -281,7 +281,7 @@ async function fetchAcSetup(conn: oracledb.Connection, companyCode: string): Pro
   try {
     const hasCo = !!companyCode && companyCode.toLowerCase() !== "all";
     const r = await conn.execute(
-      `SELECT SELECT_BASE_CURR_CODE, PRICE_DECIMAL_NOS, AMOUNT_DECIMAL_NOS, QTY_DECIMAL_NOS
+      `SELECT BASE_CURR_CODE, PRICE_DECIMAL_NOS, AMOUNT_DECIMAL_NOS, QTY_DECIMAL_NOS
          FROM MS_AC_SETUP
         WHERE ${hasCo ? "COMPANY_CODE = :company_code AND " : ""}ROWNUM = 1`,
       hasCo ? { company_code: companyCode } : {},
@@ -291,7 +291,7 @@ async function fetchAcSetup(conn: oracledb.Connection, companyCode: string): Pro
     if (!row) return DEFAULT_SETUP;
     const numOr = (v: any, d: number) => (v != null && Number.isFinite(Number(v)) ? Number(v) : d);
     return {
-      baseCurr: text(row.SELECT_BASE_CURR_CODE),
+      baseCurr: text(row.BASE_CURR_CODE),
       priceDec: numOr(row.PRICE_DECIMAL_NOS, DEFAULT_SETUP.priceDec),
       amountDec: numOr(row.AMOUNT_DECIMAL_NOS, DEFAULT_SETUP.amountDec),
       qtyDec: numOr(row.QTY_DECIMAL_NOS, DEFAULT_SETUP.qtyDec),
