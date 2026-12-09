@@ -93,3 +93,107 @@ export async function createWaybillRequest(req: RequestWithUser, res: Response) 
     res.status(500).json({ success: false, message: "Unable to save waybill request." });
   }
 }
+
+export async function updateWaybillRequest(req: RequestWithUser, res: Response) {
+  try {
+    await ensureWaybillTable(getCurrentTenantId() || String(req.user?.tenantId || ""));
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      res.status(400).json({ success: false, message: "Invalid waybill ID." });
+      return;
+    }
+    const body = req.body as Record<string, unknown>;
+    const fields = {
+      id,
+      company_code: value(req.user?.company_code),
+      waybill_load_number: value(body.waybill_load_number),
+      destination_name: value(body.destination_name),
+      scheduled_vehicle: value(body.scheduled_vehicle),
+      pickup_date: value(body.pickup_date),
+      vendor_name: value(body.vendor_name),
+      rig_id: value(body.rig_id),
+    };
+    const missing = ["company_code", "waybill_load_number", "destination_name", "scheduled_vehicle", "pickup_date", "vendor_name", "rig_id"]
+      .filter((key) => !fields[key as keyof typeof fields]);
+    if (missing.length) {
+      res.status(400).json({ success: false, message: `Missing waybill fields: ${missing.join(", ")}` });
+      return;
+    }
+    const result = await QueryExecutor.executeRawQuery(
+      `UPDATE ${TABLE_NAME}
+          SET WAYBILL_LOAD_NUMBER = :waybill_load_number,
+              DESTINATION_NAME = :destination_name,
+              SCHEDULED_VEHICLE = :scheduled_vehicle,
+              PICKUP_DATE = :pickup_date,
+              VENDOR_NAME = :vendor_name,
+              RIG_ID = :rig_id
+        WHERE ID = :id AND COMPANY_CODE = :company_code`,
+      fields,
+    );
+    if (!result.rowsAffected) {
+      res.status(404).json({ success: false, message: "Waybill not found." });
+      return;
+    }
+    res.json({ success: true, message: "Waybill updated." });
+  } catch (error) {
+    console.error("Unable to update waybill request:", error);
+    res.status(500).json({ success: false, message: "Unable to update waybill request." });
+  }
+}
+
+export async function deleteWaybillRequest(req: RequestWithUser, res: Response) {
+  try {
+    await ensureWaybillTable(getCurrentTenantId() || String(req.user?.tenantId || ""));
+    const id = Number(req.params.id);
+    const company_code = value(req.user?.company_code);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      res.status(400).json({ success: false, message: "Invalid waybill ID." });
+      return;
+    }
+    try {
+      await QueryExecutor.executeRawQuery(
+        `DELETE FROM VMS_WAYBILL_REVENUE WHERE COMPANY_CODE = :company_code AND WAYBILL_ID = :id`,
+        { company_code, id },
+      );
+    } catch (err) {
+      if ((err as { errorNum?: number })?.errorNum !== 942) throw err;
+    }
+    const result = await QueryExecutor.executeRawQuery(
+      `DELETE FROM ${TABLE_NAME} WHERE ID = :id AND COMPANY_CODE = :company_code`,
+      { company_code, id },
+    );
+    if (!result.rowsAffected) {
+      res.status(404).json({ success: false, message: "Waybill not found." });
+      return;
+    }
+    res.json({ success: true, message: "Waybill deleted." });
+  } catch (error) {
+    console.error("Unable to delete waybill request:", error);
+    res.status(500).json({ success: false, message: "Unable to delete waybill request." });
+  }
+}
+
+export async function listWaybillVendors(req: RequestWithUser, res: Response) {
+  const company_code = value(req.user?.company_code);
+  const querySql = (table: string) =>
+    `SELECT DISTINCT TRIM(LOGINID) AS LOGINID, TRIM(USERNAME) AS USERNAME
+       FROM ${table}
+      WHERE COMPANY_CODE = :company_code
+        AND UPPER(TRIM(APPLICATION)) = 'VENDOR'
+        AND NVL(ACTIVE_FLAG, 'Y') = 'Y'
+        AND TRIM(USERNAME) IS NOT NULL
+      ORDER BY TRIM(USERNAME), TRIM(LOGINID)`;
+  try {
+    let result;
+    try {
+      result = await QueryExecutor.executeRawQuery(querySql("SEC_LOGINTEST"), { company_code });
+    } catch (err) {
+      if ((err as { errorNum?: number })?.errorNum !== 942) throw err;
+      result = await QueryExecutor.executeRawQuery(querySql("SEC_LOGIN"), { company_code });
+    }
+    res.json({ success: true, data: result.rows || [] });
+  } catch (error) {
+    console.error("Unable to load waybill vendors:", error);
+    res.status(500).json({ success: false, message: "Unable to load vendor list." });
+  }
+}

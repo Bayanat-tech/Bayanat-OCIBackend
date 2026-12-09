@@ -2,7 +2,13 @@ import express from "express";
 import passport from "passport";
 import { tenantContextMiddleware } from "../middleware/tenantContext.middleware";
 import { checkUserAuthorization } from "../middleware/checkUserAthorization";
-import { createWaybillRequest, listWaybillRequests } from "../controllers/vms/waybill.controller";
+import {
+  createWaybillRequest,
+  deleteWaybillRequest,
+  listWaybillRequests,
+  listWaybillVendors,
+  updateWaybillRequest,
+} from "../controllers/vms/waybill.controller";
 import { deleteWaybillMaster, listWaybillMaster, saveWaybillMaster } from "../controllers/vms/waybillMasters.controller";
 import { getWaybillBilling, processWaybillBilling, reviewWaybillRevenue, saveWaybillBillingSettings } from "../controllers/vms/waybillBilling.controller";
 
@@ -15,6 +21,9 @@ const secured = [
 
 router.get("/waybill-requests", ...secured, listWaybillRequests);
 router.post("/waybill-requests", ...secured, createWaybillRequest);
+router.put("/waybill-requests/:id", ...secured, updateWaybillRequest);
+router.delete("/waybill-requests/:id", ...secured, deleteWaybillRequest);
+router.get("/waybill-vendors", ...secured, listWaybillVendors);
 router.get("/waybill-revenue", ...secured, getWaybillBilling);
 router.post("/waybill-revenue/process", ...secured, processWaybillBilling);
 router.put("/waybill-revenue/settings", ...secured, saveWaybillBillingSettings);

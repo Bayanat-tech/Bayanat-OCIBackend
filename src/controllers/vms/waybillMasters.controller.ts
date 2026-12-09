@@ -63,7 +63,7 @@ export function listWaybillMaster(kind: MasterKind) {
         `SELECT m.ID, ${columns}, m.CREATED_AT, m.UPDATED_AT
            ${kind === "wells" ? ", r.BASE_KMS, (m.ACTUAL_KMS - r.BASE_KMS - 15) AS DIVERSION_KMS" : ""}
            FROM ${definition.table} m
-           ${kind === "wells" ? "JOIN VMS_WAYBILL_RATES r ON r.COMPANY_CODE = m.COMPANY_CODE AND r.CITY = m.CITY" : ""}
+           ${kind === "wells" ? "LEFT JOIN VMS_WAYBILL_RATES r ON r.COMPANY_CODE = m.COMPANY_CODE AND r.CITY = m.CITY" : ""}
           WHERE m.COMPANY_CODE = :company_code
           ORDER BY m.${definition.text[0]}, m.ID`,
         { company_code: context.companyCode },
@@ -94,6 +94,21 @@ export function saveWaybillMaster(kind: MasterKind, update = false) {
       const keys = Object.keys(values);
       const table = masterDefinitions[kind].table;
       const actor = String(req.user?.loginid || "");
+      if (kind === "wells") {
+        // Auto-register any new city in Revenue Table so Well IDs can accept new cities directly.
+        await QueryExecutor.executeRawQuery(
+          `BEGIN
+             INSERT INTO VMS_WAYBILL_RATES
+               (COMPANY_CODE, CITY, BASE_KMS, STANDARD_REVENUE, NON_STANDARD_REVENUE,
+                STANDARD_KMS_CHARGE, NON_STANDARD_KMS_CHARGE, CREATED_BY, UPDATED_BY)
+             VALUES
+               (:company_code, :city, 0, 0, 0, 0, 0, :actor, :actor);
+           EXCEPTION
+             WHEN DUP_VAL_ON_INDEX THEN NULL;
+           END;`,
+          { company_code: context.companyCode, city: values.city, actor },
+        );
+      }
       const result = await QueryExecutor.executeRawQuery(
         update
           ? `UPDATE ${table} SET ${keys.map((key) => `${key} = :${key}`).join(", ")},
