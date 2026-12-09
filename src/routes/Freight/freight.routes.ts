@@ -1,3 +1,4 @@
+import multer from "multer";
 import * as express from "express";
 import passport from "passport";
 import { Router } from "express";
@@ -64,6 +65,35 @@ import {
   frtJobSave,
 } from "../../controllers/Freight/freightJobProcedures";
 import {
+  trkUserNav,
+  trkShipmentList,
+  trkShipmentGet,
+  trkShipmentInit,
+  trkTaskUpdate,
+  trkContainerOffload,
+  trkCheckCompletion,
+  trkCfsCreate,
+  trkDashboard,
+  trkNotificationList,
+  trkNotificationMarkRead,
+  trkProQueueList,
+  trkProTaskSave,
+  trkDcStationList,
+  trkDcContainerUpdate,
+  trkAdminCcList,
+  trkAdminCcSave,
+  trkAdminCcDelete,
+  trkAdminDailyReportGet,
+  trkAdminDailyReportSave,
+  trkAdminDailyReportTrigger,
+  trkWorkflowConfigGet,
+  trkWorkflowConfigSave,
+  trkSmartDocumentParse,
+  trkSmartJobCreate,
+  trkAiDetectPdfSplits,
+  trkPdfBundleSplit,
+} from "../../controllers/Freight/freightTrackerProcedures";
+import {
   frtPacklistDelete,
   frtPacklistDimList,
   frtPacklistDimSave,
@@ -123,6 +153,7 @@ import {
 import { getCompanyLogoDirect } from "../../controllers/Freight/companyLogo.controller";
 
 const router = express.Router();
+const smartDocUpload = multer({ storage: multer.memoryStorage() });
 router.use(tenantMiddleware);
 router.use(tenantContextMiddleware);
 router.use(enforceFreightRequestIdentity);
@@ -175,6 +206,35 @@ router.post("/job/list", frtJobList);
 router.post("/job/get", frtJobGet);
 router.post("/job/save", frtJobSave);
 router.post("/job/cancel", frtJobCancel);
+
+// ==================== SHIPMENT TRACKER (DYNAMIC WORKFLOW) ====================
+router.post("/tracker/user-nav", trkUserNav);
+router.post("/tracker/list", trkShipmentList);
+router.post("/tracker/get", trkShipmentGet);
+router.post("/tracker/init", trkShipmentInit);
+router.post("/tracker/task-update", trkTaskUpdate);
+router.post("/tracker/container-offload", trkContainerOffload);
+router.post("/tracker/check-completion", trkCheckCompletion);
+router.post("/tracker/cfs-create", trkCfsCreate);
+router.post("/tracker/dashboard", trkDashboard);
+router.post("/tracker/notifications/list", trkNotificationList);
+router.post("/tracker/notifications/mark-read", trkNotificationMarkRead);
+router.post("/tracker/pro-queue/list", trkProQueueList);
+router.post("/tracker/pro-queue/save", trkProTaskSave);
+router.post("/tracker/dc-station/list", trkDcStationList);
+router.post("/tracker/dc-station/update-container", trkDcContainerUpdate);
+router.post("/tracker/admin/cc-configs/list", trkAdminCcList);
+router.post("/tracker/admin/cc-configs/save", trkAdminCcSave);
+router.post("/tracker/admin/cc-configs/delete", trkAdminCcDelete);
+router.post("/tracker/admin/daily-report/get", trkAdminDailyReportGet);
+router.post("/tracker/admin/daily-report/save", trkAdminDailyReportSave);
+router.post("/tracker/admin/daily-report/trigger", trkAdminDailyReportTrigger);
+router.post("/tracker/admin/workflow-config/get", trkWorkflowConfigGet);
+router.post("/tracker/admin/workflow-config/save", trkWorkflowConfigSave);
+router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), trkSmartDocumentParse);
+router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), trkSmartJobCreate);
+router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), trkAiDetectPdfSplits);
+router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), trkPdfBundleSplit);
 router.post("/tax/categories", frtTaxCategoryList);
 router.post("/tax/components", frtTaxComponentList);
 
@@ -253,8 +313,17 @@ router.post(
   proc_build_dynamic_del_FREIGHT
 );
 
+// Live Milestones & Tracking Endpoints
+router.post("/tracker/user-nav", trkUserNav);
+router.post("/tracker/list", trkShipmentList);
+router.post("/tracker/get", trkShipmentGet);
+router.post("/tracker/init", trkShipmentInit);
+router.post("/tracker/task-update", trkTaskUpdate);
+router.post("/tracker/container-offload", trkContainerOffload);
+router.post("/tracker/check-completion", trkCheckCompletion);
+router.post("/tracker/cfs-create", trkCfsCreate);
 
- export default router;
+export default router;
 
 function forceRfqType(req: Request, _res: Response, next: NextFunction) {
   req.body = { ...(req.body || {}), enquiry_type: "RFQ" };
