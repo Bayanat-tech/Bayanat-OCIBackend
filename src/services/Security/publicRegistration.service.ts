@@ -132,11 +132,17 @@ export class PublicRegistrationService {
           WHEN MATCHED THEN UPDATE SET TOKEN_HASH=:hash,PAYLOAD=:payload,TENANT_ID=:tenant,COMPANY_CODE=:company,EXPIRES_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)+INTERVAL '1' DAY,UPDATED_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)
           WHEN NOT MATCHED THEN INSERT(EMAIL,TOKEN_HASH,PAYLOAD,TENANT_ID,COMPANY_CODE,STATE,EXPIRES_AT) VALUES(:adminEmail,:hash,:payload,:tenant,:company,'PENDING',CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)+INTERVAL '1' DAY)`,{adminEmail,hash:digest(token),payload:JSON.stringify(payload),tenant:config.tenant,company});
         await CompanyCodes.save(c,adminEmail,config.tenant,allocation);
+        const link=new URL('/register/verify',appUrl);link.hash=token;
+        try {
+          await sendRegistrationMail(adminEmail,'Verify your Bayanat company registration',`Hello ${username},\n\nVerify your email and choose your admin password:\n${link}\n\nCompany: ${name} (${payload.publicCompanyCode})\nAdmin login: ${loginid}\nModules: ${quote.modules.join(', ')}\nBilling will be configured separately by Bayanat. No invoice is created at registration.\nYour seven-day trial starts only after administrator approval and company setup. Sign-in is blocked until approval. Payment is recorded by Bayanat billing; this email does not collect payments. This link expires in 24 hours.\n\nIf you did not request this registration, ignore this email.`);
+        } catch (mailError) {
+          const err = mailError as {code?:string;responseCode?:number;message?:string};
+          console.error('[registration] Verification email failed', {code: err?.code, responseCode: err?.responseCode, message: err?.message});
+          throw new PlatformError('Verification email could not be sent right now. Please try again in a moment.', 503);
+        }
         await c.commit();
       }catch(e:any){await c.rollback();if([54,30006].includes(e?.errorNum))throw new PlatformError('Registration is busy. Please try again in a moment.',429);throw e;}
     });
-    const link=new URL('/register/verify',appUrl);link.hash=token;
-    await sendRegistrationMail(adminEmail,'Verify your Bayanat company registration',`Hello ${username},\n\nVerify your email and choose your admin password:\n${link}\n\nCompany: ${name} (${payload.publicCompanyCode})\nAdmin login: ${loginid}\nModules: ${quote.modules.join(', ')}\nBilling will be configured separately by Bayanat. No invoice is created at registration.\nYour seven-day trial starts only after administrator approval and company setup. Sign-in is blocked until approval. Payment is recorded by Bayanat billing; this email does not collect payments. This link expires in 24 hours.\n\nIf you did not request this registration, ignore this email.`);
     return {publicCompanyCode:payload.publicCompanyCode,message:'Check your admin email to verify your company and set your password. The link expires in 24 hours.'};
   }
   static async complete(input:any) {
