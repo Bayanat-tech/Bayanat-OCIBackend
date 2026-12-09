@@ -87,6 +87,40 @@ export class UserHistoryService {
     });
   }
 
+  static async clearPending(actor: string, tenant: string) {
+    const access = await Platform.getAccess(actor);
+    const login = actor.trim().toLowerCase();
+    if (!access || !((login === 'prodadmin' && access.scope === 'ALL') || (login === 'qaadmin' && access.scope === 'SCOPED'))) {
+      throw new PlatformError('User history is restricted to PRODADMIN and QAADMIN', 403);
+    }
+    if (tenant !== 'all') await this.authorize(actor, tenant);
+
+    return Platform.root(async c => {
+      try {
+        const binds: any = {};
+        let filter = `STATE='PENDING'`;
+        if (tenant !== 'all') {
+          filter += ` AND TENANT_ID=:tenant`;
+          binds.tenant = tenant;
+        } else if (access.scope === 'SCOPED') {
+          const allowed = access.tenants.filter(t => t !== 'root');
+          if (!allowed.length) return { deleted: 0 };
+          filter += ` AND (${allowed.map((t, i) => { binds[`t${i}`] = t; return `TENANT_ID=:t${i}`; }).join(' OR ')})`;
+        }
+        const countRes = await read(c, `SELECT COUNT(*) CNT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE ${filter}`, binds);
+        const count = Number(countRes[0]?.CNT || 0);
+        if (!count) return { deleted: 0 };
+        await c.execute(`DELETE FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE ${filter}`, binds);
+        await Platform.audit(actor, tenant === 'all' ? 'root' : tenant, '', 'DELETE', 'USER_HISTORY_CLEAR_PENDING', { deleted: count }, c);
+        await c.commit();
+        return { deleted: count };
+      } catch (e) {
+        await c.rollback();
+        throw e;
+      }
+    });
+  }
+
   static async removeSignup(actor: string, tenant: string, signupId: number) {
     await this.authorize(actor, tenant);
     if (!Number.isSafeInteger(signupId) || signupId < 1) {
