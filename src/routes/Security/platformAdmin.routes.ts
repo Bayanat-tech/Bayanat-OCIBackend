@@ -1,4 +1,5 @@
 import {CompanyHistoryService} from '../../services/Security/companyHistory.service';
+import {UserHistoryService} from '../../services/Security/userHistory.service';
 import {RegistrationReviewService} from '../../services/Security/registrationReview.service';
 import {CompanyDeletionService} from '../../services/Security/companyDeletion.service';
 import { Router } from "express";
@@ -39,6 +40,9 @@ const handle =
   };
 router.get('/:tenant/company-history',handle(req=>CompanyHistoryService.list(req.user.loginid,req.params.tenant,req.query)));
 router.get('/:tenant/company-history/:id',handle(req=>CompanyHistoryService.detail(req.user.loginid,req.params.tenant,Number(req.params.id))));
+router.get('/:tenant/user-history',handle(req=>UserHistoryService.list(req.user.loginid,req.params.tenant,req.query)));
+router.delete('/:tenant/user-history/signups/:id',handle(req=>UserHistoryService.removeSignup(req.user.loginid,req.params.tenant,Number(req.params.id))));
+router.delete('/:tenant/user-history/users',handle(req=>UserHistoryService.removeUser(req.user.loginid,req.params.tenant,req.body)));
 router.post('/:tenant/companies/:company/deletion-preview',handle(req=>CompanyDeletionService.preview(req.user.loginid,req.params.tenant,req.params.company)));
 router.delete('/:tenant/companies/:company',handle(req=>CompanyDeletionService.remove(req.user.loginid,req.params.tenant,req.params.company,req.body)));
 router.get('/:tenant/module-editor',handle(req=>PlatformAdminService.moduleEditorRows(req.user.loginid,req.params.tenant)));
