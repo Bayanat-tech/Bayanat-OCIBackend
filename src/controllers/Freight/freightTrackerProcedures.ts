@@ -183,12 +183,14 @@ export async function resolveCustomerScope(
              ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
             AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
           WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
-            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
-            AND ROWNUM = 1`,
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
         { loginid: loginId, comp: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
-      roleDesc = String((roleRes.rows as any[])?.[0]?.ROLE_ID || "").toLowerCase().trim();
+      roleDesc = ((roleRes.rows as any[]) || [])
+        .map((row) => String(row?.ROLE_ID || "").toLowerCase().trim())
+        .filter(Boolean)
+        .join(" ");
     } catch {
       // Ignore if role master is unmapped
     }
@@ -361,14 +363,15 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
              ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
             AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
           WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
-            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
-            AND ROWNUM = 1`,
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
         { loginid: loginId || "", comp: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
-      const rRow: any = (userRoleRes.rows as any[])?.[0];
-      if (rRow?.ROLE_ID) {
-        userRole = String(rRow.ROLE_ID).toUpperCase().trim();
+      const roles = ((userRoleRes.rows as any[]) || [])
+        .map((r) => String(r?.ROLE_ID || "").toUpperCase().trim())
+        .filter(Boolean);
+      if (roles.length > 0) {
+        userRole = roles.join(" ");
       }
     } catch {
       // Fallback if role master mapping is not used for this user
@@ -399,23 +402,49 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     } else if (customerScope.isCustomer) {
       userTeam = "CUSTOMER";
     } else {
-      // Deduce from active tracker module permissions
-      const hasFfd = userPermsMap.get(539)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ffd")?.SSEARCH === "Y";
-      const hasPro = userPermsMap.get(540)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/permit")?.SSEARCH === "Y";
-      const hasBayan = userPermsMap.get(541)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/bayan")?.SSEARCH === "Y";
-      const hasLine = userPermsMap.get(542)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/do")?.SSEARCH === "Y";
-      const hasCcro = userPermsMap.get(543)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ccro")?.SSEARCH === "Y";
-      const hasTransport = userPermsMap.get(544)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/transport")?.SSEARCH === "Y";
-      const hasDc = userPermsMap.get(545)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/dc")?.SSEARCH === "Y";
+      // Deduce from active tracker module permissions (prefer explicit write permissions SSAVE/SMODIFY first)
+      const canWriteStage = (serial: number, path: string) => {
+        const p = userPermsMap.get(serial) || userPermsMap.get(path);
+        return p?.SSAVE === "Y" || p?.SMODIFY === "Y";
+      };
+      const canViewStage = (serial: number, path: string) => {
+        const p = userPermsMap.get(serial) || userPermsMap.get(path);
+        return p?.SSEARCH === "Y";
+      };
 
-      if (hasPro && !hasFfd && !hasBayan && !hasTransport && !hasDc) userTeam = "PRO";
-      else if (hasBayan && !hasFfd && !hasTransport && !hasDc) userTeam = "BAYAN";
-      else if (hasLine && !hasFfd && !hasTransport && !hasDc) userTeam = "LINE";
-      else if (hasCcro && !hasFfd && !hasTransport && !hasDc) userTeam = "CCRO";
-      else if (hasTransport && !hasFfd && !hasDc) userTeam = "TRANSPORT";
-      else if (hasDc && !hasFfd && !hasTransport) userTeam = "DC";
-      else if (hasFfd) userTeam = "FFD";
-      else userTeam = "ADMIN";
+      const wFfd = canWriteStage(539, "freight/tracker/ffd");
+      const wPro = canWriteStage(540, "freight/tracker/permit");
+      const wBayan = canWriteStage(541, "freight/tracker/bayan");
+      const wLine = canWriteStage(542, "freight/tracker/do");
+      const wCcro = canWriteStage(543, "freight/tracker/ccro");
+      const wTransport = canWriteStage(544, "freight/tracker/transport");
+      const wDc = canWriteStage(545, "freight/tracker/dc");
+
+      if (wPro && !wFfd) userTeam = "PRO";
+      else if (wBayan && !wFfd) userTeam = "BAYAN";
+      else if (wLine && !wFfd) userTeam = "LINE";
+      else if (wCcro && !wFfd) userTeam = "CCRO";
+      else if (wTransport && !wFfd) userTeam = "TRANSPORT";
+      else if (wDc && !wFfd) userTeam = "DC";
+      else if (wFfd) userTeam = "FFD";
+      else {
+        const hasFfd = canViewStage(539, "freight/tracker/ffd");
+        const hasPro = canViewStage(540, "freight/tracker/permit");
+        const hasBayan = canViewStage(541, "freight/tracker/bayan");
+        const hasLine = canViewStage(542, "freight/tracker/do");
+        const hasCcro = canViewStage(543, "freight/tracker/ccro");
+        const hasTransport = canViewStage(544, "freight/tracker/transport");
+        const hasDc = canViewStage(545, "freight/tracker/dc");
+
+        if (hasPro && !hasFfd && !hasBayan && !hasTransport && !hasDc) userTeam = "PRO";
+        else if (hasBayan && !hasFfd && !hasTransport && !hasDc) userTeam = "BAYAN";
+        else if (hasLine && !hasFfd && !hasTransport && !hasDc) userTeam = "LINE";
+        else if (hasCcro && !hasFfd && !hasTransport && !hasDc) userTeam = "CCRO";
+        else if (hasTransport && !hasFfd && !hasDc) userTeam = "TRANSPORT";
+        else if (hasDc && !hasFfd && !hasTransport) userTeam = "DC";
+        else if (hasFfd) userTeam = "FFD";
+        else userTeam = "ADMIN";
+      }
     }
 
     // Step C.3: Workspace Tabs, Dashboard Tabs & Stage Scoping
