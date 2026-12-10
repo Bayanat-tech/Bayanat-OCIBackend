@@ -1464,7 +1464,8 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
                  OR (h.doc_type NOT IN ('PI', 'PO', 'SI', 'SV', 'IV'))
                )
                AND (TRIM(d.inv_no) = TRIM(h.doc_no) OR (h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(h.ref_no))) 
-               AND NVL(d.indicator_origin, 'N') = 'N'
+               AND (NVL(d.indicator_origin, 'N') = 'N' OR d.doc_type IN ('CN', 'DN'))
+               AND NOT (d.doc_type = h.doc_type AND d.doc_no = h.doc_no)
                AND (:exclude_doc_no IS NULL OR d.doc_no <> :exclude_doc_no)
            ), 0) AS lcur_paid_amount
          FROM TR_AC_HEADER h
@@ -1590,8 +1591,8 @@ export const getInvoiceOutstandingBalances = async (req: RequestWithUser, res: R
              MAX(inv.doc_no) AS doc_no,
              MAX(NVL(h.ref_no, NVL(h.ref_doc_no, ''))) AS ref_no,
              MAX(NVL(h.canceled, 'N')) AS canceled,
-             NVL(ABS(MAX(CASE WHEN inv.indicator_origin = 'Y' THEN NVL(inv.lcur_amount, inv.amount_origin) ELSE 0 END)), 0) AS original_amount,
-             NVL(SUM(CASE WHEN NVL(inv.indicator_origin, 'N') IN ('N', NULL) THEN ABS(inv.lcur_amount) ELSE 0 END), 0) AS paid_amount
+             NVL(ABS(MAX(CASE WHEN inv.indicator_origin = 'Y' AND inv.doc_type NOT IN ('CN', 'DN') THEN NVL(inv.lcur_amount, inv.amount_origin) ELSE 0 END)), 0) AS original_amount,
+             NVL(SUM(CASE WHEN NVL(inv.indicator_origin, 'N') = 'N' OR inv.doc_type IN ('CN', 'DN') THEN ABS(inv.lcur_amount) ELSE 0 END), 0) AS paid_amount
            FROM TR_AC_INVDETAIL inv
            LEFT JOIN TR_AC_HEADER h
              ON h.company_code = inv.company_code
@@ -3057,11 +3058,12 @@ export const cancelDocument = async (req: RequestWithUser, res: Response): Promi
           AND NVL(pay_h.canceled, 'N') = 'N'
          JOIN TR_AC_HEADER inv_h
            ON inv_h.company_code = d.company_code
-          AND (d.inv_no = inv_h.doc_no OR (inv_h.ref_no IS NOT NULL AND d.inv_no = inv_h.ref_no))
+          AND (TRIM(d.inv_no) = TRIM(inv_h.doc_no) OR (inv_h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(inv_h.ref_no)))
          WHERE inv_h.company_code = :cc
            AND inv_h.doc_no       = :dn
            AND inv_h.doc_type     = :dt
-           AND NVL(d.indicator_origin, 'N') = 'N'
+           AND (NVL(d.indicator_origin, 'N') = 'N' OR d.doc_type IN ('CN', 'DN'))
+           AND NOT (d.doc_type = inv_h.doc_type AND d.doc_no = inv_h.doc_no)
            AND NVL(d.lcur_amount, 0) <> 0`,
         { cc: req.user.company_code, dn: docNo, dt: docType },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
