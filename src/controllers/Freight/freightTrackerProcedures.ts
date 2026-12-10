@@ -183,12 +183,14 @@ export async function resolveCustomerScope(
              ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
             AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
           WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
-            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
-            AND ROWNUM = 1`,
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
         { loginid: loginId, comp: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
-      roleDesc = String((roleRes.rows as any[])?.[0]?.ROLE_ID || "").toLowerCase().trim();
+      roleDesc = ((roleRes.rows as any[]) || [])
+        .map((row) => String(row?.ROLE_ID || "").toLowerCase().trim())
+        .filter(Boolean)
+        .join(" ");
     } catch {
       // Ignore if role master is unmapped
     }
@@ -361,14 +363,15 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
              ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
             AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
           WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
-            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
-            AND ROWNUM = 1`,
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
         { loginid: loginId || "", comp: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
-      const rRow: any = (userRoleRes.rows as any[])?.[0];
-      if (rRow?.ROLE_ID) {
-        userRole = String(rRow.ROLE_ID).toUpperCase().trim();
+      const roles = ((userRoleRes.rows as any[]) || [])
+        .map((r) => String(r?.ROLE_ID || "").toUpperCase().trim())
+        .filter(Boolean);
+      if (roles.length > 0) {
+        userRole = roles.join(" ");
       }
     } catch {
       // Fallback if role master mapping is not used for this user
@@ -399,23 +402,49 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     } else if (customerScope.isCustomer) {
       userTeam = "CUSTOMER";
     } else {
-      // Deduce from active tracker module permissions
-      const hasFfd = userPermsMap.get(539)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ffd")?.SSEARCH === "Y";
-      const hasPro = userPermsMap.get(540)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/permit")?.SSEARCH === "Y";
-      const hasBayan = userPermsMap.get(541)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/bayan")?.SSEARCH === "Y";
-      const hasLine = userPermsMap.get(542)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/do")?.SSEARCH === "Y";
-      const hasCcro = userPermsMap.get(543)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ccro")?.SSEARCH === "Y";
-      const hasTransport = userPermsMap.get(544)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/transport")?.SSEARCH === "Y";
-      const hasDc = userPermsMap.get(545)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/dc")?.SSEARCH === "Y";
+      // Deduce from active tracker module permissions (prefer explicit write permissions SSAVE/SMODIFY first)
+      const canWriteStage = (serial: number, path: string) => {
+        const p = userPermsMap.get(serial) || userPermsMap.get(path);
+        return p?.SSAVE === "Y" || p?.SMODIFY === "Y";
+      };
+      const canViewStage = (serial: number, path: string) => {
+        const p = userPermsMap.get(serial) || userPermsMap.get(path);
+        return p?.SSEARCH === "Y";
+      };
 
-      if (hasPro && !hasFfd && !hasBayan && !hasTransport && !hasDc) userTeam = "PRO";
-      else if (hasBayan && !hasFfd && !hasTransport && !hasDc) userTeam = "BAYAN";
-      else if (hasLine && !hasFfd && !hasTransport && !hasDc) userTeam = "LINE";
-      else if (hasCcro && !hasFfd && !hasTransport && !hasDc) userTeam = "CCRO";
-      else if (hasTransport && !hasFfd && !hasDc) userTeam = "TRANSPORT";
-      else if (hasDc && !hasFfd && !hasTransport) userTeam = "DC";
-      else if (hasFfd) userTeam = "FFD";
-      else userTeam = "ADMIN";
+      const wFfd = canWriteStage(539, "freight/tracker/ffd");
+      const wPro = canWriteStage(540, "freight/tracker/permit");
+      const wBayan = canWriteStage(541, "freight/tracker/bayan");
+      const wLine = canWriteStage(542, "freight/tracker/do");
+      const wCcro = canWriteStage(543, "freight/tracker/ccro");
+      const wTransport = canWriteStage(544, "freight/tracker/transport");
+      const wDc = canWriteStage(545, "freight/tracker/dc");
+
+      if (wPro && !wFfd) userTeam = "PRO";
+      else if (wBayan && !wFfd) userTeam = "BAYAN";
+      else if (wLine && !wFfd) userTeam = "LINE";
+      else if (wCcro && !wFfd) userTeam = "CCRO";
+      else if (wTransport && !wFfd) userTeam = "TRANSPORT";
+      else if (wDc && !wFfd) userTeam = "DC";
+      else if (wFfd) userTeam = "FFD";
+      else {
+        const hasFfd = canViewStage(539, "freight/tracker/ffd");
+        const hasPro = canViewStage(540, "freight/tracker/permit");
+        const hasBayan = canViewStage(541, "freight/tracker/bayan");
+        const hasLine = canViewStage(542, "freight/tracker/do");
+        const hasCcro = canViewStage(543, "freight/tracker/ccro");
+        const hasTransport = canViewStage(544, "freight/tracker/transport");
+        const hasDc = canViewStage(545, "freight/tracker/dc");
+
+        if (hasPro && !hasFfd && !hasBayan && !hasTransport && !hasDc) userTeam = "PRO";
+        else if (hasBayan && !hasFfd && !hasTransport && !hasDc) userTeam = "BAYAN";
+        else if (hasLine && !hasFfd && !hasTransport && !hasDc) userTeam = "LINE";
+        else if (hasCcro && !hasFfd && !hasTransport && !hasDc) userTeam = "CCRO";
+        else if (hasTransport && !hasFfd && !hasDc) userTeam = "TRANSPORT";
+        else if (hasDc && !hasFfd && !hasTransport) userTeam = "DC";
+        else if (hasFfd) userTeam = "FFD";
+        else userTeam = "ADMIN";
+      }
     }
 
     // Step C.3: Workspace Tabs, Dashboard Tabs & Stage Scoping
@@ -962,23 +991,45 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
 
     // Trigger background email notification (non-blocking)
     
-    // Insert In-App Notification (non-blocking)
+    // Insert Meaningful, Role-Clear In-App Notification (non-blocking)
     try {
-      let notifTitle = `Milestone Update: ${jobNo}`;
-      let notifMsg = `Task ${taskType} changed to ${status}`;
+      const stageMetaMap: Record<string, { label: string; next: string }> = {
+        FFD_REVIEW: { label: "L1 FFD Review", next: "L2 PRO Permits team" },
+        PRO_PERMITS: { label: "L2 PRO Permits", next: "L3 Customs Bayan team" },
+        PERMIT: { label: "L2 PRO Permits", next: "L3 Customs Bayan team" },
+        CUSTOMS_BAYAN: { label: "L3 Customs Bayan", next: "L4 Shipping Line (DO) team" },
+        BAYAN: { label: "L3 Customs Bayan", next: "L4 Shipping Line (DO) team" },
+        SHIPPING_LINE_DO: { label: "L4 Delivery Order (DO)", next: "L5 CCRO / Port Police team" },
+        DO: { label: "L4 Delivery Order (DO)", next: "L5 CCRO / Port Police team" },
+        CCRO: { label: "L5 CCRO / Port Police", next: "L6 Transport Dispatch team" },
+        TRANSPORT: { label: "L6 Transport Dispatch", next: "L7 DC Offloading team" },
+        DC_OFFLOAD: { label: "L7 DC Offloading", next: "Finance team (Service & Activities / Invoicing)" },
+        DC: { label: "L7 DC Offloading", next: "Finance team (Service & Activities / Invoicing)" },
+      };
+      const meta = stageMetaMap[String(resolvedTaskType || taskType).toUpperCase()] || {
+        label: resolvedTaskType || taskType,
+        next: "Next operational team",
+      };
+
+      let notifTitle = `Milestone Update: Job ${jobNo} (${meta.label})`;
+      let notifMsg = `${meta.label} updated to ${status} by ${userId}.`;
       let notifCat = 'STAGE_ADVANCED';
 
       if (status === 'ON_HOLD') {
-        notifTitle = `⚠️ Milestone On Hold: ${jobNo} (${taskType})`;
-        notifMsg = `Hold placed by ${holdEntity || 'Review'}: ${holdReason || holdRemark || 'Pending resolution'}`;
+        notifTitle = `⚠️ ${meta.label} On Hold: Job ${jobNo}`;
+        notifMsg = `Hold placed by ${userId} (${holdEntity || 'Operations'}): ${holdReason || holdRemark || 'Pending resolution'}. Action required before proceeding.`;
         notifCat = 'HOLD_APPLIED';
+      } else if (isCompleted && status === 'COMPLETED') {
+        notifTitle = `✅ Delivery Completed: Job ${jobNo} (${meta.label})`;
+        notifMsg = `Completed by ${userId}. All operational milestones finished — Job ${jobNo} is ready for Finance billing & invoicing.`;
+        notifCat = 'STAGE_ADVANCED';
       } else if (status === 'COMPLETED') {
-        notifTitle = `✓ Milestone Completed: ${jobNo} (${taskType})`;
-        notifMsg = `Completed by ${userId}. Ready for next milestone.`;
+        notifTitle = `✓ ${meta.label} Completed: Job ${jobNo}`;
+        notifMsg = `Completed by ${userId}. Handed over to ${meta.next}.`;
         notifCat = 'STAGE_ADVANCED';
       } else if (releaseRemark) {
-        notifTitle = `🔓 Hold Released: ${jobNo} (${taskType})`;
-        notifMsg = `Hold on ${taskType} resolved: "${releaseRemark}"`;
+        notifTitle = `🔓 ${meta.label} Hold Released: Job ${jobNo}`;
+        notifMsg = `Hold resolved by ${userId}: "${releaseRemark}". ${meta.label} is now active again.`;
         notifCat = 'HOLD_RELEASED';
       }
 
@@ -1352,10 +1403,10 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     const configuredLastLevel = Number((approverCfgRes.rows as any[])?.[0]?.LAST_LEVEL || 7);
 
     const stageRes = await connection.execute(
-      `SELECT CURRENT_STAGE, NVL(CURRENT_LEVEL, 1) AS CURRENT_LEVEL, COUNT(*) AS CNT
+      `SELECT CURRENT_STAGE, COUNT(*) AS CNT
          FROM TRK_SHIPMENT
         WHERE COMPANY_CODE = :comp
-        GROUP BY CURRENT_STAGE, NVL(CURRENT_LEVEL, 1)`,
+        GROUP BY CURRENT_STAGE`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
@@ -1367,14 +1418,28 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       DC_TRANSPORT: 0,
       COMPLETED: 0,
     };
-    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     for (const r of (stageRes.rows as any[]) || []) {
-      const cnt = Number(r.CNT || 0);
-      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = (stageCounts[r.CURRENT_STAGE] || 0) + cnt;
-      if (r.CURRENT_STAGE !== "COMPLETED") {
-        const lvl = Number(r.CURRENT_LEVEL || 1);
-        if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + cnt;
-      }
+      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = Number(r.CNT || 0);
+    }
+
+    const activeLevelsRes = await connection.execute(
+      `SELECT NVL(MIN(t.FLOW_LEVEL), 1) AS CURRENT_LEVEL
+         FROM TRK_SHIPMENT s
+         LEFT JOIN TRK_SHIPMENT_TASKS t
+           ON t.COMPANY_CODE = s.COMPANY_CODE
+          AND t.PRIN_CODE = s.PRIN_CODE
+          AND t.JOB_NO = s.JOB_NO
+          AND t.STATUS != 'COMPLETED'
+        WHERE s.COMPANY_CODE = :comp
+          AND s.CURRENT_STAGE != 'COMPLETED'
+        GROUP BY s.COMPANY_CODE, s.PRIN_CODE, s.JOB_NO`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+    for (const r of (activeLevelsRes.rows as any[]) || []) {
+      const lvl = Number(r.CURRENT_LEVEL || 1);
+      if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + 1;
     }
 
     // 3. In-Progress Task Breakdown (supports both modern and legacy task type names)
