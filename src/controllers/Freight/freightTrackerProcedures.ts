@@ -991,23 +991,45 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
 
     // Trigger background email notification (non-blocking)
     
-    // Insert In-App Notification (non-blocking)
+    // Insert Meaningful, Role-Clear In-App Notification (non-blocking)
     try {
-      let notifTitle = `Milestone Update: ${jobNo}`;
-      let notifMsg = `Task ${taskType} changed to ${status}`;
+      const stageMetaMap: Record<string, { label: string; next: string }> = {
+        FFD_REVIEW: { label: "L1 FFD Review", next: "L2 PRO Permits team" },
+        PRO_PERMITS: { label: "L2 PRO Permits", next: "L3 Customs Bayan team" },
+        PERMIT: { label: "L2 PRO Permits", next: "L3 Customs Bayan team" },
+        CUSTOMS_BAYAN: { label: "L3 Customs Bayan", next: "L4 Shipping Line (DO) team" },
+        BAYAN: { label: "L3 Customs Bayan", next: "L4 Shipping Line (DO) team" },
+        SHIPPING_LINE_DO: { label: "L4 Delivery Order (DO)", next: "L5 CCRO / Port Police team" },
+        DO: { label: "L4 Delivery Order (DO)", next: "L5 CCRO / Port Police team" },
+        CCRO: { label: "L5 CCRO / Port Police", next: "L6 Transport Dispatch team" },
+        TRANSPORT: { label: "L6 Transport Dispatch", next: "L7 DC Offloading team" },
+        DC_OFFLOAD: { label: "L7 DC Offloading", next: "Finance team (Service & Activities / Invoicing)" },
+        DC: { label: "L7 DC Offloading", next: "Finance team (Service & Activities / Invoicing)" },
+      };
+      const meta = stageMetaMap[String(resolvedTaskType || taskType).toUpperCase()] || {
+        label: resolvedTaskType || taskType,
+        next: "Next operational team",
+      };
+
+      let notifTitle = `Milestone Update: Job ${jobNo} (${meta.label})`;
+      let notifMsg = `${meta.label} updated to ${status} by ${userId}.`;
       let notifCat = 'STAGE_ADVANCED';
 
       if (status === 'ON_HOLD') {
-        notifTitle = `⚠️ Milestone On Hold: ${jobNo} (${taskType})`;
-        notifMsg = `Hold placed by ${holdEntity || 'Review'}: ${holdReason || holdRemark || 'Pending resolution'}`;
+        notifTitle = `⚠️ ${meta.label} On Hold: Job ${jobNo}`;
+        notifMsg = `Hold placed by ${userId} (${holdEntity || 'Operations'}): ${holdReason || holdRemark || 'Pending resolution'}. Action required before proceeding.`;
         notifCat = 'HOLD_APPLIED';
+      } else if (isCompleted && status === 'COMPLETED') {
+        notifTitle = `✅ Delivery Completed: Job ${jobNo} (${meta.label})`;
+        notifMsg = `Completed by ${userId}. All operational milestones finished — Job ${jobNo} is ready for Finance billing & invoicing.`;
+        notifCat = 'STAGE_ADVANCED';
       } else if (status === 'COMPLETED') {
-        notifTitle = `✓ Milestone Completed: ${jobNo} (${taskType})`;
-        notifMsg = `Completed by ${userId}. Ready for next milestone.`;
+        notifTitle = `✓ ${meta.label} Completed: Job ${jobNo}`;
+        notifMsg = `Completed by ${userId}. Handed over to ${meta.next}.`;
         notifCat = 'STAGE_ADVANCED';
       } else if (releaseRemark) {
-        notifTitle = `🔓 Hold Released: ${jobNo} (${taskType})`;
-        notifMsg = `Hold on ${taskType} resolved: "${releaseRemark}"`;
+        notifTitle = `🔓 ${meta.label} Hold Released: Job ${jobNo}`;
+        notifMsg = `Hold resolved by ${userId}: "${releaseRemark}". ${meta.label} is now active again.`;
         notifCat = 'HOLD_RELEASED';
       }
 
@@ -1381,10 +1403,10 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     const configuredLastLevel = Number((approverCfgRes.rows as any[])?.[0]?.LAST_LEVEL || 7);
 
     const stageRes = await connection.execute(
-      `SELECT CURRENT_STAGE, NVL(CURRENT_LEVEL, 1) AS CURRENT_LEVEL, COUNT(*) AS CNT
+      `SELECT CURRENT_STAGE, COUNT(*) AS CNT
          FROM TRK_SHIPMENT
         WHERE COMPANY_CODE = :comp
-        GROUP BY CURRENT_STAGE, NVL(CURRENT_LEVEL, 1)`,
+        GROUP BY CURRENT_STAGE`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
@@ -1396,14 +1418,28 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       DC_TRANSPORT: 0,
       COMPLETED: 0,
     };
-    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     for (const r of (stageRes.rows as any[]) || []) {
-      const cnt = Number(r.CNT || 0);
-      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = (stageCounts[r.CURRENT_STAGE] || 0) + cnt;
-      if (r.CURRENT_STAGE !== "COMPLETED") {
-        const lvl = Number(r.CURRENT_LEVEL || 1);
-        if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + cnt;
-      }
+      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = Number(r.CNT || 0);
+    }
+
+    const activeLevelsRes = await connection.execute(
+      `SELECT NVL(MIN(t.FLOW_LEVEL), 1) AS CURRENT_LEVEL
+         FROM TRK_SHIPMENT s
+         LEFT JOIN TRK_SHIPMENT_TASKS t
+           ON t.COMPANY_CODE = s.COMPANY_CODE
+          AND t.PRIN_CODE = s.PRIN_CODE
+          AND t.JOB_NO = s.JOB_NO
+          AND t.STATUS != 'COMPLETED'
+        WHERE s.COMPANY_CODE = :comp
+          AND s.CURRENT_STAGE != 'COMPLETED'
+        GROUP BY s.COMPANY_CODE, s.PRIN_CODE, s.JOB_NO`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+    for (const r of (activeLevelsRes.rows as any[]) || []) {
+      const lvl = Number(r.CURRENT_LEVEL || 1);
+      if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + 1;
     }
 
     // 3. In-Progress Task Breakdown (supports both modern and legacy task type names)
