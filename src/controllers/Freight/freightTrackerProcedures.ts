@@ -962,6 +962,63 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
     );
 
     // Optional metadata synchronizations
+    if (taskType === "FFD_REVIEW") {
+      const ppoDate = req.body.planned_pull_out ? toDate(req.body.planned_pull_out) : null;
+      const isDry = req.body.is_dry === "Y" ? "Y" : req.body.is_dry === "N" ? "N" : null;
+      const isImp = req.body.is_important === "Y" ? "Y" : req.body.is_important === "N" ? "N" : null;
+      if (ppoDate || isDry || isImp) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT
+                SET PLANNED_PULL_OUT = NVL(:ppo, PLANNED_PULL_OUT),
+                    IS_DRY = NVL(:is_dry, IS_DRY),
+                    IS_IMPORTANT = NVL(:is_imp, IS_IMPORTANT),
+                    UPDATED_DT = SYSDATE
+              WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { ppo: ppoDate, is_dry: isDry, is_imp: isImp, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch (ffdErr) {
+          console.warn("[trkTaskUpdate] FFD metadata sync notice:", ffdErr);
+        }
+      }
+    }
+
+    if ((taskType === "CUSTOMS_BAYAN" || taskType === "BAYAN") && (req.body.bayan_no || req.body.bayan_date || req.body.customs_release_status)) {
+      const bNo = req.body.bayan_no ? String(req.body.bayan_no).trim() : null;
+      const bDate = req.body.bayan_date ? toDate(req.body.bayan_date) : null;
+      const cStat = req.body.customs_release_status ? String(req.body.customs_release_status).trim() : null;
+      try {
+        await connection.execute(
+          `UPDATE TRK_SHIPMENT
+              SET BAYAN_NO = NVL(:bno, BAYAN_NO),
+                  BAYAN_DATE = NVL(:bdate, BAYAN_DATE),
+                  CUSTOMS_RELEASE_STATUS = NVL(:cstat, CUSTOMS_RELEASE_STATUS),
+                  UPDATED_DT = SYSDATE
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+          { bno: bNo, bdate: bDate, cstat: cStat, comp: companyCode, prin: prinCode, job: jobNo },
+          { autoCommit: true }
+        );
+      } catch (bynErr) {
+        console.warn("[trkTaskUpdate] Bayan metadata sync notice:", bynErr);
+      }
+    }
+
+    if ((taskType === "DC_OFFLOAD" || taskType === "DC") && req.body.dc_remark) {
+      try {
+        await connection.execute(
+          `UPDATE TRK_SHIPMENT
+              SET DC_REMARK = :dcrem,
+                  UPDATED_DT = SYSDATE
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+          { dcrem: String(req.body.dc_remark).trim().slice(0, 1000), comp: companyCode, prin: prinCode, job: jobNo },
+          { autoCommit: true }
+        );
+      } catch (dcErr) {
+        console.warn("[trkTaskUpdate] DC remark sync notice:", dcErr);
+      }
+    }
+
     if ((taskType === "SHIPPING_LINE_DO" || taskType === "DO") && req.body.do_validity_date) {
       const doDate = toDate(req.body.do_validity_date);
       if (doDate) {
