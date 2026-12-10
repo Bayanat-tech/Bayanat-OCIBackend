@@ -21,10 +21,38 @@ import {updateConsolidateCancelFlag} from "../controllers/HR/updConsolidateCance
 import { generateAbsentMemoDaily } from "../controllers/HR/absentmemo";
 import { insUpdAbsentMemo } from "../controllers/HR/insUpdAbsentMemo";
 import { insUpdLeaveEntitlement } from "../controllers/HR/insUpdLeaveEntitlement";
+import multer from "multer";
+import {
+  uploadEmployeeDocument,
+  getEmployeeDocuments,
+  updateEmployeeDocument,
+  deleteEmployeeDocument,
+} from "../controllers/HR/emp_document_hr.controller";
 // Initialize the Express router
 const router = express.Router();
 
 console.log("HR Routes Loaded");
+
+// ---- Employee documents (visa, civil id, PAN, aadhaar, ...) ----
+const empDocAuth = [passport.authenticate("jwt", { session: false }), tenantContextMiddleware, checkUserAuthorization];
+
+const empDocUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+}).single("file");
+
+// Turns multer errors (e.g. file too large) into a clean 400 instead of a 500
+const handleEmpDocUpload = (req: any, res: any, next: any) =>
+  empDocUpload(req, res, (err: any) => {
+    if (!err) return next();
+    const message = err.code === "LIMIT_FILE_SIZE" ? "Select a PDF, PNG or JPEG document up to 5 MB." : "Invalid file upload.";
+    return res.status(400).json({ success: false, message });
+  });
+
+router.post("/employee-document", ...empDocAuth, handleEmpDocUpload, uploadEmployeeDocument);        // /api/hr/employee-document
+router.get("/employee-document", ...empDocAuth, getEmployeeDocuments);                               // ?employeeId=10001&docType=VISA
+router.put("/employee-document/:documentId", ...empDocAuth, handleEmpDocUpload, updateEmployeeDocument);
+router.delete("/employee-document/:documentId", ...empDocAuth, deleteEmployeeDocument);
 
 const workflowAuth = [passport.authenticate('jwt', { session: false }), tenantContextMiddleware, checkUserAuthorization];
 router.post('/workflow/leaveRequestFlow', ...workflowAuth, leaveRequestFlow); // /api/hr/workflow/leaveRequestFlow

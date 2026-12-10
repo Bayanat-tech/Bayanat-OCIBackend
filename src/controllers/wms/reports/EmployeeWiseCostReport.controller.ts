@@ -136,7 +136,7 @@ const EXTRA_CSS = `
 `;
 const FONT_LINK = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">`;
 
-// Body Renderer (Matches the screenshot exactly)
+// Body Renderer
 function renderBody(rows: ReportRow[], filtersHtml = "", params: any): string {
   const heading = `
     ${FONT_LINK}
@@ -161,8 +161,7 @@ function renderBody(rows: ReportRow[], filtersHtml = "", params: any): string {
   const headRow1 = `
     <tr>
       <th rowspan="2" class="num-head" style="width: 40px;">Sl No.</th>
-      <th rowspan="2" style="width: 90px;">Employee Code</th>
-      <th rowspan="2" style="width: 250px;">Employee Name</th>
+      <th rowspan="2" style="width: 300px;">Employee</th>
       <th rowspan="2" class="num-head">Gross Pay</th>
       <th colspan="2" class="num-head center">Gratuity</th>
       <th colspan="2" class="num-head center">PASI</th>
@@ -171,7 +170,7 @@ function renderBody(rows: ReportRow[], filtersHtml = "", params: any): string {
       <th rowspan="2" class="num-head">Total Cost</th>
     </tr>
   `;
-  
+
   const headRow2 = `
     <tr>
       <th class="num-head">Unit</th><th class="num-head">Amnt</th>
@@ -187,38 +186,43 @@ function renderBody(rows: ReportRow[], filtersHtml = "", params: any): string {
 
   rows.forEach((r) => {
     const groupKey = `${r.div_name || ""} - ${r.dept_name || ""} - ${r.desg_name || ""}`;
-    
+
     if (groupKey !== currentGroup) {
       currentGroup = groupKey;
       slNo = 1;
       bodyRows += `
         <tr class="group-header-row">
-          <td colspan="13" style="background: #f1f5f9; font-weight: bold; color: #00378c; padding: 8px; text-transform: uppercase;">
+          <td colspan="12" style="background: #f1f5f9; font-weight: bold; color: #00378c; padding: 8px; text-transform: uppercase;">
             ${escapeHtml(groupKey)}
           </td>
         </tr>
       `;
     }
 
+    // Single column: "CODE - NAME"
+    const empLabel = [r.employee_code, r.employee_name]
+      .filter((v) => text(v).trim() !== "")
+      .map(escapeHtml)
+      .join(" - ");
+
     bodyRows += `
       <tr>
         <td class="num">${slNo++}</td>
-        <td>${escapeHtml(r.employee_code)}</td>
-        <td>${escapeHtml(r.employee_name)}</td>
+        <td>${empLabel}</td>
         <td class="num">${fmtAmount(Number(r.gross_pay) || 0)}</td>
-        
+
         <td class="num">${r.gratuity_unit || "0.00"}</td>
         <td class="num">${fmtAmount(Number(r.gratuity_amt) || 0)}</td>
-        
+
         <td class="num">${r.pasi_unit || "0.00"}</td>
         <td class="num">${fmtAmount(Number(r.pasi_amt) || 0)}</td>
-        
+
         <td class="num">${r.al_unit || "0.00"}</td>
         <td class="num">${fmtAmount(Number(r.al_amt) || 0)}</td>
-        
+
         <td class="num">${r.airfare_unit || "0.00"}</td>
         <td class="num">${fmtAmount(Number(r.airfare_amt) || 0)}</td>
-        
+
         <td class="num" style="font-weight: bold;">${fmtAmount(Number(r.total_cost) || 0)}</td>
       </tr>
     `;
@@ -240,7 +244,7 @@ export const getHrEmployeeWiseCostHtml = async (req: RequestWithUser, res: Respo
     const params = parseParams(req);
     const rows = await loadData(req);
     const headerHtml = await reportHeader({ company_code: params.companyCode, req });
-    
+
     const filtersHtml = reportAppliedFilters([
       { label: "Division", value: [params.divCode] },
       { label: "Department", value: [params.deptCode] },

@@ -1,4 +1,5 @@
 import { startNotificationEmailScheduler } from "./notificationEmail.scheduler";
+import { startFreightTrackerScheduler } from "./freightTracker.scheduler";
 import { startCompanyBillingScheduler } from "./companyBilling.scheduler";
 
 export async function startSchedulers(): Promise<void> {
@@ -13,6 +14,8 @@ export async function startSchedulers(): Promise<void> {
     startNotificationEmailScheduler();
     startCompanyBillingScheduler();
     console.log("NotificationEmailScheduler initialized");
+    startFreightTrackerScheduler();
+    console.log("FreightTrackerScheduler initialized");
     console.log("All schedulers started");
   } catch (error) {
     console.error("Failed to start schedulers:", error);

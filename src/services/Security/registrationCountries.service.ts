@@ -2,6 +2,7 @@ import oracledb from 'oracledb';
 import isoCountries from 'i18n-iso-countries';
 import {getCountries,getCountryCallingCode,parsePhoneNumberFromString,CountryCode} from 'libphonenumber-js';
 import {PlatformAdminService as Platform,PlatformError} from './platformAdmin.service';
+import {RegistrationFieldError} from './registrationLimits.service';
 isoCountries.registerLocale(require('i18n-iso-countries/langs/en.json'));
 const phoneCountries=new Set<string>(getCountries());
 export type RegistrationCountry={code:string;name:string;iso2:string|null;dialCode:string|null};
@@ -24,11 +25,14 @@ export function registrationContact(input:any,countries:RegistrationCountry[]) {
   const code=String(input.country||'').trim();
   if(!code)throw new PlatformError('Choose your company country before continuing');
   if(code&&!countries.some(country=>country.code===code))throw new PlatformError('Choose a country from the list');
-  const raw=String(input.phone||'').trim();
+  const raw=String(input.phone??input.mobile??'').trim().replace(/\s+/g,' ');
   if(!raw)return {country:code,phone:''};
+  const digits=raw.replace(/\D/g,'');
+  if(!/^[+\d\s().-]+$/.test(raw)||digits.length<5||digits.length>20||Buffer.byteLength(raw,'utf8')>25){
+    throw new RegistrationFieldError('phone','Enter a valid contact number (5 to 20 digits, up to 25 characters)');
+  }
   const phoneCountry=String(input.phoneCountry||countries.find(country=>country.code===code)?.iso2||'').toUpperCase();
-  if(!countries.some(country=>country.iso2===phoneCountry))throw new PlatformError('Choose a calling country for the contact number');
-  const parsed=parsePhoneNumberFromString(raw,phoneCountry as CountryCode);
-  if(!parsed?.isValid()||parsed.countryCallingCode!==getCountryCallingCode(phoneCountry as CountryCode))throw new PlatformError('Enter a valid contact number for the selected calling code');
-  return {country:code,phone:String(parsed.number)};
+  const parsed=phoneCountry&&phoneCountries.has(phoneCountry)?parsePhoneNumberFromString(raw,phoneCountry as CountryCode):undefined;
+  const formatted=parsed?.isValid()&&Buffer.byteLength(String(parsed.number),'utf8')<=25?String(parsed.number):raw;
+  return {country:code,phone:formatted};
 }
