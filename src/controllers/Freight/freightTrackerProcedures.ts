@@ -460,44 +460,49 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
 
     switch (userTeam) {
       case "PRO":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 2;
         allowedDashboardTabs = ["pro-queue", "tracker"];
         defaultDashboardTab = "pro-queue";
         break;
       case "BAYAN":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 3;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "LINE":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 4;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "CCRO":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 5;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "TRANSPORT":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 6;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "DC":
-        // DC warehouse receives cargo: can inspect packlist in read-only mode to verify packages/weights
-        allowedWorkspaceTabs = ["tracking", "packlist", "documents"];
-        readOnlyWorkspaceTabs = ["packlist"];
+        // DC warehouse receives cargo: can inspect job & packlist in read-only mode
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 7;
         allowedDashboardTabs = ["dc-station", "tracker"];
@@ -764,6 +769,33 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
     if (header) {
       header.DOC_REF = header.DOC_REF || header.BL_NUMBER;
       header.BL_NUMBER = header.BL_NUMBER || header.DOC_REF;
+      // Ensure all stage metadata fields (including PLANNED_PULL_OUT, DC_REMARK, etc.) are hydrated from TRK_SHIPMENT
+      try {
+        const metaRes = await connection.execute(
+          `SELECT PLANNED_PULL_OUT, IS_DRY, IS_IMPORTANT, PERMIT_REF, PERMIT_NOT_REQUIRED,
+                  BAYAN_NO, BAYAN_DATE, CUSTOMS_RELEASE_STATUS, DO_VALIDITY_DATE, DC_REMARK
+             FROM TRK_SHIPMENT
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job
+            FETCH FIRST 1 ROWS ONLY`,
+          { comp: companyCode, prin: prinCode, job: jobNo },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const meta: any = (metaRes.rows as any[])?.[0];
+        if (meta) {
+          header.PLANNED_PULL_OUT = header.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT ?? null;
+          header.IS_DRY = header.IS_DRY ?? meta.IS_DRY ?? null;
+          header.IS_IMPORTANT = header.IS_IMPORTANT ?? meta.IS_IMPORTANT ?? null;
+          header.PERMIT_REF = header.PERMIT_REF ?? meta.PERMIT_REF ?? null;
+          header.PERMIT_NOT_REQUIRED = header.PERMIT_NOT_REQUIRED ?? meta.PERMIT_NOT_REQUIRED ?? null;
+          header.BAYAN_NO = header.BAYAN_NO ?? meta.BAYAN_NO ?? null;
+          header.BAYAN_DATE = header.BAYAN_DATE ?? meta.BAYAN_DATE ?? null;
+          header.CUSTOMS_RELEASE_STATUS = header.CUSTOMS_RELEASE_STATUS ?? meta.CUSTOMS_RELEASE_STATUS ?? null;
+          header.DO_VALIDITY_DATE = header.DO_VALIDITY_DATE ?? meta.DO_VALIDITY_DATE ?? null;
+          header.DC_REMARK = header.DC_REMARK ?? meta.DC_REMARK ?? null;
+        }
+      } catch {
+        // Non-blocking fallback if a column differs
+      }
     }
 
     const normalizedContainers = (containerRows || []).map((c: any) => ({
@@ -2841,7 +2873,18 @@ function value(input: unknown) {
 function toDate(input: unknown) {
   if (!input) return null;
   if (input instanceof Date) return input;
-  const date = new Date(String(input));
+  const str = String(input).trim();
+  if (!str) return null;
+  // Handle DD/MM/YYYY or DD-MM-YYYY
+  const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const parsed = new Date(year, month - 1, day);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const date = new Date(str);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
