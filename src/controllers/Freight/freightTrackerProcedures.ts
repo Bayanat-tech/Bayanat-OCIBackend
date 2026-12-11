@@ -808,6 +808,16 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
     const onHoldTasks = taskRows.filter((t: any) => t.STATUS === "ON_HOLD").length;
     const progressPercent = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
+    if (header) {
+      header.OVERALL_STATUS =
+        header.OVERALL_STATUS ||
+        (header.CURRENT_STAGE === "COMPLETED" || (totalTasks > 0 && completedTasks === totalTasks)
+          ? "COMPLETED"
+          : onHoldTasks > 0
+            ? "ON_HOLD"
+            : "IN_PROGRESS");
+    }
+
     res.json({
       success: true,
       data: {
@@ -998,7 +1008,7 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
         try {
           await connection.execute(
             `UPDATE TRK_SHIPMENT
-                SET PLANNED_PULL_OUT = NVL(:ppo, PLANNED_PULL_OUT),
+                SET PULL_OUT_DATE = NVL(:ppo, PULL_OUT_DATE),
                     IS_DRY = NVL(:is_dry, IS_DRY),
                     IS_IMPORTANT = NVL(:is_imp, IS_IMPORTANT),
                     UPDATED_DT = SYSDATE
@@ -1006,8 +1016,21 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
             { ppo: ppoDate, is_dry: isDry, is_imp: isImp, comp: companyCode, prin: prinCode, job: jobNo },
             { autoCommit: true }
           );
-        } catch (ffdErr) {
-          console.warn("[trkTaskUpdate] FFD metadata sync notice:", ffdErr);
+        } catch {
+          try {
+            await connection.execute(
+              `UPDATE TRK_SHIPMENT
+                  SET PLANNED_PULL_OUT = NVL(:ppo, PLANNED_PULL_OUT),
+                      IS_DRY = NVL(:is_dry, IS_DRY),
+                      IS_IMPORTANT = NVL(:is_imp, IS_IMPORTANT),
+                      UPDATED_DT = SYSDATE
+                WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+              { ppo: ppoDate, is_dry: isDry, is_imp: isImp, comp: companyCode, prin: prinCode, job: jobNo },
+              { autoCommit: true }
+            );
+          } catch (ffdErr) {
+            console.warn("[trkTaskUpdate] FFD metadata sync notice:", ffdErr);
+          }
         }
       }
     }
