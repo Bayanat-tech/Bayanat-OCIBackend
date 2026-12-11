@@ -769,11 +769,10 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
     if (header) {
       header.DOC_REF = header.DOC_REF || header.BL_NUMBER;
       header.BL_NUMBER = header.BL_NUMBER || header.DOC_REF;
-      // Ensure all stage metadata fields (including PLANNED_PULL_OUT, DC_REMARK, etc.) are hydrated from TRK_SHIPMENT
+      // Ensure all stage metadata fields on TRK_SHIPMENT (PLANNED_PULL_OUT, IS_DRY, IS_IMPORTANT, etc.) are hydrated
       try {
         const metaRes = await connection.execute(
-          `SELECT PLANNED_PULL_OUT, IS_DRY, IS_IMPORTANT, PERMIT_REF, PERMIT_NOT_REQUIRED,
-                  BAYAN_NO, BAYAN_DATE, CUSTOMS_RELEASE_STATUS, DO_VALIDITY_DATE, DC_REMARK
+          `SELECT *
              FROM TRK_SHIPMENT
             WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job
             FETCH FIRST 1 ROWS ONLY`,
@@ -782,19 +781,16 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
         );
         const meta: any = (metaRes.rows as any[])?.[0];
         if (meta) {
-          header.PLANNED_PULL_OUT = header.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT ?? null;
-          header.IS_DRY = header.IS_DRY ?? meta.IS_DRY ?? null;
-          header.IS_IMPORTANT = header.IS_IMPORTANT ?? meta.IS_IMPORTANT ?? null;
-          header.PERMIT_REF = header.PERMIT_REF ?? meta.PERMIT_REF ?? null;
-          header.PERMIT_NOT_REQUIRED = header.PERMIT_NOT_REQUIRED ?? meta.PERMIT_NOT_REQUIRED ?? null;
-          header.BAYAN_NO = header.BAYAN_NO ?? meta.BAYAN_NO ?? null;
-          header.BAYAN_DATE = header.BAYAN_DATE ?? meta.BAYAN_DATE ?? null;
-          header.CUSTOMS_RELEASE_STATUS = header.CUSTOMS_RELEASE_STATUS ?? meta.CUSTOMS_RELEASE_STATUS ?? null;
-          header.DO_VALIDITY_DATE = header.DO_VALIDITY_DATE ?? meta.DO_VALIDITY_DATE ?? null;
-          header.DC_REMARK = header.DC_REMARK ?? meta.DC_REMARK ?? null;
+          for (const [k, v] of Object.entries(meta)) {
+            if (header[k] === undefined || header[k] === null || header[k] === "") {
+              header[k] = v;
+            }
+          }
+          header.PLANNED_PULL_OUT = header.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT_DATE ?? meta.PULL_OUT_DATE ?? null;
+          header.BAYAN_NO = header.BAYAN_NO ?? meta.BAYAN_NO ?? meta.EXPORT_BAYAN_NO ?? null;
         }
       } catch {
-        // Non-blocking fallback if a column differs
+        // Non-blocking fallback
       }
     }
 
@@ -1020,19 +1016,40 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
       const bNo = req.body.bayan_no ? String(req.body.bayan_no).trim() : null;
       const bDate = req.body.bayan_date ? toDate(req.body.bayan_date) : null;
       const cStat = req.body.customs_release_status ? String(req.body.customs_release_status).trim() : null;
-      try {
-        await connection.execute(
-          `UPDATE TRK_SHIPMENT
-              SET BAYAN_NO = NVL(:bno, BAYAN_NO),
-                  BAYAN_DATE = NVL(:bdate, BAYAN_DATE),
-                  CUSTOMS_RELEASE_STATUS = NVL(:cstat, CUSTOMS_RELEASE_STATUS),
-                  UPDATED_DT = SYSDATE
-            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
-          { bno: bNo, bdate: bDate, cstat: cStat, comp: companyCode, prin: prinCode, job: jobNo },
-          { autoCommit: true }
-        );
-      } catch (bynErr) {
-        console.warn("[trkTaskUpdate] Bayan metadata sync notice:", bynErr);
+      if (bNo) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT SET EXPORT_BAYAN_NO = :bno, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { bno: bNo, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch {
+          try {
+            await connection.execute(
+              `UPDATE TRK_SHIPMENT SET BAYAN_NO = :bno, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+              { bno: bNo, comp: companyCode, prin: prinCode, job: jobNo },
+              { autoCommit: true }
+            );
+          } catch { /* ignore */ }
+        }
+      }
+      if (cStat) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT SET CUSTOMS_RELEASE_STATUS = :cstat, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { cstat: cStat, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch { /* ignore */ }
+      }
+      if (bDate) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT SET BAYAN_DATE = :bdate, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { bdate: bDate, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch { /* ignore */ }
       }
     }
 
