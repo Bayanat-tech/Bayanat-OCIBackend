@@ -792,15 +792,63 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
       } catch {
         // Non-blocking fallback
       }
+
+      // Hydrate DC_REMARK from TRK_SHIPMENT_EVENTS if TRK_SHIPMENT lacks DC_REMARK column
+      if (!header.DC_REMARK) {
+        const dcEv = (eventRows || []).find((ev: any) => String(ev.EVENT_TYPE || "").toUpperCase() === "DC_REMARK" && ev.REMARK);
+        if (dcEv) {
+          header.DC_REMARK = dcEv.REMARK;
+        }
+      }
     }
 
-    const normalizedContainers = (containerRows || []).map((c: any) => ({
-      ...c,
-      CONTAINER_NO: c.CONTAINER_NO || c.CONTAINER_NUMBER,
-      CONTAINER_NUMBER: c.CONTAINER_NUMBER || c.CONTAINER_NO,
-      TRUCK_PLATE: c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER,
-      TRUCK_PLATE_NUMBER: c.TRUCK_PLATE_NUMBER || c.TRUCK_PLATE,
-    }));
+    // Fallback: if TRK_CONTAINERS is empty, fetch from TF_CONTAINER_DET (Pack List) and sync into TRK_CONTAINERS
+    let effectiveContainers = containerRows || [];
+    if (effectiveContainers.length === 0) {
+      try {
+        const detRes = await connection.execute(
+          `SELECT CONTAINER_NO, SEAL_NO, CONTN_TYPE
+             FROM TF_CONTAINER_DET
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+          { comp: companyCode, prin: prinCode, job: jobNo },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const detRows = (detRes.rows as any[]) || [];
+        for (const d of detRows) {
+          const cNo = String(d.CONTAINER_NO || "").trim();
+          if (!cNo) continue;
+          try {
+            await connection.execute(
+              `INSERT INTO TRK_CONTAINERS (CONTAINER_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, CONTAINER_NUMBER, SEAL_NO, STATUS, CREATED_DT)
+               VALUES (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :cno, :seal, 'PENDING', SYSDATE)`,
+              { comp: companyCode, prin: prinCode, job: jobNo, cno: cNo, seal: d.SEAL_NO || null },
+              { autoCommit: true }
+            );
+          } catch { /* ignore duplicate */ }
+        }
+        if (detRows.length > 0) {
+          const reFetch = await connection.execute(
+            `SELECT * FROM TRK_CONTAINERS WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job ORDER BY CREATED_DT`,
+            { comp: companyCode, prin: prinCode, job: jobNo },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+          );
+          effectiveContainers = (reFetch.rows as any[]) || [];
+        }
+      } catch { /* non-blocking fallback */ }
+    }
+
+    const normalizedContainers = effectiveContainers.map((c: any) => {
+      const trRemark = String(c.TRANSPORT_REMARK || "");
+      const parsedPhone = trRemark.startsWith("Phone:") ? trRemark.replace(/^Phone:\s*/i, "").trim() : "";
+      return {
+        ...c,
+        CONTAINER_NO: c.CONTAINER_NO || c.CONTAINER_NUMBER,
+        CONTAINER_NUMBER: c.CONTAINER_NUMBER || c.CONTAINER_NO,
+        TRUCK_PLATE: c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER,
+        TRUCK_PLATE_NUMBER: c.TRUCK_PLATE_NUMBER || c.TRUCK_PLATE,
+        DRIVER_PHONE: c.DRIVER_PHONE || parsedPhone || null,
+      };
+    });
 
     // Calculate progress statistics
     const totalTasks = taskRows.length;
@@ -966,6 +1014,36 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
       }
     }
 
+    // Sequential workflow gate: block completing a stage if any earlier stage is ON_HOLD or incomplete
+    if (status === "COMPLETED") {
+      try {
+        const seqRes = await connection.execute(
+          `SELECT FLOW_LEVEL, TASK_TYPE, STATUS
+             FROM TRK_SHIPMENT_TASKS
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job
+            ORDER BY FLOW_LEVEL ASC`,
+          { comp: companyCode, prin: prinCode, job: jobNo },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const allTasks = (seqRes.rows as any[]) || [];
+        const targetTask = allTasks.find((t) => String(t.TASK_TYPE || "").toUpperCase() === String(resolvedTaskType).toUpperCase());
+        if (targetTask) {
+          const blocking = allTasks.find(
+            (t) => Number(t.FLOW_LEVEL) < Number(targetTask.FLOW_LEVEL) && String(t.STATUS || "").toUpperCase() !== "COMPLETED"
+          );
+          if (blocking) {
+            res.status(400).json({
+              success: false,
+              message: `Cannot complete ${resolvedTaskType}: previous stage '${blocking.TASK_TYPE}' (Level ${blocking.FLOW_LEVEL}) is currently ${blocking.STATUS}. Complete or release the previous stage first.`,
+            });
+            return;
+          }
+        }
+      } catch (seqErr) {
+        console.warn("[trkTaskUpdate] Sequential check notice:", seqErr);
+      }
+    }
+
     // Call Procedure
     const result = await connection.execute(
       `BEGIN
@@ -1077,17 +1155,28 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
     }
 
     if ((taskType === "DC_OFFLOAD" || taskType === "DC") && req.body.dc_remark) {
+      const dcRem = String(req.body.dc_remark).trim().slice(0, 1000);
       try {
         await connection.execute(
           `UPDATE TRK_SHIPMENT
               SET DC_REMARK = :dcrem,
                   UPDATED_DT = SYSDATE
             WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
-          { dcrem: String(req.body.dc_remark).trim().slice(0, 1000), comp: companyCode, prin: prinCode, job: jobNo },
+          { dcrem: dcRem, comp: companyCode, prin: prinCode, job: jobNo },
           { autoCommit: true }
         );
-      } catch (dcErr) {
-        console.warn("[trkTaskUpdate] DC remark sync notice:", dcErr);
+      } catch {
+        // Fallback: TRK_SHIPMENT may not have DC_REMARK column; persist in TRK_SHIPMENT_EVENTS
+      }
+      try {
+        await connection.execute(
+          `INSERT INTO TRK_SHIPMENT_EVENTS (EVENT_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, EVENT_TYPE, STAGE_FROM, STAGE_TO, ACTOR_ID, REMARK, CREATED_DT)
+           VALUES (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, 'DC_REMARK', 'DC_OFFLOAD', 'DC_OFFLOAD', :actor, :rem, SYSDATE)`,
+          { comp: companyCode, prin: prinCode, job: jobNo, actor: userId, rem: dcRem },
+          { autoCommit: true }
+        );
+      } catch (dcEvErr) {
+        console.warn("[trkTaskUpdate] DC remark event sync notice:", dcEvErr);
       }
     }
 
@@ -1890,7 +1979,11 @@ export const trkProTaskSave = async (req: Request, res: Response): Promise<void>
 
 export const trkDcContainerUpdate = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
-    const containerId = value(req.body.container_id ?? req.body.CONTAINER_ID);
+    let containerId = value(req.body.container_id ?? req.body.CONTAINER_ID);
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code);
+    const prinCode = value(req.body.prin_code ?? req.body.PRIN_CODE);
+    const jobNo = value(req.body.job_no ?? req.body.JOB_NO);
+    const containerNo = value(req.body.container_no ?? req.body.container_number ?? req.body.CONTAINER_NO ?? req.body.CONTAINER_NUMBER);
     const rawStatus = value(req.body.status ?? req.body.STATUS);
     let status = rawStatus;
     if (rawStatus === "IN_TRANSIT" || rawStatus === "ASSIGNED" || rawStatus === "BREAKDOWN") {
@@ -1902,14 +1995,53 @@ export const trkDcContainerUpdate = async (req: Request, res: Response): Promise
     } else if (rawStatus && !["PENDING", "ARRIVED", "PULLED_OUT", "OFFLOADED", "RETURNED"].includes(rawStatus)) {
       status = "PENDING";
     }
-    const truckPlate = value(req.body.truck_plate_number ?? req.body.TRUCK_PLATE_NUMBER);
+    const truckPlate = value(req.body.truck_plate_number ?? req.body.TRUCK_PLATE_NUMBER ?? req.body.truck_plate ?? req.body.TRUCK_PLATE);
     const driverName = value(req.body.driver_name ?? req.body.DRIVER_NAME);
+    const driverPhone = value(req.body.driver_phone ?? req.body.DRIVER_PHONE);
     const dcRemark = value(req.body.dc_remark ?? req.body.DC_REMARK);
+    const transportRemark = value(req.body.transport_remark ?? req.body.TRANSPORT_REMARK) || (driverPhone ? `Phone: ${driverPhone}` : null);
     const arrived = req.body.arrived === true || req.body.arrived === "Y";
 
-    if (!containerId) {
-      res.status(400).json({ success: false, message: 'container_id is required' });
+    if (!containerId && !(companyCode && prinCode && jobNo && containerNo)) {
+      res.status(400).json({ success: false, message: "container_id or (company_code, prin_code, job_no, container_no) is required" });
       return;
+    }
+
+    if (!containerId && companyCode && prinCode && jobNo && containerNo) {
+      const existing = await connection.execute(
+        `SELECT CONTAINER_ID FROM TRK_CONTAINERS
+          WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND UPPER(CONTAINER_NUMBER) = UPPER(:cno)
+          FETCH FIRST 1 ROWS ONLY`,
+        { comp: companyCode, prin: prinCode, job: jobNo, cno: containerNo },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      containerId = (existing.rows as any[])?.[0]?.CONTAINER_ID || null;
+
+      if (!containerId) {
+        await connection.execute(
+          `INSERT INTO TRK_CONTAINERS (
+             CONTAINER_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, CONTAINER_NUMBER,
+             STATUS, TRUCK_PLATE_NUMBER, DRIVER_NAME, TRANSPORT_REMARK, DC_REMARK, CREATED_DT, UPDATED_DT
+           ) VALUES (
+             RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :cno,
+             :st, :tp, :dn, :trem, :rem, SYSDATE, SYSDATE
+           )`,
+          {
+            comp: companyCode,
+            prin: prinCode,
+            job: jobNo,
+            cno: containerNo,
+            st: status || "PULLED_OUT",
+            tp: truckPlate || null,
+            dn: driverName || null,
+            trem: transportRemark || null,
+            rem: dcRemark || null,
+          },
+          { autoCommit: true }
+        );
+        res.json({ success: true, message: "Container & truck allocation created successfully" });
+        return;
+      }
     }
 
     let sql = `
@@ -1917,20 +2049,22 @@ export const trkDcContainerUpdate = async (req: Request, res: Response): Promise
          SET STATUS = NVL(:st, STATUS),
              TRUCK_PLATE_NUMBER = NVL(:tp, TRUCK_PLATE_NUMBER),
              DRIVER_NAME = NVL(:dn, DRIVER_NAME),
-             DC_REMARK = NVL(:rem, DC_REMARK)
+             TRANSPORT_REMARK = NVL(:trem, TRANSPORT_REMARK),
+             DC_REMARK = NVL(:rem, DC_REMARK),
+             UPDATED_DT = SYSDATE
     `;
     if (arrived) {
-      sql += ', ARRIVED_AT = NVL(ARRIVED_AT, SYSDATE)';
+      sql += ", ARRIVED_AT = NVL(ARRIVED_AT, SYSDATE)";
     }
-    sql += ' WHERE CONTAINER_ID = :cid';
+    sql += " WHERE CONTAINER_ID = :cid";
 
     await connection.execute(
       sql,
-      { st: status, tp: truckPlate, dn: driverName, rem: dcRemark, cid: containerId },
+      { st: status, tp: truckPlate, dn: driverName, trem: transportRemark, rem: dcRemark, cid: containerId },
       { autoCommit: true }
     );
 
-    res.json({ success: true, message: 'Container details updated successfully' });
+    res.json({ success: true, message: "Container details updated successfully" });
   });
 };
 
