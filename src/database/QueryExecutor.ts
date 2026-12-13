@@ -97,22 +97,16 @@ export class QueryExecutor {
     tenantConfig: any;
   } | null> {
     // Use central connection to get user from SEC_LOGIN
-    const { oracleDb } = require("./connection");
+    const { AuthService } = require("../services/auth.service");
     
     console.log(`[QueryExecutor.getUserWithTenant] STEP 1: Getting user for email: ${email}...`);
-    const userResult = await oracleDb.query(
-      `SELECT * FROM SEC_LOGINTEST
-       WHERE (EMAIL_ID = :email OR LOGINID = :email) 
-         AND ACTIVE_FLAG = 'Y'`,
-      { email }
-    );
+    const user = await AuthService.findRootUserByIdentifier(email);
 
-    if (!userResult.rows || userResult.rows.length === 0) {
+    if (!user) {
       console.log(`[QueryExecutor.getUserWithTenant] ❌ User not found: ${email}`);
       return null;
     }
 
-    const user = userResult.rows[0];
     console.log(`[QueryExecutor.getUserWithTenant] ✅ User found: ${user.LOGINID}`);
 
     console.log(`[QueryExecutor.getUserWithTenant] STEP 2: Getting tenant for user...`);

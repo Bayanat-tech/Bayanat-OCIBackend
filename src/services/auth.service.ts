@@ -7,6 +7,7 @@ import { User } from "../entity/User";
 import { QueryExecutor } from "../database/QueryExecutor";
 import { oracleDb } from "../database/connection";
 import { TenantManager } from "../database/TenantManager";
+import {singleRootIdentity,AccountIdentityError} from './authIdentity';
 
 const ROOT_SCHEMA = "CUSTOMERS";
 
@@ -23,17 +24,13 @@ export class AuthService {
   static async findRootUserByIdentifier(identifier: string, includeInactive = false): Promise<any | null> {
     const normalizedIdentifier = String(identifier || "").trim();
     if (!normalizedIdentifier) return null;
+    if(normalizedIdentifier.includes('@'))return this.findRootUserByEmail(normalizedIdentifier,includeInactive);
 
     console.log(`[AuthService.findRootUserByIdentifier] Finding user in ${SEC_LOGINTEST_TABLE} for ${normalizedIdentifier}`);
     const result = await oracleDb.query(
       `SELECT * FROM ${SEC_LOGINTEST_TABLE}
-       WHERE (
-         LOWER(TRIM(NVL(EMAIL_ID, ''))) = LOWER(:identifier)
-         OR LOWER(TRIM(NVL(LOGINID, ''))) = LOWER(:identifier)
-         OR LOWER(TRIM(NVL(CONTACT_EMAIL, ''))) = LOWER(:identifier)
-         OR LOWER(TRIM(NVL(USERNAME, ''))) = LOWER(:identifier)
-       )
-       ${includeInactive ? "" : "AND ACTIVE_FLAG = 'Y'"}`,
+       WHERE LOWER(TRIM(LOGINID)) = LOWER(:identifier)
+       FETCH FIRST 2 ROWS ONLY`,
       { identifier: normalizedIdentifier }
     );
 
@@ -42,7 +39,7 @@ export class AuthService {
       return null;
     }
 
-    return result.rows[0];
+    return singleRootIdentity(result.rows,includeInactive);
   }
 
   static async findRootUserByEmail(email: string, includeInactive = false): Promise<any | null> {
@@ -52,11 +49,11 @@ export class AuthService {
     const result = await oracleDb.query(
       `SELECT * FROM ${SEC_LOGINTEST_TABLE}
        WHERE LOWER(TRIM(NVL(EMAIL_ID, ''))) = LOWER(:email)
-       ${includeInactive ? "" : "AND ACTIVE_FLAG = 'Y'"}`,
+       FETCH FIRST 2 ROWS ONLY`,
       { email: normalizedEmail }
     );
 
-    return result.rows?.[0] || null;
+    return singleRootIdentity(result.rows,includeInactive);
   }
 
   static async findUserByEmailOrLoginId(
@@ -123,17 +120,16 @@ export class AuthService {
   ): Promise<boolean> {
     try {
       const normalizedIdentifier = String(identifier || "").trim();
-      await oracleDb.query(
+      const account=await this.findRootUserByIdentifier(normalizedIdentifier);
+      if(!account?.ID)throw new AccountIdentityError();
+      const result=await oracleDb.query(
         `UPDATE ${SEC_LOGINTEST_TABLE}
          SET USERPASS = :hashedPassword,
              UPDATED_BY = 'system'
-         WHERE (
-           LOWER(TRIM(NVL(EMAIL_ID, ''))) = LOWER(:identifier)
-           OR LOWER(TRIM(NVL(LOGINID, ''))) = LOWER(:identifier)
-           OR LOWER(TRIM(NVL(CONTACT_EMAIL, ''))) = LOWER(:identifier)
-         )`,
-        { hashedPassword, identifier: normalizedIdentifier }
+         WHERE ID=:accountId AND LOGINID=:loginid`,
+        { hashedPassword, accountId:account.ID,loginid:account.LOGINID }
       );
+      if(result.rowsAffected!==1)throw new AccountIdentityError();
       return true;
     } catch (error) {
       console.error("Error updating password:", error);

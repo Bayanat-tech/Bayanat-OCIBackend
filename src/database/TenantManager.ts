@@ -121,8 +121,8 @@ export class TenantManager {
     try {
       console.log(`[getTenantForUser] STEP 2: Executing USER_TENANT_MAPPING query...`);
       const result = await conn.execute(
-        `SELECT TENANT_ID FROM USER_TENANT_MAPPING 
-         WHERE LOGINID = :loginid AND IS_DEFAULT = 'Y'`,
+        `SELECT TENANT_ID FROM CUSTOMERS.USER_TENANT_MAPPING
+         WHERE LOWER(TRIM(LOGINID)) = LOWER(TRIM(:loginid)) AND IS_DEFAULT = 'Y'`,
         { loginid },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
@@ -137,6 +137,7 @@ export class TenantManager {
     //     return tenantId;
     //   }
 
+      if(result.rows?.length!==1)throw new Error('Account must have exactly one default tenant mapping');
       const tenantId = (result.rows as any[])[0]?.TENANT_ID;
       console.log(`[getTenantForUser] RESULT: Found tenant for user '${loginid}': ${tenantId}`);
       return tenantId;
