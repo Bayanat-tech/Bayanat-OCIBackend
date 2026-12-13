@@ -1,5 +1,3 @@
-import {withSupportDb,identity} from '../services/supportDb';
-import {prepareSupportAccess,nativeSupportMenu} from '../services/supportSecurity.service';
 import { Request, Response, RequestHandler } from "express";
 import constants from "../helpers/constants";
 import {
@@ -20,10 +18,8 @@ import { CompanyBillingService } from "../services/Security/companyBilling.servi
 import { CompanyAccountService } from "../services/Security/companyAccount.service";
 import { PlatformAdminService, PlatformError } from "../services/Security/platformAdmin.service";
 import { oracleDb } from "../database/connection";
+import {AccountIdentityError} from '../services/authIdentity';
 
-function isPoolUnavailable(error: any): boolean {
-  return ["NJS-040", "NJS-076", "NJS-002", "NJS-065"].includes(error?.code);
-}
 
 // Update generateToken to include tenant
 export async function generateToken(userData: any): Promise<string> {
@@ -91,7 +87,6 @@ async function resolveTenantCompanyName(tenantId: string, companyCode: string): 
     const companyRow = Array.isArray(rows) ? rows[0] : null;
     return companyRow?.COMPANY_NAME || companyRow?.company_name || undefined;
   } catch (error) {
-    if (isPoolUnavailable(error)) throw error;
     console.warn(`[auth.controller] Failed to resolve company name for tenant=${tenantId}, company_code=${companyCode}:`, error);
     return undefined;
   }
@@ -259,6 +254,7 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
     });
     
     console.log(`[login] ✅ STEP 4 SUCCESS: Token generated`);
+    console.log(`[login] ✅ LOGIN SUCCESSFUL for ${user.LOGINID}`);
 
     let userDecimals = 2;
     let baseCurr = "OMR";
@@ -276,11 +272,9 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
         if (acRow.BASE_CURR_CODE) baseCurr = String(acRow.BASE_CURR_CODE).trim();
       }
     } catch (e) {
-      if (isPoolUnavailable(e)) throw e;
       console.warn("[login] Could not load MS_AC_SETUP for user:", e);
     }
 
-    console.log(`[login] LOGIN SUCCESSFUL for ${user.LOGINID}`);
     res.status(constants.STATUS_CODES.OK).json({
       success: true,
       data: { 
@@ -302,18 +296,10 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     console.error(`[login] ❌ ERROR:`, err.message);
-    if (isPoolUnavailable(err)) {
-      res.status(503).json({
-        success: false,
-        code: "TENANT_DATABASE_UNAVAILABLE",
-        message: "Your company database is busy or unavailable. Please try again shortly.",
-      });
-      return;
-    }
-    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({
+    res.status(err instanceof AccountIdentityError?err.status:constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({
       success: false,
-      message: "An error occurred",
-      error: err.message || err,
+      message: err instanceof AccountIdentityError?err.message:"An error occurred",
+      ...(err instanceof AccountIdentityError?{}:{error:err.message||err}),
     });
   }
 };
@@ -417,9 +403,6 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
     let formattedPermissions = {};
     let permissionBasedMenuTree = {};
 
-    const supportIdentity={...requestUser,loginid,tenantId,company_code:user.COMPANY_CODE};
-    try { await withSupportDb(c=>prepareSupportAccess(c,identity(supportIdentity)),true); }
-    catch(e){ console.warn('Support security setup unavailable; normal tenant menus remain available'); }
     // CRITICAL: Get user permissions from tenant
     try {
       console.log(`[me] 🔍 STEP 1: Fetching user permissions...`);
@@ -549,32 +532,6 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
       allPermissions = [];
       permissionBasedMenuTree = {};
     }
-
-    // Support is a shared application: its screen catalogue and staff grants
-    // live in the configured security tenant, while ticket data stays central.
-    try {
-      const tenantApps = (Array.isArray(permissionBasedMenuTree) ? permissionBasedMenuTree : []).filter((app: any) => !['support','btsupport'].includes(String(app.title || '').replace(/[^a-z]/gi, '').toLowerCase()));
-      permissionBasedMenuTree = tenantApps;
-      let supportRows: any[] = [];
-      try {
-        supportRows = await withSupportDb(c => nativeSupportMenu(c, identity(supportIdentity)));
-      } catch (nativeErr) {
-        console.warn('[me] nativeSupportMenu query error:', nativeErr);
-      }
-
-      if (Array.isArray(supportRows) && supportRows.length > 0) {
-        const supportTree = buildTree(supportRows, {});
-        if (supportTree.length > 0) {
-          const nonSupportTenantApps = tenantApps.filter(
-            (app: any) => !['support', 'bt support', 'bt-support'].includes(String(app.title || '').toLowerCase())
-          );
-          permissionBasedMenuTree = [...nonSupportTenantApps, ...supportTree];
-        }
-      } else {
-        // Only the central policy can add the Support application.
-        permissionBasedMenuTree = tenantApps;
-      }
-    } catch(e) { console.warn('Support menu could not load from the security catalogue', e); }
 
     // Build structured permissions for frontend
     const permissionsStructured: StructuredResult = {};

@@ -22,7 +22,6 @@ interface TenantPool {
 export class TenantManager {
   private static centralPool: oracledb.Pool | null = null;
   private static tenantPools: Map<string, TenantPool> = new Map();
-  private static pendingTenantPools: Map<string, Promise<oracledb.Pool>> = new Map();
   private static tenantConfigs: Map<string, TenantConfig> = new Map();
   private static initialized = false;
 
@@ -122,8 +121,8 @@ export class TenantManager {
     try {
       console.log(`[getTenantForUser] STEP 2: Executing USER_TENANT_MAPPING query...`);
       const result = await conn.execute(
-        `SELECT TENANT_ID FROM USER_TENANT_MAPPING 
-         WHERE UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid)) AND IS_DEFAULT = 'Y'`,
+        `SELECT TENANT_ID FROM CUSTOMERS.USER_TENANT_MAPPING
+         WHERE LOWER(TRIM(LOGINID)) = LOWER(TRIM(:loginid)) AND IS_DEFAULT = 'Y'`,
         { loginid },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
@@ -138,6 +137,7 @@ export class TenantManager {
     //     return tenantId;
     //   }
 
+      if(result.rows?.length!==1)throw new Error('Account must have exactly one default tenant mapping');
       const tenantId = (result.rows as any[])[0]?.TENANT_ID;
       console.log(`[getTenantForUser] RESULT: Found tenant for user '${loginid}': ${tenantId}`);
       return tenantId;
@@ -296,21 +296,6 @@ export class TenantManager {
   // Get or create pool for tenant
   private static async getPoolForTenant(config: TenantConfig): Promise<oracledb.Pool> {
     const poolKey = `${config.TENANT_ID}_${config.DB_USER}`;
-
-    const pending = this.pendingTenantPools.get(poolKey);
-    if (pending) return pending;
-    if (this.tenantPools.has(poolKey)) return this.tenantPools.get(poolKey)!.pool;
-
-    const creation = this.createPoolForTenant(config, poolKey);
-    this.pendingTenantPools.set(poolKey, creation);
-    try {
-      return await creation;
-    } finally {
-      this.pendingTenantPools.delete(poolKey);
-    }
-  }
-
-  private static async createPoolForTenant(config: TenantConfig, poolKey: string): Promise<oracledb.Pool> {
     
     console.log(`[getPoolForTenant] STEP 1: Checking if pool exists for: ${poolKey}...`);
     if (this.tenantPools.has(poolKey)) {
@@ -341,9 +326,6 @@ export class TenantManager {
         poolMax: 5,
         poolIncrement: 1,
         poolTimeout: 60,
-        // Bound acquisition in the driver; Promise.race would leave queued requests behind.
-        queueTimeout: 10000,
-        enableStatistics: true,
       });
 
       this.tenantPools.set(poolKey, { pool, config });
