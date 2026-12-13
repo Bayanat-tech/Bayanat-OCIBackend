@@ -4,6 +4,7 @@ import {PlatformAdminService as Platform,PlatformError} from './platformAdmin.se
 import {sendRegistrationMail} from '../../scheduler/billingEmail';
 import {registrationAppUrl} from './registrationRuntime.service';
 import {registrationCountries} from './registrationCountries.service';
+import {registrationSecurityView} from './registrationConnection.service';
 
 const options={outFormat:oracledb.OUT_FORMAT_OBJECT,fetchInfo:{PAYLOAD:{type:oracledb.STRING},CONFIG_JSON:{type:oracledb.STRING}}};
 const read=async(c:oracledb.Connection,sql:string,b:any={})=>(await c.execute<any>(sql,b,options)).rows||[];
@@ -61,7 +62,7 @@ export class RegistrationReviewService {
    const listBinds={...binds,...(['PENDING','REJECTED'].includes(status)?{status}:{}),...(search?{search:'%'+search.toLowerCase()+'%'}:{})};
    const count=Number((await read(c,`SELECT COUNT(*) CNT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE ${filter}`,listBinds))[0].CNT);
    const rows=await read(c,`SELECT r.SIGNUP_ID,r.EMAIL,r.PAYLOAD,r.TENANT_ID,r.COMPANY_CODE,r.STATE REGISTRATION_STATE,r.SETUP_STATUS,r.WELCOME_STATUS,
-    TO_CHAR(r.CREATED_AT,'YYYY-MM-DD HH24:MI') CREATED_AT,TO_CHAR(r.TRIAL_END_AT,'YYYY-MM-DD HH24:MI') TRIAL_END_AT,
+    TO_CHAR(r.CREATED_AT,'YYYY-MM-DD HH24:MI') CREATED_AT,TO_CHAR(v.REQUESTED_AT,'YYYY-MM-DD HH24:MI') SUBMITTED_AT,TO_CHAR(r.TRIAL_END_AT,'YYYY-MM-DD HH24:MI') TRIAL_END_AT,
     CASE WHEN r.STATE='COMPLETE' AND r.SETUP_STATUS='READY' AND (v.STATUS='APPROVED' OR v.STATUS IS NULL) AND r.TRIAL_END_AT IS NOT NULL
       THEN GREATEST(0,CEIL(CAST(r.TRIAL_END_AT AS DATE)-CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE))) END TRIAL_DAYS_REMAINING,
     CASE WHEN r.EXPIRES_AT<=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) THEN 'Y' ELSE 'N' END VERIFICATION_EXPIRED,
@@ -70,7 +71,7 @@ export class RegistrationReviewService {
     ORDER BY r.CREATED_AT DESC,r.SIGNUP_ID DESC OFFSET :offset ROWS FETCH NEXT 20 ROWS ONLY`,{...listBinds,offset:(page-1)*20});
    const countries=new Map<string,Awaited<ReturnType<typeof registrationCountries>>>();
    for(const tenant of new Set<string>(rows.map(row=>row.TENANT_ID)))countries.set(tenant,await registrationCountries(tenant));
-   return {metrics:metrics||{},count,page,rows:rows.map(row=>{const p=JSON.parse(row.PAYLOAD);const {PAYLOAD,...safe}=row;const country=countries.get(row.TENANT_ID)?.find(value=>value.code.toUpperCase()===String(p.country||'').trim().toUpperCase());return {...safe,publicCompanyCode:p.publicCompanyCode||row.COMPANY_CODE,companyName:p.name,adminName:p.username,loginid:p.loginid,address:p.address,address2:p.address2||'',phone:p.phone,country:p.country,countryName:country?.name||p.country,countryIso2:country?.iso2||null,modules:p.quote.modules,contacts:p.copyEmails||[]};})};
+   return {metrics:metrics||{},count,page,rows:rows.map(row=>{const p=JSON.parse(row.PAYLOAD);const {PAYLOAD,...safe}=row;const country=countries.get(row.TENANT_ID)?.find(value=>value.code.toUpperCase()===String(p.country||'').trim().toUpperCase());return {...safe,publicCompanyCode:p.publicCompanyCode||row.COMPANY_CODE,companyName:p.name,adminName:p.username,loginid:p.loginid,address:p.address,address2:p.address2||'',phone:p.phone,country:p.country,countryName:country?.name||p.country,countryIso2:country?.iso2||null,security:registrationSecurityView(p.registrationSecurity,country?.iso2),modules:p.quote.modules,contacts:p.copyEmails||[]};})};
   });
  }
  static async decide(actor:string,id:number,input:any) {
