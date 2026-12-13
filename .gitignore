@@ -6,6 +6,7 @@
 !scripts/configure-platform-admins.js
 !scripts/install-company-subscriptions.js
 /build
+/geoip
 .md
 dockerfile
 .dockerignore
