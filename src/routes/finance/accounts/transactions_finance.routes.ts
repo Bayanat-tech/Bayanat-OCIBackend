@@ -273,6 +273,10 @@ router.post('/reports/getProfitLossReport/excel', getProfitLossReportExcel);
 router.post('/reports/getPLSummaryReport/html', getPLSummaryReportHtml);
 router.post('/reports/getPLSummaryReport/excel', getPLSummaryReportExcel);
 
+
+
+
+
 // Purchase GRN Print Report Routes
 router.post('/reports/getPurchaseGrnListingReport/html', getPurchaseGrnListingReportHtml);
 router.post('/reports/getPurchaseGrnListingReport/excel', getPurchaseGrnListingReportExcel);
@@ -296,7 +300,6 @@ router.post('/reports/PR_RegisterOld_Details/html', getPrRegisterOldDetailReport
 router.post('/reports/PR_RegisterOld_Details/excel', getPrRegisterOldDetailReportExcel);
 
 
-// purchase reqest register report routes (ALMS) BTFlow Reports --->
 //Purchase Request Register Summary and Details Report Routes
 router.post('/reports/PR_Register_Summary/html', getPrRegisterSummaryReportHtml);
 router.post('/reports/PR_Register_Summary/excel', getPrRegisterSummaryReportExcel);
