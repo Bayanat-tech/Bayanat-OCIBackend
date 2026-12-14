@@ -2229,8 +2229,8 @@ export const trkAdminCcSave = async (req: Request, res: Response): Promise<void>
 
     await connection.execute(
       `INSERT INTO TRK_ALERT_CC_CONFIGS (CONFIG_ID, COMPANY_CODE, TEAM_CODE, CC_EMAIL, CREATED_BY, CREATED_DT)
-        VALUES (RAWTOHEX(SYS_GUID()), :comp, :team, :email, :uid, SYSDATE)`,
-      { comp: companyCode, team: teamCode, email: ccEmail, uid: userId },
+        VALUES (RAWTOHEX(SYS_GUID()), :comp, :team, :email, :usr, SYSDATE)`,
+      { comp: companyCode, team: teamCode, email: ccEmail, usr: userId },
       { autoCommit: true }
     );
 
@@ -2307,7 +2307,7 @@ export const trkAdminDailyReportSave = async (req: Request, res: Response): Prom
 
     await connection.execute(
       `MERGE INTO TRK_DAILY_REPORT_CONFIGS dst
-        USING (SELECT :comp AS COMPANY_CODE, :stime AS SEND_TIME, :recips AS RECIPIENT_EMAILS, :uid AS UPDATED_BY FROM DUAL) src
+        USING (SELECT :comp AS COMPANY_CODE, :stime AS SEND_TIME, :recips AS RECIPIENT_EMAILS, :usr AS UPDATED_BY FROM DUAL) src
         ON (dst.COMPANY_CODE = src.COMPANY_CODE)
         WHEN MATCHED THEN
           UPDATE SET dst.SEND_TIME = src.SEND_TIME,
@@ -2317,7 +2317,7 @@ export const trkAdminDailyReportSave = async (req: Request, res: Response): Prom
         WHEN NOT MATCHED THEN
           INSERT (CONFIG_ID, COMPANY_CODE, SEND_TIME, RECIPIENT_EMAILS, UPDATED_BY, UPDATED_DT)
           VALUES (RAWTOHEX(SYS_GUID()), src.COMPANY_CODE, src.SEND_TIME, src.RECIPIENT_EMAILS, src.UPDATED_BY, SYSDATE)`,
-      { comp: companyCode, stime: sendTime, recips: recipientEmails, uid: userId },
+      { comp: companyCode, stime: sendTime, recips: recipientEmails, usr: userId },
       { autoCommit: true }
     );
 
@@ -2337,8 +2337,8 @@ export const trkAdminDailyReportTrigger = async (req: Request, res: Response): P
     // Insert an audit event indicating manual report dispatch
     await connection.execute(
       `INSERT INTO TRK_SHIPMENT_EVENTS (EVENT_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, EVENT_TYPE, ACTOR_ID, REMARK, CREATED_DT)
-        VALUES (RAWTOHEX(SYS_GUID()), :comp, 'SYSTEM', 'REPORT', 'DAILY_REPORT_TRIGGERED', :uid, 'Manual Daily Operational Digest triggered by admin', SYSDATE)`,
-      { comp: companyCode, uid: userId },
+        VALUES (RAWTOHEX(SYS_GUID()), :comp, 'SYSTEM', 'REPORT', 'DAILY_REPORT_TRIGGERED', :usr, 'Manual Daily Operational Digest triggered by admin', SYSDATE)`,
+      { comp: companyCode, usr: userId },
       { autoCommit: true }
     );
 

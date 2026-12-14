@@ -227,6 +227,7 @@ router.post("/tracker/pro-queue/list", trkProQueueList);
 router.post("/tracker/pro-queue/save", trkProTaskSave);
 router.post("/tracker/dc-station/list", trkDcStationList);
 router.post("/tracker/dc-station/update-container", trkDcContainerUpdate);
+router.post("/tracker/dc/container-update", trkDcContainerUpdate);
 router.post("/tracker/admin/cc-configs/list", trkAdminCcList);
 router.post("/tracker/admin/cc-configs/save", trkAdminCcSave);
 router.post("/tracker/admin/cc-configs/delete", trkAdminCcDelete);
