@@ -5,7 +5,26 @@ import { getCurrentTenantId } from "../../../src/middleware/tenantContext.middle
 
 type Connection = oracledb.Connection;
 
-export const frtJobDocList = listProc("PROC_FRT_JOB_DOC_LIST", "p_result");
+export const frtJobDocList = async (req: Request, res: Response): Promise<void> => {
+  await withConnection(res, async (connection) => {
+    const result = await connection.execute(
+      `BEGIN PROC_FRT_JOB_DOC_LIST(:p_company_code, :p_prin_code, :p_job_no, :p_result); END;`,
+      {
+        p_company_code: bodyValue(req, "company_code"),
+        p_prin_code:    bodyValue(req, "prin_code"),
+        p_job_no:       bodyValue(req, "job_no"),
+        p_result:       { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
+      },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const rows = await rowsFromCursor((result.outBinds as any).p_result);
+    const normalized = (rows as any[]).map((r) => ({
+      ...r,
+      DOC_DESC: r.DOC_DESC || r.DOCUMENT_TYPE || "",
+    }));
+    res.json({ success: true, data: normalized, totalCount: normalized.length });
+  });
+};
 export const frtJobDocInit = actionProc("PROC_FRT_JOB_DOC_INIT", ["p_company_code", "p_prin_code", "p_job_no", "p_user_id"], "Job documents initialized");
 export const frtJobDocDelete = actionProc("PROC_FRT_JOB_DOC_DELETE", ["p_company_code", "p_prin_code", "p_job_no", "p_doc_nr"], "Job document deleted");
 
@@ -34,33 +53,67 @@ export const frtJobDocSave = async (req: Request, res: Response): Promise<void> 
       { autoCommit: true }
     );
 
-    // Persist DOC_DESC / DOCUMENT_TYPE for custom rows added in Documents tab (FRT_JOB_DOC_OBJ lacks DOC_DESC)
+    // Persist DOC_DESC / DOCUMENT_TYPE and auto-upsert custom documents into MS_DOCUMENTS
+    // so Init from Master on future jobs includes newly added documents + descriptions
     const comp = bodyValue(req, "company_code");
     const prin = bodyValue(req, "prin_code");
     const job = bodyValue(req, "job_no");
+    const userId = bodyValue(req, "user_id") || "SYSTEM";
+    let jobType = "IMP";
+    let transportMode = "S";
+    if (comp && prin && job) {
+      try {
+        const jobMeta = await connection.execute(
+          `SELECT NVL(JOB_TYPE, 'IMP') AS JOB_TYPE, NVL(TRANSPORT_MODE, 'S') AS TRANSPORT_MODE
+             FROM TI_JOB
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND ROWNUM = 1`,
+          { comp, prin, job },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const jm = (jobMeta.rows as any[])?.[0];
+        if (jm) {
+          jobType = String(jm.JOB_TYPE || "IMP").trim();
+          transportMode = String(jm.TRANSPORT_MODE || "S").trim();
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+
     for (const d of docs) {
       const dNr = stringValue(d.doc_nr ?? d.DOC_NR)?.slice(0, 5);
       const dDesc = stringValue(d.doc_desc ?? d.DOC_DESC ?? d.document_type ?? d.DOCUMENT_TYPE)?.slice(0, 100);
+      const dMand = stringValue(d.mandatory ?? d.MANDATORY) === "Y" ? "Y" : "N";
       if (comp && prin && job && dNr && dDesc) {
-        try {
-          await connection.execute(
-            `UPDATE TF_JOB_DOCUMENTS
-                SET DOC_DESC = NVL(:doc_desc, DOC_DESC),
-                    DOCUMENT_TYPE = NVL(DOCUMENT_TYPE, SUBSTR(:doc_desc, 1, 50))
-              WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND TRIM(DOC_NR) = TRIM(:dnr)`,
-            { doc_desc: dDesc, comp, prin, job, dnr: dNr },
-            { autoCommit: true }
-          );
-        } catch {
-          // Fallback if DOC_DESC column is not present on TF_JOB_DOCUMENTS
-          await connection.execute(
-            `UPDATE TF_JOB_DOCUMENTS
-                SET DOCUMENT_TYPE = SUBSTR(:doc_desc, 1, 50)
-              WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND TRIM(DOC_NR) = TRIM(:dnr) AND DOCUMENT_TYPE IS NULL`,
-            { doc_desc: dDesc, comp, prin, job, dnr: dNr },
-            { autoCommit: true }
-          ).catch(() => {});
-        }
+        await connection.execute(
+          `UPDATE TF_JOB_DOCUMENTS
+              SET DOCUMENT_TYPE = NVL(DOCUMENT_TYPE, SUBSTR(:doc_desc, 1, 50))
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND TRIM(DOC_NR) = TRIM(:dnr)`,
+          { doc_desc: dDesc, comp, prin, job, dnr: dNr },
+          { autoCommit: true }
+        ).catch(() => {});
+
+        await connection.execute(
+          `MERGE INTO MS_DOCUMENTS m
+           USING (SELECT TRIM(:dnr) AS DOC_NR FROM DUAL) src
+              ON (TRIM(UPPER(m.DOC_NR)) = TRIM(UPPER(src.DOC_NR)))
+            WHEN MATCHED THEN
+              UPDATE SET m.DOC_DESC = NVL(:doc_desc, m.DOC_DESC)
+            WHEN NOT MATCHED THEN
+              INSERT (DOC_NR, DOC_DESC, JOB_TYPE, TRANSPORT_MODE, MANDATORY, USER_DT, USER_ID)
+              VALUES (TRIM(:dnr), :doc_desc, :job_type, :t_mode, :mand, SYSDATE, :usr)`,
+          {
+            dnr: dNr,
+            doc_desc: dDesc,
+            job_type: jobType,
+            t_mode: transportMode,
+            mand: dMand,
+            usr: userId,
+          },
+          { autoCommit: true }
+        ).catch((err) => {
+          console.warn("[frtJobDocSave] MS_DOCUMENTS merge warning:", err?.message || err);
+        });
       }
     }
 
