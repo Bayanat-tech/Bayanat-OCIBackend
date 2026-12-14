@@ -573,10 +573,8 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     }
 
     // Dynamic Database Override from SEC_ROLE_FUNCTION_ACCESS_USER for FFD/FINANCE (operational teams stay strictly scoped)
-    if (userTeam === "FFD" || userTeam === "FINANCE") {
+    if (userTeam === "FINANCE") {
       const activitiesPerm = userPermsMap.get(591) || userPermsMap.get(499) || userPermsMap.get("freight/masters/activity") || userPermsMap.get("fms/freight_invoice/invoice");
-      const jobPerm = userPermsMap.get(280) || userPermsMap.get(282) || userPermsMap.get(284) || userPermsMap.get("freight/freight_sea/import");
-
       if (activitiesPerm) {
         if (activitiesPerm.SSEARCH === "N") {
           allowedWorkspaceTabs = allowedWorkspaceTabs.filter(t => t !== "activities");
@@ -585,6 +583,10 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
           readOnlyWorkspaceTabs.push("activities");
         }
       }
+    }
+
+    if (userTeam === "FFD" || userTeam === "FINANCE") {
+      const jobPerm = userPermsMap.get(280) || userPermsMap.get(282) || userPermsMap.get(284) || userPermsMap.get("freight/freight_sea/import");
 
       if (jobPerm) {
         if (jobPerm.SSEARCH === "N") {
@@ -814,6 +816,31 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
           }
           header.PLANNED_PULL_OUT = header.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT_DATE ?? meta.PULL_OUT_DATE ?? null;
           header.BAYAN_NO = header.BAYAN_NO ?? meta.BAYAN_NO ?? meta.EXPORT_BAYAN_NO ?? null;
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+      // Hydrate JOB_TYPE, TRANSPORT_MODE, JOB_FLAG, CUST_NAME, PRIN_NAME from TI_JOB
+      try {
+        const jobMetaRes = await connection.execute(
+          `SELECT j.JOB_TYPE, j.TRANSPORT_MODE, j.JOB_FLAG, j.CUST_CODE, j.PORT_CODE, j.DESTINATION_PORT,
+                  COALESCE(c.CUST_NAME, (SELECT MAX(c2.CUST_NAME) FROM MS_CUSTOMER c2 WHERE c2.COMPANY_CODE = j.COMPANY_CODE AND TRIM(c2.CUST_CODE) = TRIM(j.CUST_CODE))) AS CUST_NAME,
+                  p.PRIN_NAME
+             FROM TI_JOB j
+             LEFT JOIN MS_CUSTOMER c ON c.COMPANY_CODE = j.COMPANY_CODE AND c.PRIN_CODE = j.PRIN_CODE AND TRIM(c.CUST_CODE) = TRIM(j.CUST_CODE)
+             LEFT JOIN MS_PRINCIPAL p ON p.COMPANY_CODE = j.COMPANY_CODE AND p.PRIN_CODE = j.PRIN_CODE
+            WHERE j.COMPANY_CODE = :comp AND j.PRIN_CODE = :prin AND j.JOB_NO = :job
+            FETCH FIRST 1 ROWS ONLY`,
+          { comp: companyCode, prin: prinCode, job: jobNo },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const jm: any = (jobMetaRes.rows as any[])?.[0];
+        if (jm) {
+          for (const [k, v] of Object.entries(jm)) {
+            if (header[k] === undefined || header[k] === null || header[k] === "") {
+              header[k] = v;
+            }
+          }
         }
       } catch {
         // Non-blocking fallback
@@ -2202,8 +2229,8 @@ export const trkAdminCcSave = async (req: Request, res: Response): Promise<void>
 
     await connection.execute(
       `INSERT INTO TRK_ALERT_CC_CONFIGS (CONFIG_ID, COMPANY_CODE, TEAM_CODE, CC_EMAIL, CREATED_BY, CREATED_DT)
-        VALUES (RAWTOHEX(SYS_GUID()), :comp, :team, :email, :uid, SYSDATE)`,
-      { comp: companyCode, team: teamCode, email: ccEmail, uid: userId },
+        VALUES (RAWTOHEX(SYS_GUID()), :comp, :team, :email, :usr, SYSDATE)`,
+      { comp: companyCode, team: teamCode, email: ccEmail, usr: userId },
       { autoCommit: true }
     );
 
@@ -2280,7 +2307,7 @@ export const trkAdminDailyReportSave = async (req: Request, res: Response): Prom
 
     await connection.execute(
       `MERGE INTO TRK_DAILY_REPORT_CONFIGS dst
-        USING (SELECT :comp AS COMPANY_CODE, :stime AS SEND_TIME, :recips AS RECIPIENT_EMAILS, :uid AS UPDATED_BY FROM DUAL) src
+        USING (SELECT :comp AS COMPANY_CODE, :stime AS SEND_TIME, :recips AS RECIPIENT_EMAILS, :usr AS UPDATED_BY FROM DUAL) src
         ON (dst.COMPANY_CODE = src.COMPANY_CODE)
         WHEN MATCHED THEN
           UPDATE SET dst.SEND_TIME = src.SEND_TIME,
@@ -2290,7 +2317,7 @@ export const trkAdminDailyReportSave = async (req: Request, res: Response): Prom
         WHEN NOT MATCHED THEN
           INSERT (CONFIG_ID, COMPANY_CODE, SEND_TIME, RECIPIENT_EMAILS, UPDATED_BY, UPDATED_DT)
           VALUES (RAWTOHEX(SYS_GUID()), src.COMPANY_CODE, src.SEND_TIME, src.RECIPIENT_EMAILS, src.UPDATED_BY, SYSDATE)`,
-      { comp: companyCode, stime: sendTime, recips: recipientEmails, uid: userId },
+      { comp: companyCode, stime: sendTime, recips: recipientEmails, usr: userId },
       { autoCommit: true }
     );
 
@@ -2310,8 +2337,8 @@ export const trkAdminDailyReportTrigger = async (req: Request, res: Response): P
     // Insert an audit event indicating manual report dispatch
     await connection.execute(
       `INSERT INTO TRK_SHIPMENT_EVENTS (EVENT_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, EVENT_TYPE, ACTOR_ID, REMARK, CREATED_DT)
-        VALUES (RAWTOHEX(SYS_GUID()), :comp, 'SYSTEM', 'REPORT', 'DAILY_REPORT_TRIGGERED', :uid, 'Manual Daily Operational Digest triggered by admin', SYSDATE)`,
-      { comp: companyCode, uid: userId },
+        VALUES (RAWTOHEX(SYS_GUID()), :comp, 'SYSTEM', 'REPORT', 'DAILY_REPORT_TRIGGERED', :usr, 'Manual Daily Operational Digest triggered by admin', SYSDATE)`,
+      { comp: companyCode, usr: userId },
       { autoCommit: true }
     );
 
