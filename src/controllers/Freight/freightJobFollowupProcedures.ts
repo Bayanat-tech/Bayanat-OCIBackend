@@ -33,6 +33,37 @@ export const frtJobDocSave = async (req: Request, res: Response): Promise<void> 
       },
       { autoCommit: true }
     );
+
+    // Persist DOC_DESC / DOCUMENT_TYPE for custom rows added in Documents tab (FRT_JOB_DOC_OBJ lacks DOC_DESC)
+    const comp = bodyValue(req, "company_code");
+    const prin = bodyValue(req, "prin_code");
+    const job = bodyValue(req, "job_no");
+    for (const d of docs) {
+      const dNr = stringValue(d.doc_nr ?? d.DOC_NR)?.slice(0, 5);
+      const dDesc = stringValue(d.doc_desc ?? d.DOC_DESC ?? d.document_type ?? d.DOCUMENT_TYPE)?.slice(0, 100);
+      if (comp && prin && job && dNr && dDesc) {
+        try {
+          await connection.execute(
+            `UPDATE TF_JOB_DOCUMENTS
+                SET DOC_DESC = NVL(:doc_desc, DOC_DESC),
+                    DOCUMENT_TYPE = NVL(DOCUMENT_TYPE, SUBSTR(:doc_desc, 1, 50))
+              WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND TRIM(DOC_NR) = TRIM(:dnr)`,
+            { doc_desc: dDesc, comp, prin, job, dnr: dNr },
+            { autoCommit: true }
+          );
+        } catch {
+          // Fallback if DOC_DESC column is not present on TF_JOB_DOCUMENTS
+          await connection.execute(
+            `UPDATE TF_JOB_DOCUMENTS
+                SET DOCUMENT_TYPE = SUBSTR(:doc_desc, 1, 50)
+              WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND TRIM(DOC_NR) = TRIM(:dnr) AND DOCUMENT_TYPE IS NULL`,
+            { doc_desc: dDesc, comp, prin, job, dnr: dNr },
+            { autoCommit: true }
+          ).catch(() => {});
+        }
+      }
+    }
+
     res.json({ success: true, message: "Job documents saved successfully" });
   });
 };

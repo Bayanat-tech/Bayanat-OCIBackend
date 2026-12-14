@@ -204,6 +204,30 @@ export const frtAttachmentSave = async (req: Request, res: Response): Promise<vo
 
       if (companyCode && prinCode && jobNo && fileLocn) {
         if (docNr) {
+          const aliasMap: Record<string, string[]> = {
+            CI: ["CI", "00018"],
+            PL: ["PL", "00017"],
+            BL: ["BL", "DOC01", "00020", "00024"],
+            COO: ["COO", "00019"],
+            DO: ["DO", "00057"],
+            BYN: ["BYN", "00062"],
+            PRM: ["PRM", "HC"],
+            CCRO: ["CCRO"],
+            DCR: ["DCR", "DN"],
+          };
+          const normDnr = docNr.trim().toUpperCase();
+          const codes = aliasMap[normDnr] || [normDnr];
+          const codeListSql = codes.map((_, idx) => `:c${idx}`).join(", ");
+          const binds: Record<string, string> = {
+            locn: fileLocn,
+            usr: userId || "ADMIN",
+            comp: companyCode,
+            prin: prinCode,
+            job: jobNo,
+            dnr: docNr,
+          };
+          codes.forEach((c, idx) => { binds[`c${idx}`] = c; });
+
           await connection.execute(
             `UPDATE TF_JOB_DOCUMENTS
                 SET COLLECTED = 'Y',
@@ -216,8 +240,8 @@ export const frtAttachmentSave = async (req: Request, res: Response): Promise<vo
               WHERE COMPANY_CODE = :comp
                 AND PRIN_CODE = :prin
                 AND JOB_NO = :job
-                AND (DOC_NR = :dnr OR UPPER(DOCUMENT_TYPE) LIKE '%' || UPPER(:dnr) || '%')`,
-            { locn: fileLocn, usr: userId || 'ADMIN', comp: companyCode, prin: prinCode, job: jobNo, dnr: docNr },
+                AND (UPPER(TRIM(DOC_NR)) IN (${codeListSql}) OR UPPER(NVL(DOCUMENT_TYPE, '')) LIKE '%' || UPPER(:dnr) || '%')`,
+            binds,
             { autoCommit: true }
           );
         }
