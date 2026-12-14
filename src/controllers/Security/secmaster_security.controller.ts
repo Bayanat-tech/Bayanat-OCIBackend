@@ -6,6 +6,27 @@ import { secmasterSchema } from "../../validation/Security/Security.validation";
 import { SecmasterService } from "../../services/Security/secmaster.service";
 import { PlatformAdminService } from "../../services/Security/platformAdmin.service";
 import { CompanySecurityService } from "../../services/Security/companySecurity.service";
+import TenantManager from "../../database/TenantManager";
+
+async function syncUserPrinCode(loginId: unknown, prinCode: unknown) {
+  const cleanLogin = String(loginId || "").trim();
+  if (!cleanLogin) return;
+  const cleanPrin = prinCode === undefined || prinCode === null ? null : (String(prinCode).trim() || null);
+  try {
+    const central = await (TenantManager as any).getCentralConnection();
+    try {
+      await central.execute(
+        `UPDATE CUSTOMERS.SEC_LOGINTEST SET PRIN_CODE = :prin WHERE UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid))`,
+        { prin: cleanPrin, loginid: cleanLogin },
+        { autoCommit: true }
+      );
+    } finally {
+      await central.close();
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+}
 
 export class SecmasterController {
   static async createsecmaster(req: RequestWithUser, res: Response) {
@@ -15,6 +36,9 @@ export class SecmasterController {
       if (!await PlatformAdminService.getAccess(requestUser.loginid)) {
         const result = await PlatformAdminService.provisionCompanyUser(requestUser.loginid, (requestUser as any).tenantId,
           requestUser.company_code, { loginid: req.body.loginid, username: req.body.username, email: req.body.email_id, password: req.body.userpass, active: req.body.active_flag, contact: req.body.contact_no });
+        if (req.body.prin_code) {
+          await syncUserPrinCode(req.body.loginid, req.body.prin_code);
+        }
         res.json({ success: true, message: "Company user and central sign-in account created. Assign an application module and screen access before sign-in.", data: result });
         return;
       }
@@ -85,6 +109,10 @@ export class SecmasterController {
           .status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR)
           .json({ success: false, message: "Error while creating user" });
         return;
+      }
+
+      if (req.body.prin_code) {
+        await syncUserPrinCode(loginid, req.body.prin_code);
       }
 
       res.status(constants.STATUS_CODES.OK).json({
@@ -165,6 +193,10 @@ export class SecmasterController {
           .status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR)
           .json({ success: false, message: "Error while updating user" });
         return;
+      }
+
+      if (req.body.prin_code !== undefined) {
+        await syncUserPrinCode(loginid, req.body.prin_code);
       }
 
       res.status(constants.STATUS_CODES.OK).json({
