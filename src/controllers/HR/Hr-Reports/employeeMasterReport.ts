@@ -264,199 +264,157 @@ function buildSections(r: ReportRow): Section[] {
 // ─── HTML renderer ────────────────────────────────────────────────────────
 
 const EMP_PRINT_CSS = `
-  /* Title */
   .doc-title-row {
     margin: 0 0 10px 0;
-    padding-bottom: 6px;
+    padding-bottom: 5px;
     border-bottom: 2px solid ${FREIGHT_COLORS.navy};
   }
   .doc-title-row h1 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    color: ${FREIGHT_COLORS.navy};
-    text-transform: uppercase;
-  }
-
-  /* Sections */
-  .emp-sec {
-    margin-top: 14px;
-  }
-  .emp-sec:first-of-type {
-    margin-top: 6px;
-  }
-  .emp-sec-title {
-    background: ${FREIGHT_COLORS.strip};
-    color: ${FREIGHT_COLORS.navy};
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    padding: 5px 8px;
-    margin: 0 0 6px 0;
-    border-left: 4px solid ${FREIGHT_COLORS.navy};
+    color: ${FREIGHT_COLORS.navy};
   }
 
-  /* Side-by-side pair (Sponsor + Labourcard) */
-  .emp-pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  /* Summary card */
+  .emp-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     gap: 16px;
-    margin-top: 14px;
+    padding: 10px 14px;
+    border: 1px solid #d8e0ec;
+    border-left: 4px solid ${FREIGHT_COLORS.navy};
+    border-radius: 4px;
+    background: #f7f9fc;
   }
-  .emp-pair .emp-sec {
-    margin-top: 0;
+  .emp-name { font-size: 16px; font-weight: 800; color: #0f172a; }
+  .emp-sub { margin-top: 2px; font-size: 10.5px; color: #475569; }
+  .emp-meta { text-align: right; }
+  .emp-code { font-size: 12px; font-weight: 800; color: ${FREIGHT_COLORS.navy}; }
+  .emp-badge {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 2px 9px;
+    border-radius: 10px;
+    font-size: 9.5px;
+    font-weight: 700;
+    background: #dcfce7;
+    color: #166534;
   }
+  .emp-badge.off { background: #fee2e2; color: #991b1b; }
 
-  /* Rows & cells */
-  .emp-row {
+  /* Sections */
+  .emp-sec { margin-top: 14px; break-inside: avoid; }
+  .emp-sec-title {
+    padding-bottom: 4px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid ${FREIGHT_COLORS.navy};
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: ${FREIGHT_COLORS.navy};
+  }
+  .emp-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 16px;
-    row-gap: 2px;
-    margin: 0 0 3px 0;
-    min-height: 16px;
+    column-gap: 14px;
   }
-  .emp-row.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .emp-row.cols-1 { grid-template-columns: minmax(0, 1fr); }
-
-  .emp-cell {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-    font-size: 11px;
-    line-height: 1.35;
+  .emp-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .emp-field { padding: 5px 0 4px; border-bottom: 1px solid #e8edf4; }
+  .emp-field .lbl {
+    display: block;
+    font-size: 8.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
   }
-  .emp-cell .lbl {
-    flex: 0 0 auto;
-    min-width: 42%;
-    max-width: 48%;
-    text-align: right;
-    font-weight: 700;
-    color: ${FREIGHT_COLORS.label};
-  }
-  .emp-cell .val {
-    flex: 1 1 auto;
-    min-width: 0;
-    word-break: break-word;
-    color: ${FREIGHT_COLORS.text};
-  }
-  .emp-cell .val.strong {
-    font-weight: 800;
+  .emp-field .val {
+    display: block;
+    margin-top: 1px;
+    font-size: 10.5px;
+    font-weight: 600;
     color: #0f172a;
+    word-break: break-word;
   }
+  .emp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 
-  /* Subtle divider under the first (header) block */
-  .emp-sec--header {
-    padding-bottom: 8px;
-    border-bottom: 1px solid ${FREIGHT_COLORS.ruleSoft};
-    margin-bottom: 4px;
-  }
-
-  /* Empty / no-record state */
   .emp-empty {
-    border: 1px dashed ${FREIGHT_COLORS.rule};
-    background: #f8fafc;
-    text-align: center;
-    padding: 48px 24px;
     margin-top: 18px;
-    color: ${FREIGHT_COLORS.muted};
+    padding: 40px 20px;
+    border: 1px dashed #cbd5e1;
+    text-align: center;
+    color: #64748b;
     font-weight: 700;
-    font-size: 13px;
-    border-radius: 4px;
-  }
-  .emp-empty .emp-empty-icon {
-    font-size: 28px;
-    margin-bottom: 10px;
-    opacity: 0.55;
-  }
-  .emp-empty .emp-empty-msg {
-    margin: 0;
-    color: ${FREIGHT_COLORS.label};
   }
 
-  /* Screen compact */
-  @media screen {
-    .doc-title-row { margin: 0 0 6px 0; padding-bottom: 4px; }
-    .doc-title-row h1 { font-size: 12px; letter-spacing: 0.08em; }
-    .emp-sec { margin-top: 10px; }
-    .emp-sec-title { font-size: 9.5px; padding: 3px 6px; }
-    .emp-cell { font-size: 9.5px; }
-    .emp-pair { gap: 12px; margin-top: 10px; }
-    .emp-empty { padding: 32px 16px; font-size: 11px; margin-top: 12px; }
-    .emp-empty .emp-empty-icon { font-size: 22px; margin-bottom: 6px; }
-  }
-
-  /* Print polish */
+  /* Footer cut-off fix */
   @media print {
-    .doc-title-row h1 { color: #0b4ca1 !important; }
-    .emp-sec-title {
-      background: #e8f0fa !important;
-      color: #0b4ca1 !important;
-      border-left-color: #0b4ca1 !important;
-    }
-    .emp-cell .lbl { color: #475569; }
-    .emp-cell .val { color: #334155; }
-    .emp-cell .val.strong { color: #0f172a; }
-    .emp-empty {
-      background: #f8fafc !important;
-      border-color: #cbd5e1 !important;
-      color: #64748b !important;
-    }
+    .report-footer { width: auto; left: 12px; right: 12px; }
   }
 `;
 
-function renderSection(s: Section, isHeaderBlock = false): string {
-  const rowCols = (cells: Cell[]) => (s.cols === 1 ? 1 : cells.length >= 3 ? 3 : 2);
-  const rowsHtml = s.rows
-    .map((cells) => {
-      const n = rowCols(cells);
-      const inner = cells
-        .map(
-          (x) =>
-            `<div class="emp-cell">
-              <span class="lbl">${escapeHtml(x.label)}:</span>
-              <span class="val${x.strong ? " strong" : ""}">${escapeHtml(x.value)}</span>
-            </div>`
-        )
-        .join("");
-      return `<div class="emp-row cols-${n}">${inner}</div>`;
-    })
+function renderSection(s: Section, cols: 2 | 3 = 3): string {
+  const fields = s.rows
+    .reduce<Cell[]>((all, row) => all.concat(row), [])
+    // code and name are already shown in the summary card
+    .filter((x) => x.label !== "Employee Code" && x.label !== "Report Name")
+    .map(
+      (x) =>
+        `<div class="emp-field"><span class="lbl">${escapeHtml(x.label)}</span><span class="val">${
+          escapeHtml(x.value) || "—"
+        }</span></div>`
+    )
     .join("");
 
-  const extraClass = isHeaderBlock ? " emp-sec--header" : "";
-  return `<div class="emp-sec${extraClass}">${
-    s.title ? `<div class="emp-sec-title">${escapeHtml(s.title)}</div>` : ""
-  }${rowsHtml}</div>`;
+  return `<div class="emp-sec">
+    <div class="emp-sec-title">${escapeHtml(s.title || "Employment Details")}</div>
+    <div class="emp-grid cols-${cols}">${fields}</div>
+  </div>`;
 }
 
 function renderBody(sections: Section[], hasData: boolean): string {
-  let html = `
-    <div class="doc-title-row">
-      <h1>${escapeHtml(REPORT_TITLE)}</h1>
-    </div>`;
+  let html = `<div class="doc-title-row"><h1>${escapeHtml(REPORT_TITLE)}</h1></div>`;
 
   if (!hasData) {
-    html += `
-      <div class="emp-empty">
-        <div class="emp-empty-icon">—</div>
-        <p class="emp-empty-msg">${escapeHtml(NO_RECORD_MSG)}</p>
-      </div>`;
-    return html;
+    return `${html}<div class="emp-empty">${escapeHtml(NO_RECORD_MSG)}</div>`;
   }
+
+  const get = (label: string): string => {
+    for (const row of sections[0].rows) {
+      const cell = row.find((x) => x.label === label);
+      if (cell) return cell.value;
+    }
+    return "";
+  };
+
+  const status = get("Emp Status");
+  const inactive = /separat|resign|terminat/i.test(status);
+  const subTitle = [get("Designation"), get("Section")].filter(Boolean).join("  |  ");
+
+  html += `<div class="emp-card">
+    <div>
+      <div class="emp-name">${escapeHtml(get("Report Name"))}</div>
+      <div class="emp-sub">${escapeHtml(subTitle)}</div>
+    </div>
+    <div class="emp-meta">
+      <div class="emp-code">${escapeHtml(get("Employee Code"))}</div>
+      ${status ? `<span class="emp-badge${inactive ? " off" : ""}">${escapeHtml(status)}</span>` : ""}
+    </div>
+  </div>`;
 
   for (let i = 0; i < sections.length; i++) {
     const s = sections[i];
     const next = sections[i + 1];
-    const isFirst = i === 0;
 
     if (next && next.side) {
-      html += `<div class="emp-pair">${renderSection(s)}${renderSection(next)}</div>`;
+      html += `<div class="emp-pair">${renderSection(s, 2)}${renderSection(next, 2)}</div>`;
       i++;
     } else {
-      html += renderSection(s, isFirst);
+      html += renderSection(s);
     }
   }
   return html;

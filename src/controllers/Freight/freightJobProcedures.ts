@@ -35,7 +35,11 @@ export const frtJobList = async (req: Request, res: Response): Promise<void> => 
       const custScope = await resolveCustomerScope(connection, companyCode, loginId);
       if (custScope.isCustomer) {
         rows = custScope.custCode
-          ? rows.filter((r: any) => String(r.CUST_CODE || r.cust_code || "").trim().toUpperCase() === custScope.custCode)
+          ? rows.filter((r: any) => {
+              const cMatch = String(r.CUST_CODE || r.cust_code || "").trim().toUpperCase() === custScope.custCode;
+              const pMatch = !custScope.prinCode || String(r.PRIN_CODE || r.prin_code || "").trim().toUpperCase() === custScope.prinCode;
+              return cMatch && pMatch;
+            })
           : [];
       }
     }
