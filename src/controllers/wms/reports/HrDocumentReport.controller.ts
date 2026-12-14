@@ -70,7 +70,10 @@ function fmtDate(value: unknown): string {
   const dd = String(d.getDate()).padStart(2, "0");
   return `${dd}-${MONTHS[d.getMonth()]}-${d.getFullYear()}`;
 }
-
+// add near fmtDate
+function toYmd(d: Date | null): string | null {
+  return d ? d.toISOString().slice(0, 10) : null; // parseDate() builds UTC midnight, so this is safe
+}
 function parseDate(value: unknown): Date | null {
   const v = text(value).trim();
   if (!v) return null;
@@ -138,8 +141,10 @@ async function loadDocumentData(req: RequestWithUser): Promise<ReportRow[]> {
       p_number2: null,
       p_number3: null,
       p_number4: null,
-      p_date1: { val: params.fromDate, type: oracledb.DATE },
-      p_date2: { val: params.toDate, type: oracledb.DATE },
+      p_date1: toYmd(params.fromDate),
+      p_date2: toYmd(params.toDate),
+      // p_date1: { val: params.fromDate, type: oracledb.DATE },
+      // p_date2: { val: params.toDate, type: oracledb.DATE },
       p_date3: { val: null, type: oracledb.DATE },
       p_date4: { val: null, type: oracledb.DATE },
       p_return_string: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32767 },
@@ -252,9 +257,10 @@ const DOCUMENT_EXTRA_CSS = `
 function statusBadge(value: unknown): string {
   const v = text(value).trim().toUpperCase();
   if (!v) return "";
-  if (v === "A" || v === "ACTIVE") return `<span class="doc-badge doc-badge-active">Active</span>`;
-  if (v === "E" || v === "EXPIRED") return `<span class="doc-badge doc-badge-expired">Expired</span>`;
-  if (v === "P" || v === "PENDING") return `<span class="doc-badge doc-badge-pending">Pending</span>`;
+  if (v === "A") return `<span class="doc-badge doc-badge-active">Active</span>`;
+  if (v === "E") return `<span class="doc-badge doc-badge-expired">Expired</span>`;
+  if (v === "C") return `<span class="doc-badge doc-badge-expired">Cancelled</span>`;
+  if (v === "R") return `<span class="doc-badge doc-badge-pending">${escapeHtml(v)}</span>`; // rename to whatever R means in your system
   return escapeHtml(value);
 }
 
@@ -276,26 +282,19 @@ function renderDocumentBody(rows: ReportRow[], filtersHtml = ""): string {
       (r, i) => `
         <tr>
           <td class="num">${i + 1}</td>
-          <td>${escapeHtml(r.company_code)}</td>
-          <td>${escapeHtml(r.div_code)}</td>
-          <td>${escapeHtml(r.doc_serial_number)}</td>
+          <td>${escapeHtml(r.document_id)}</td>
+          <td>${escapeHtml(r.employee_id)}</td>
           <td>${escapeHtml(r.doc_type)}</td>
-          <td>${escapeHtml(r.doc_no)}</td>
-          <td>${escapeHtml(r.doc_ref_no)}</td>
-          <td>${escapeHtml(r.iss_plc)}</td>
-          <td>${escapeHtml(fmtDate(r.iss_date))}</td>
-          <td>${escapeHtml(fmtDate(r.exp_date))}</td>
+          <td>${escapeHtml(r.doc_name)}</td>
+          <td>${escapeHtml(r.issue_authority)}</td>
+          <td>${escapeHtml(r.issue_place)}</td>
+          <td>${escapeHtml(r.issue_country)}</td>
+          <td>${escapeHtml(fmtDate(r.issue_date))}</td>
           <td>${escapeHtml(fmtDate(r.expiry_date))}</td>
-          <td>${escapeHtml(fmtDate(r.start_date))}</td>
-          <td>${escapeHtml(fmtDate(r.tr_date))}</td>
-          <td class="center">${statusBadge(r.status_flag)}</td>
-          <td>${escapeHtml(fmtDate(r.status_date))}</td>
-          <td>${escapeHtml(r.email_id)}</td>
-          <td>${escapeHtml(r.approved_by)}</td>
-          <td>${escapeHtml(fmtDate(r.approved_date))}</td>
-          <td class="wrap">${escapeHtml(r.doc_remarks)}</td>
-          <td class="wrap">${escapeHtml(r.expiry_remarks)}</td>
-          <td class="wrap">${escapeHtml(r.req_remarks)}</td>
+          <td class="center">${statusBadge(r.doc_status)}</td>
+          <td class="center">${escapeHtml(r.is_primary)}</td>
+          <td class="wrap">${escapeHtml(r.file_name)}</td>
+          <td class="wrap">${escapeHtml(r.remarks)}</td>
         </tr>`,
     )
     .join("");
@@ -307,26 +306,19 @@ function renderDocumentBody(rows: ReportRow[], filtersHtml = ""): string {
       <thead>
         <tr>
           <th style="width:26px">#</th>
-          <th>Company</th>
-          <th>Div</th>
-          <th>Serial No</th>
+          <th>Doc ID</th>
+          <th>Employee ID</th>
           <th>Doc Type</th>
-          <th>Doc No</th>
-          <th>Ref No</th>
+          <th>Doc Name</th>
+          <th>Issuing Authority</th>
           <th>Issue Place</th>
+          <th>Country</th>
           <th>Issue Date</th>
-          <th>Exp Date</th>
           <th>Expiry Date</th>
-          <th>Start Date</th>
-          <th>TR Date</th>
           <th style="width:60px">Status</th>
-          <th>Status Date</th>
-          <th>Email</th>
-          <th>Approved By</th>
-          <th>Approved Date</th>
-          <th>Doc Remarks</th>
-          <th>Expiry Remarks</th>
-          <th>Req Remarks</th>
+          <th>Primary</th>
+          <th>File Name</th>
+          <th>Remarks</th>
         </tr>
       </thead>
       <tbody>${bodyRows}</tbody>
@@ -347,7 +339,7 @@ export const getDocumentReportHtml = async (
 
     const headerHtml = await reportHeader({ company_code: params.companyCode, req });
     const filtersHtml = reportAppliedFilters([
-      { label: "Division", value: [params.divCode] },
+      // { label: "Division", value: [params.divCode] },
       { label: "Doc Type", value: [params.docType] },
       {
         label: "Expiry Between",

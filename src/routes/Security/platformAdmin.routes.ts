@@ -1,4 +1,5 @@
 import {CompanyHistoryService} from '../../services/Security/companyHistory.service';
+import {UserHistoryService} from '../../services/Security/userHistory.service';
 import {RegistrationReviewService} from '../../services/Security/registrationReview.service';
 import {CompanyDeletionService} from '../../services/Security/companyDeletion.service';
 import { Router } from "express";
@@ -39,10 +40,24 @@ const handle =
   };
 router.get('/:tenant/company-history',handle(req=>CompanyHistoryService.list(req.user.loginid,req.params.tenant,req.query)));
 router.get('/:tenant/company-history/:id',handle(req=>CompanyHistoryService.detail(req.user.loginid,req.params.tenant,Number(req.params.id))));
+router.get('/:tenant/user-history',handle(req=>UserHistoryService.list(req.user.loginid,req.params.tenant,req.query)));
+router.delete('/:tenant/user-history/signups',handle(req=>UserHistoryService.clearPending(req.user.loginid,req.params.tenant)));
+router.delete('/:tenant/user-history/signups/:id',handle(req=>UserHistoryService.removeSignup(req.user.loginid,req.params.tenant,Number(req.params.id))));
+router.delete('/:tenant/user-history/users',handle(req=>UserHistoryService.removeUser(req.user.loginid,req.params.tenant,req.body)));
 router.post('/:tenant/companies/:company/deletion-preview',handle(req=>CompanyDeletionService.preview(req.user.loginid,req.params.tenant,req.params.company)));
 router.delete('/:tenant/companies/:company',handle(req=>CompanyDeletionService.remove(req.user.loginid,req.params.tenant,req.params.company,req.body)));
 router.get('/:tenant/module-editor',handle(req=>PlatformAdminService.moduleEditorRows(req.user.loginid,req.params.tenant)));
 router.get('/registration/requests',handle(req=>RegistrationReviewService.overview(req.user.loginid,req.query)));
+router.delete('/registration/requests/unverified',handle(req=>UserHistoryService.clearPending(req.user.loginid,'all')));
+router.delete('/registration/requests/:id',handle(async req=>{
+  const access=await RegistrationReviewService.access(req.user.loginid);
+  const signupId=Number(req.params.id);
+  if(!Number.isSafeInteger(signupId)||signupId<1)throw new PlatformError('Choose a valid registration request');
+  const row=await PlatformAdminService.root(async c=>(await c.execute<any>('SELECT TENANT_ID FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE SIGNUP_ID=:id',{id:signupId},{outFormat:require('oracledb').OUT_FORMAT_OBJECT})).rows?.[0]);
+  if(!row)throw new PlatformError('Registration request not found',404);
+  if(access.scope!=='ALL'&&!access.tenants.includes(row.TENANT_ID))throw new PlatformError('Registration request not found in your allowed tenants',404);
+  return UserHistoryService.removeSignup(req.user.loginid,row.TENANT_ID,signupId);
+}));
 router.post('/registration/requests/:id/review',handle(req=>RegistrationReviewService.decide(req.user.loginid,Number(req.params.id),req.body)));
 router.put('/registration/notification',handle(req=>PublicRegistrationService.saveReviewEmail(req.user.loginid,req.body)));
 router.get('/registration/settings',handle(req=>PublicRegistrationService.adminSettings(req.user.loginid)));

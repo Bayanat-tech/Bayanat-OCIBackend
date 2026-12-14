@@ -411,7 +411,8 @@ export const procBulkAccountEntry = async (
                  OR (h.doc_type NOT IN ('PI', 'PO', 'SI', 'SV', 'IV'))
                )
                AND (TRIM(d.inv_no) = TRIM(h.doc_no) OR (h.ref_no IS NOT NULL AND TRIM(d.inv_no) = TRIM(h.ref_no)))
-               AND NVL(d.indicator_origin, 'N') = 'N'
+               AND (NVL(d.indicator_origin, 'N') = 'N' OR d.doc_type IN ('CN', 'DN'))
+               AND NOT (d.doc_type = h.doc_type AND d.doc_no = h.doc_no)
                AND NVL(d.lcur_amount, 0) <> 0
            ), 0) AS paid_amount
          FROM TR_AC_HEADER h

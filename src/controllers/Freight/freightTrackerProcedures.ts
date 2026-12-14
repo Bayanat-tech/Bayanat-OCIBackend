@@ -154,6 +154,7 @@ async function checkFreightSettingsAccess(
 
 export interface CustomerScope {
   isCustomer: boolean;
+  prinCode: string | null;
   custCode: string | null;
   custName: string | null;
 }
@@ -170,7 +171,7 @@ export async function resolveCustomerScope(
 ): Promise<CustomerScope> {
   const normLogin = String(loginId || "").toLowerCase().trim();
   if (!normLogin || ["admin", "prodadmin", "qaadmin"].includes(normLogin)) {
-    return { isCustomer: false, custCode: null, custName: null };
+    return { isCustomer: false, prinCode: null, custCode: null, custName: null };
   }
 
   let roleDesc = String(knownRole || "").toLowerCase().trim();
@@ -183,12 +184,14 @@ export async function resolveCustomerScope(
              ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
             AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
           WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
-            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
-            AND ROWNUM = 1`,
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
         { loginid: loginId, comp: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
-      roleDesc = String((roleRes.rows as any[])?.[0]?.ROLE_ID || "").toLowerCase().trim();
+      roleDesc = ((roleRes.rows as any[]) || [])
+        .map((row) => String(row?.ROLE_ID || "").toLowerCase().trim())
+        .filter(Boolean)
+        .join(" ");
     } catch {
       // Ignore if role master is unmapped
     }
@@ -213,7 +216,7 @@ export async function resolveCustomerScope(
     roleDesc.includes("finan") ||
     roleDesc.includes("account")
   ) {
-    return { isCustomer: false, custCode: null, custName: null };
+    return { isCustomer: false, prinCode: null, custCode: null, custName: null };
   }
 
   const hasCustomerRole = roleDesc.includes("customer") || roleDesc.includes("client");
@@ -223,38 +226,49 @@ export async function resolveCustomerScope(
   const upperLogin = normLogin.toUpperCase();
   const strippedCust = upperLogin.startsWith("CUST_") ? upperLogin.slice(5) : null;
 
-  let matchedCust: { CUST_CODE: string; CUST_NAME?: string } | null = null;
+  let matchedCust: { CUST_CODE: string; CUST_NAME?: string; PRIN_CODE?: string } | null = null;
+  let pinnedPrinCode: string | null = null;
+  let secCust: string | null = null;
 
-  // 1. Check optional SEC_LOGINTEST.CUST_CODE if present
+  // 1a. Read optional PRIN_CODE from CUSTOMERS.SEC_LOGINTEST to pin exact (PRIN_CODE, CUST_CODE)
+  try {
+    const prinRes = await connection.execute(
+      `SELECT PRIN_CODE FROM CUSTOMERS.SEC_LOGINTEST WHERE UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid)) FETCH FIRST 1 ROWS ONLY`,
+      { loginid: loginId },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const pVal = String((prinRes.rows as any[])?.[0]?.PRIN_CODE || "").trim().toUpperCase();
+    if (pVal) pinnedPrinCode = pVal;
+  } catch {
+    // Ignore if PRIN_CODE is unavailable
+  }
+
+  // 1b. Read optional SEC_LOGINTEST.CUST_CODE if present
   try {
     const secRes = await connection.execute(
       `SELECT CUST_CODE FROM CUSTOMERS.SEC_LOGINTEST WHERE UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid)) FETCH FIRST 1 ROWS ONLY`,
       { loginid: loginId },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
-    const secCust = String((secRes.rows as any[])?.[0]?.CUST_CODE || "").trim().toUpperCase();
-    if (secCust) {
-      const cRes = await connection.execute(
-        `SELECT CUST_CODE, CUST_NAME FROM MS_CUSTOMER WHERE COMPANY_CODE = :comp AND UPPER(TRIM(CUST_CODE)) = :cc FETCH FIRST 1 ROWS ONLY`,
-        { comp: companyCode, cc: secCust },
-        { outFormat: oracledb.OUT_FORMAT_OBJECT }
-      );
-      matchedCust = ((cRes.rows as any[])?.[0] as any) || { CUST_CODE: secCust };
-    }
+    const cVal = String((secRes.rows as any[])?.[0]?.CUST_CODE || "").trim().toUpperCase();
+    if (cVal) secCust = cVal;
   } catch {
     // SEC_LOGINTEST.CUST_CODE column may not exist in all schemas
   }
 
-  // 2. Match login ID directly against MS_CUSTOMER.CUST_CODE (e.g., login "BRF" -> CUST_CODE "BRF")
-  if (!matchedCust && companyCode) {
+  const targetCust = secCust || strippedCust || upperLogin;
+
+  // 2. Match against MS_CUSTOMER, pinning PRIN_CODE when SEC_LOGINTEST.PRIN_CODE is set
+  if (companyCode && targetCust) {
     try {
       const custRes = await connection.execute(
-        `SELECT CUST_CODE, CUST_NAME
+        `SELECT PRIN_CODE, CUST_CODE, CUST_NAME
            FROM MS_CUSTOMER
           WHERE COMPANY_CODE = :comp
+            AND (:prin IS NULL OR UPPER(TRIM(PRIN_CODE)) = :prin)
             AND (UPPER(TRIM(CUST_CODE)) = :c1 OR (:c2 IS NOT NULL AND UPPER(TRIM(CUST_CODE)) = :c2))
           FETCH FIRST 1 ROWS ONLY`,
-        { comp: companyCode, c1: upperLogin, c2: strippedCust },
+        { comp: companyCode, prin: pinnedPrinCode, c1: secCust || upperLogin, c2: strippedCust },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
       matchedCust = ((custRes.rows as any[])?.[0] as any) || null;
@@ -263,15 +277,25 @@ export async function resolveCustomerScope(
     }
   }
 
+  const resolvedCustCode =
+    matchedCust?.CUST_CODE
+      ? String(matchedCust.CUST_CODE).trim().toUpperCase()
+      : (secCust || (hasCustomerLoginPattern && strippedCust ? strippedCust : null));
+
+  const resolvedPrinCode =
+    pinnedPrinCode ||
+    (matchedCust?.PRIN_CODE ? String(matchedCust.PRIN_CODE).trim().toUpperCase() : null);
+
   if (hasCustomerRole || hasCustomerLoginPattern || matchedCust) {
     return {
       isCustomer: true,
-      custCode: matchedCust?.CUST_CODE ? String(matchedCust.CUST_CODE).trim().toUpperCase() : null,
+      prinCode: resolvedPrinCode,
+      custCode: resolvedCustCode,
       custName: matchedCust?.CUST_NAME ? String(matchedCust.CUST_NAME).trim() : null,
     };
   }
 
-  return { isCustomer: false, custCode: null, custName: null };
+  return { isCustomer: false, prinCode: null, custCode: null, custName: null };
 }
 
 // =============================================================================
@@ -361,14 +385,15 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
              ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
             AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
           WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
-            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))
-            AND ROWNUM = 1`,
+            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
         { loginid: loginId || "", comp: companyCode },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
-      const rRow: any = (userRoleRes.rows as any[])?.[0];
-      if (rRow?.ROLE_ID) {
-        userRole = String(rRow.ROLE_ID).toUpperCase().trim();
+      const roles = ((userRoleRes.rows as any[]) || [])
+        .map((r) => String(r?.ROLE_ID || "").toUpperCase().trim())
+        .filter(Boolean);
+      if (roles.length > 0) {
+        userRole = roles.join(" ");
       }
     } catch {
       // Fallback if role master mapping is not used for this user
@@ -399,23 +424,49 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     } else if (customerScope.isCustomer) {
       userTeam = "CUSTOMER";
     } else {
-      // Deduce from active tracker module permissions
-      const hasFfd = userPermsMap.get(539)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ffd")?.SSEARCH === "Y";
-      const hasPro = userPermsMap.get(540)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/permit")?.SSEARCH === "Y";
-      const hasBayan = userPermsMap.get(541)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/bayan")?.SSEARCH === "Y";
-      const hasLine = userPermsMap.get(542)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/do")?.SSEARCH === "Y";
-      const hasCcro = userPermsMap.get(543)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/ccro")?.SSEARCH === "Y";
-      const hasTransport = userPermsMap.get(544)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/transport")?.SSEARCH === "Y";
-      const hasDc = userPermsMap.get(545)?.SSEARCH === "Y" || userPermsMap.get("freight/tracker/dc")?.SSEARCH === "Y";
+      // Deduce from active tracker module permissions (prefer explicit write permissions SSAVE/SMODIFY first)
+      const canWriteStage = (serial: number, path: string) => {
+        const p = userPermsMap.get(serial) || userPermsMap.get(path);
+        return p?.SSAVE === "Y" || p?.SMODIFY === "Y";
+      };
+      const canViewStage = (serial: number, path: string) => {
+        const p = userPermsMap.get(serial) || userPermsMap.get(path);
+        return p?.SSEARCH === "Y";
+      };
 
-      if (hasPro && !hasFfd && !hasBayan && !hasTransport && !hasDc) userTeam = "PRO";
-      else if (hasBayan && !hasFfd && !hasTransport && !hasDc) userTeam = "BAYAN";
-      else if (hasLine && !hasFfd && !hasTransport && !hasDc) userTeam = "LINE";
-      else if (hasCcro && !hasFfd && !hasTransport && !hasDc) userTeam = "CCRO";
-      else if (hasTransport && !hasFfd && !hasDc) userTeam = "TRANSPORT";
-      else if (hasDc && !hasFfd && !hasTransport) userTeam = "DC";
-      else if (hasFfd) userTeam = "FFD";
-      else userTeam = "ADMIN";
+      const wFfd = canWriteStage(539, "freight/tracker/ffd");
+      const wPro = canWriteStage(540, "freight/tracker/permit");
+      const wBayan = canWriteStage(541, "freight/tracker/bayan");
+      const wLine = canWriteStage(542, "freight/tracker/do");
+      const wCcro = canWriteStage(543, "freight/tracker/ccro");
+      const wTransport = canWriteStage(544, "freight/tracker/transport");
+      const wDc = canWriteStage(545, "freight/tracker/dc");
+
+      if (wPro && !wFfd) userTeam = "PRO";
+      else if (wBayan && !wFfd) userTeam = "BAYAN";
+      else if (wLine && !wFfd) userTeam = "LINE";
+      else if (wCcro && !wFfd) userTeam = "CCRO";
+      else if (wTransport && !wFfd) userTeam = "TRANSPORT";
+      else if (wDc && !wFfd) userTeam = "DC";
+      else if (wFfd) userTeam = "FFD";
+      else {
+        const hasFfd = canViewStage(539, "freight/tracker/ffd");
+        const hasPro = canViewStage(540, "freight/tracker/permit");
+        const hasBayan = canViewStage(541, "freight/tracker/bayan");
+        const hasLine = canViewStage(542, "freight/tracker/do");
+        const hasCcro = canViewStage(543, "freight/tracker/ccro");
+        const hasTransport = canViewStage(544, "freight/tracker/transport");
+        const hasDc = canViewStage(545, "freight/tracker/dc");
+
+        if (hasPro && !hasFfd && !hasBayan && !hasTransport && !hasDc) userTeam = "PRO";
+        else if (hasBayan && !hasFfd && !hasTransport && !hasDc) userTeam = "BAYAN";
+        else if (hasLine && !hasFfd && !hasTransport && !hasDc) userTeam = "LINE";
+        else if (hasCcro && !hasFfd && !hasTransport && !hasDc) userTeam = "CCRO";
+        else if (hasTransport && !hasFfd && !hasDc) userTeam = "TRANSPORT";
+        else if (hasDc && !hasFfd && !hasTransport) userTeam = "DC";
+        else if (hasFfd) userTeam = "FFD";
+        else userTeam = "ADMIN";
+      }
     }
 
     // Step C.3: Workspace Tabs, Dashboard Tabs & Stage Scoping
@@ -431,44 +482,49 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
 
     switch (userTeam) {
       case "PRO":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 2;
         allowedDashboardTabs = ["pro-queue", "tracker"];
         defaultDashboardTab = "pro-queue";
         break;
       case "BAYAN":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 3;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "LINE":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 4;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "CCRO":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 5;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "TRANSPORT":
-        allowedWorkspaceTabs = ["tracking", "documents"];
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 6;
         allowedDashboardTabs = ["tracker"];
         defaultDashboardTab = "tracker";
         break;
       case "DC":
-        // DC warehouse receives cargo: can inspect packlist in read-only mode to verify packages/weights
-        allowedWorkspaceTabs = ["tracking", "packlist", "documents"];
-        readOnlyWorkspaceTabs = ["packlist"];
+        // DC warehouse receives cargo: can inspect job & packlist in read-only mode
+        allowedWorkspaceTabs = ["job", "packlist", "documents", "tracking"];
+        readOnlyWorkspaceTabs = ["job", "packlist"];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = 7;
         allowedDashboardTabs = ["dc-station", "tracker"];
@@ -483,13 +539,13 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         defaultDashboardTab = "commercial";
         break;
       case "CUSTOMER":
-        // Customer Portal: tracks live milestones (read-only) & uploads their shipment PDFs/documents
+        // Customer Portal: lands on Customer Portal (create shipments, upload docs, track milestones read-only)
         allowedWorkspaceTabs = ["tracking", "documents"];
         readOnlyWorkspaceTabs = [];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = null;
-        allowedDashboardTabs = ["tracker"];
-        defaultDashboardTab = "tracker";
+        allowedDashboardTabs = ["customer-portal", "tracker"];
+        defaultDashboardTab = "customer-portal";
         break;
       case "FFD":
         allowedWorkspaceTabs = ["job", "packlist", "documents", "activities", "tracking"];
@@ -679,7 +735,11 @@ export const trkShipmentList = async (req: Request, res: Response): Promise<void
       const custScope = await resolveCustomerScope(connection, companyCode, loginId);
       if (custScope.isCustomer) {
         rows = custScope.custCode
-          ? rows.filter((r: any) => String(r.CUST_CODE || r.cust_code || "").trim().toUpperCase() === custScope.custCode)
+          ? rows.filter((r: any) => {
+              const cMatch = String(r.CUST_CODE || r.cust_code || "").trim().toUpperCase() === custScope.custCode;
+              const pMatch = !custScope.prinCode || String(r.PRIN_CODE || r.prin_code || "").trim().toUpperCase() === custScope.prinCode;
+              return cMatch && pMatch;
+            })
           : [];
       }
     }
@@ -735,21 +795,102 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
     if (header) {
       header.DOC_REF = header.DOC_REF || header.BL_NUMBER;
       header.BL_NUMBER = header.BL_NUMBER || header.DOC_REF;
+      // Ensure all stage metadata fields on TRK_SHIPMENT (PLANNED_PULL_OUT, IS_DRY, IS_IMPORTANT, etc.) are hydrated
+      try {
+        const metaRes = await connection.execute(
+          `SELECT *
+             FROM TRK_SHIPMENT
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job
+            FETCH FIRST 1 ROWS ONLY`,
+          { comp: companyCode, prin: prinCode, job: jobNo },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const meta: any = (metaRes.rows as any[])?.[0];
+        if (meta) {
+          for (const [k, v] of Object.entries(meta)) {
+            if (header[k] === undefined || header[k] === null || header[k] === "") {
+              header[k] = v;
+            }
+          }
+          header.PLANNED_PULL_OUT = header.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT ?? meta.PLANNED_PULL_OUT_DATE ?? meta.PULL_OUT_DATE ?? null;
+          header.BAYAN_NO = header.BAYAN_NO ?? meta.BAYAN_NO ?? meta.EXPORT_BAYAN_NO ?? null;
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+
+      // Hydrate DC_REMARK from TRK_SHIPMENT_EVENTS if TRK_SHIPMENT lacks DC_REMARK column
+      if (!header.DC_REMARK) {
+        const dcEv = (eventRows || []).find((ev: any) => String(ev.EVENT_TYPE || "").toUpperCase() === "DC_REMARK" && ev.REMARK);
+        if (dcEv) {
+          header.DC_REMARK = dcEv.REMARK;
+        }
+      }
     }
 
-    const normalizedContainers = (containerRows || []).map((c: any) => ({
-      ...c,
-      CONTAINER_NO: c.CONTAINER_NO || c.CONTAINER_NUMBER,
-      CONTAINER_NUMBER: c.CONTAINER_NUMBER || c.CONTAINER_NO,
-      TRUCK_PLATE: c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER,
-      TRUCK_PLATE_NUMBER: c.TRUCK_PLATE_NUMBER || c.TRUCK_PLATE,
-    }));
+    // Fallback: if TRK_CONTAINERS is empty, fetch from TF_CONTAINER_DET (Pack List) and sync into TRK_CONTAINERS
+    let effectiveContainers = containerRows || [];
+    if (effectiveContainers.length === 0) {
+      try {
+        const detRes = await connection.execute(
+          `SELECT CONTAINER_NO, SEAL_NO, CONTN_TYPE
+             FROM TF_CONTAINER_DET
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+          { comp: companyCode, prin: prinCode, job: jobNo },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const detRows = (detRes.rows as any[]) || [];
+        for (const d of detRows) {
+          const cNo = String(d.CONTAINER_NO || "").trim();
+          if (!cNo) continue;
+          try {
+            await connection.execute(
+              `INSERT INTO TRK_CONTAINERS (CONTAINER_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, CONTAINER_NUMBER, SEAL_NO, STATUS, CREATED_DT)
+               VALUES (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :cno, :seal, 'PENDING', SYSDATE)`,
+              { comp: companyCode, prin: prinCode, job: jobNo, cno: cNo, seal: d.SEAL_NO || null },
+              { autoCommit: true }
+            );
+          } catch { /* ignore duplicate */ }
+        }
+        if (detRows.length > 0) {
+          const reFetch = await connection.execute(
+            `SELECT * FROM TRK_CONTAINERS WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job ORDER BY CREATED_DT`,
+            { comp: companyCode, prin: prinCode, job: jobNo },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+          );
+          effectiveContainers = (reFetch.rows as any[]) || [];
+        }
+      } catch { /* non-blocking fallback */ }
+    }
+
+    const normalizedContainers = effectiveContainers.map((c: any) => {
+      const trRemark = String(c.TRANSPORT_REMARK || "");
+      const parsedPhone = trRemark.startsWith("Phone:") ? trRemark.replace(/^Phone:\s*/i, "").trim() : "";
+      return {
+        ...c,
+        CONTAINER_NO: c.CONTAINER_NO || c.CONTAINER_NUMBER,
+        CONTAINER_NUMBER: c.CONTAINER_NUMBER || c.CONTAINER_NO,
+        TRUCK_PLATE: c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER,
+        TRUCK_PLATE_NUMBER: c.TRUCK_PLATE_NUMBER || c.TRUCK_PLATE,
+        DRIVER_PHONE: c.DRIVER_PHONE || parsedPhone || null,
+      };
+    });
 
     // Calculate progress statistics
     const totalTasks = taskRows.length;
     const completedTasks = taskRows.filter((t: any) => t.STATUS === "COMPLETED").length;
     const onHoldTasks = taskRows.filter((t: any) => t.STATUS === "ON_HOLD").length;
     const progressPercent = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+    if (header) {
+      header.OVERALL_STATUS =
+        header.OVERALL_STATUS ||
+        (header.CURRENT_STAGE === "COMPLETED" || (totalTasks > 0 && completedTasks === totalTasks)
+          ? "COMPLETED"
+          : onHoldTasks > 0
+            ? "ON_HOLD"
+            : "IN_PROGRESS");
+    }
 
     res.json({
       success: true,
@@ -899,6 +1040,36 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
       }
     }
 
+    // Sequential workflow gate: block completing a stage if any earlier stage is ON_HOLD or incomplete
+    if (status === "COMPLETED") {
+      try {
+        const seqRes = await connection.execute(
+          `SELECT FLOW_LEVEL, TASK_TYPE, STATUS
+             FROM TRK_SHIPMENT_TASKS
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job
+            ORDER BY FLOW_LEVEL ASC`,
+          { comp: companyCode, prin: prinCode, job: jobNo },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const allTasks = (seqRes.rows as any[]) || [];
+        const targetTask = allTasks.find((t) => String(t.TASK_TYPE || "").toUpperCase() === String(resolvedTaskType).toUpperCase());
+        if (targetTask) {
+          const blocking = allTasks.find(
+            (t) => Number(t.FLOW_LEVEL) < Number(targetTask.FLOW_LEVEL) && String(t.STATUS || "").toUpperCase() !== "COMPLETED"
+          );
+          if (blocking) {
+            res.status(400).json({
+              success: false,
+              message: `Cannot complete ${resolvedTaskType}: previous stage '${blocking.TASK_TYPE}' (Level ${blocking.FLOW_LEVEL}) is currently ${blocking.STATUS}. Complete or release the previous stage first.`,
+            });
+            return;
+          }
+        }
+      } catch (seqErr) {
+        console.warn("[trkTaskUpdate] Sequential check notice:", seqErr);
+      }
+    }
+
     // Call Procedure
     const result = await connection.execute(
       `BEGIN
@@ -933,6 +1104,108 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
     );
 
     // Optional metadata synchronizations
+    if (taskType === "FFD_REVIEW") {
+      const ppoDate = req.body.planned_pull_out ? toDate(req.body.planned_pull_out) : null;
+      const isDry = req.body.is_dry === "Y" ? "Y" : req.body.is_dry === "N" ? "N" : null;
+      const isImp = req.body.is_important === "Y" ? "Y" : req.body.is_important === "N" ? "N" : null;
+      if (ppoDate || isDry || isImp) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT
+                SET PULL_OUT_DATE = NVL(:ppo, PULL_OUT_DATE),
+                    IS_DRY = NVL(:is_dry, IS_DRY),
+                    IS_IMPORTANT = NVL(:is_imp, IS_IMPORTANT),
+                    UPDATED_DT = SYSDATE
+              WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { ppo: ppoDate, is_dry: isDry, is_imp: isImp, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch {
+          try {
+            await connection.execute(
+              `UPDATE TRK_SHIPMENT
+                  SET PLANNED_PULL_OUT = NVL(:ppo, PLANNED_PULL_OUT),
+                      IS_DRY = NVL(:is_dry, IS_DRY),
+                      IS_IMPORTANT = NVL(:is_imp, IS_IMPORTANT),
+                      UPDATED_DT = SYSDATE
+                WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+              { ppo: ppoDate, is_dry: isDry, is_imp: isImp, comp: companyCode, prin: prinCode, job: jobNo },
+              { autoCommit: true }
+            );
+          } catch (ffdErr) {
+            console.warn("[trkTaskUpdate] FFD metadata sync notice:", ffdErr);
+          }
+        }
+      }
+    }
+
+    if ((taskType === "CUSTOMS_BAYAN" || taskType === "BAYAN") && (req.body.bayan_no || req.body.bayan_date || req.body.customs_release_status)) {
+      const bNo = req.body.bayan_no ? String(req.body.bayan_no).trim() : null;
+      const bDate = req.body.bayan_date ? toDate(req.body.bayan_date) : null;
+      const cStat = req.body.customs_release_status ? String(req.body.customs_release_status).trim() : null;
+      if (bNo) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT SET EXPORT_BAYAN_NO = :bno, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { bno: bNo, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch {
+          try {
+            await connection.execute(
+              `UPDATE TRK_SHIPMENT SET BAYAN_NO = :bno, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+              { bno: bNo, comp: companyCode, prin: prinCode, job: jobNo },
+              { autoCommit: true }
+            );
+          } catch { /* ignore */ }
+        }
+      }
+      if (cStat) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT SET CUSTOMS_RELEASE_STATUS = :cstat, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { cstat: cStat, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch { /* ignore */ }
+      }
+      if (bDate) {
+        try {
+          await connection.execute(
+            `UPDATE TRK_SHIPMENT SET BAYAN_DATE = :bdate, UPDATED_DT = SYSDATE WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+            { bdate: bDate, comp: companyCode, prin: prinCode, job: jobNo },
+            { autoCommit: true }
+          );
+        } catch { /* ignore */ }
+      }
+    }
+
+    if ((taskType === "DC_OFFLOAD" || taskType === "DC") && req.body.dc_remark) {
+      const dcRem = String(req.body.dc_remark).trim().slice(0, 1000);
+      try {
+        await connection.execute(
+          `UPDATE TRK_SHIPMENT
+              SET DC_REMARK = :dcrem,
+                  UPDATED_DT = SYSDATE
+            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+          { dcrem: dcRem, comp: companyCode, prin: prinCode, job: jobNo },
+          { autoCommit: true }
+        );
+      } catch {
+        // Fallback: TRK_SHIPMENT may not have DC_REMARK column; persist in TRK_SHIPMENT_EVENTS
+      }
+      try {
+        await connection.execute(
+          `INSERT INTO TRK_SHIPMENT_EVENTS (EVENT_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, EVENT_TYPE, STAGE_FROM, STAGE_TO, ACTOR_ID, REMARK, CREATED_DT)
+           VALUES (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, 'DC_REMARK', 'DC_OFFLOAD', 'DC_OFFLOAD', :actor, :rem, SYSDATE)`,
+          { comp: companyCode, prin: prinCode, job: jobNo, actor: userId, rem: dcRem },
+          { autoCommit: true }
+        );
+      } catch (dcEvErr) {
+        console.warn("[trkTaskUpdate] DC remark event sync notice:", dcEvErr);
+      }
+    }
+
     if ((taskType === "SHIPPING_LINE_DO" || taskType === "DO") && req.body.do_validity_date) {
       const doDate = toDate(req.body.do_validity_date);
       if (doDate) {
@@ -962,23 +1235,45 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
 
     // Trigger background email notification (non-blocking)
     
-    // Insert In-App Notification (non-blocking)
+    // Insert Meaningful, Role-Clear In-App Notification (non-blocking)
     try {
-      let notifTitle = `Milestone Update: ${jobNo}`;
-      let notifMsg = `Task ${taskType} changed to ${status}`;
+      const stageMetaMap: Record<string, { label: string; next: string }> = {
+        FFD_REVIEW: { label: "L1 FFD Review", next: "L2 PRO Permits team" },
+        PRO_PERMITS: { label: "L2 PRO Permits", next: "L3 Customs Bayan team" },
+        PERMIT: { label: "L2 PRO Permits", next: "L3 Customs Bayan team" },
+        CUSTOMS_BAYAN: { label: "L3 Customs Bayan", next: "L4 Shipping Line (DO) team" },
+        BAYAN: { label: "L3 Customs Bayan", next: "L4 Shipping Line (DO) team" },
+        SHIPPING_LINE_DO: { label: "L4 Delivery Order (DO)", next: "L5 CCRO / Port Police team" },
+        DO: { label: "L4 Delivery Order (DO)", next: "L5 CCRO / Port Police team" },
+        CCRO: { label: "L5 CCRO / Port Police", next: "L6 Transport Dispatch team" },
+        TRANSPORT: { label: "L6 Transport Dispatch", next: "L7 DC Offloading team" },
+        DC_OFFLOAD: { label: "L7 DC Offloading", next: "Finance team (Service & Activities / Invoicing)" },
+        DC: { label: "L7 DC Offloading", next: "Finance team (Service & Activities / Invoicing)" },
+      };
+      const meta = stageMetaMap[String(resolvedTaskType || taskType).toUpperCase()] || {
+        label: resolvedTaskType || taskType,
+        next: "Next operational team",
+      };
+
+      let notifTitle = `Milestone Update: Job ${jobNo} (${meta.label})`;
+      let notifMsg = `${meta.label} updated to ${status} by ${userId}.`;
       let notifCat = 'STAGE_ADVANCED';
 
       if (status === 'ON_HOLD') {
-        notifTitle = `⚠️ Milestone On Hold: ${jobNo} (${taskType})`;
-        notifMsg = `Hold placed by ${holdEntity || 'Review'}: ${holdReason || holdRemark || 'Pending resolution'}`;
+        notifTitle = `⚠️ ${meta.label} On Hold: Job ${jobNo}`;
+        notifMsg = `Hold placed by ${userId} (${holdEntity || 'Operations'}): ${holdReason || holdRemark || 'Pending resolution'}. Action required before proceeding.`;
         notifCat = 'HOLD_APPLIED';
+      } else if (isCompleted && status === 'COMPLETED') {
+        notifTitle = `✅ Delivery Completed: Job ${jobNo} (${meta.label})`;
+        notifMsg = `Completed by ${userId}. All operational milestones finished — Job ${jobNo} is ready for Finance billing & invoicing.`;
+        notifCat = 'STAGE_ADVANCED';
       } else if (status === 'COMPLETED') {
-        notifTitle = `✓ Milestone Completed: ${jobNo} (${taskType})`;
-        notifMsg = `Completed by ${userId}. Ready for next milestone.`;
+        notifTitle = `✓ ${meta.label} Completed: Job ${jobNo}`;
+        notifMsg = `Completed by ${userId}. Handed over to ${meta.next}.`;
         notifCat = 'STAGE_ADVANCED';
       } else if (releaseRemark) {
-        notifTitle = `🔓 Hold Released: ${jobNo} (${taskType})`;
-        notifMsg = `Hold on ${taskType} resolved: "${releaseRemark}"`;
+        notifTitle = `🔓 ${meta.label} Hold Released: Job ${jobNo}`;
+        notifMsg = `Hold resolved by ${userId}: "${releaseRemark}". ${meta.label} is now active again.`;
         notifCat = 'HOLD_RELEASED';
       }
 
@@ -1352,10 +1647,10 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     const configuredLastLevel = Number((approverCfgRes.rows as any[])?.[0]?.LAST_LEVEL || 7);
 
     const stageRes = await connection.execute(
-      `SELECT CURRENT_STAGE, NVL(CURRENT_LEVEL, 1) AS CURRENT_LEVEL, COUNT(*) AS CNT
+      `SELECT CURRENT_STAGE, COUNT(*) AS CNT
          FROM TRK_SHIPMENT
         WHERE COMPANY_CODE = :comp
-        GROUP BY CURRENT_STAGE, NVL(CURRENT_LEVEL, 1)`,
+        GROUP BY CURRENT_STAGE`,
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
@@ -1367,14 +1662,28 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       DC_TRANSPORT: 0,
       COMPLETED: 0,
     };
-    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     for (const r of (stageRes.rows as any[]) || []) {
-      const cnt = Number(r.CNT || 0);
-      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = (stageCounts[r.CURRENT_STAGE] || 0) + cnt;
-      if (r.CURRENT_STAGE !== "COMPLETED") {
-        const lvl = Number(r.CURRENT_LEVEL || 1);
-        if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + cnt;
-      }
+      if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = Number(r.CNT || 0);
+    }
+
+    const activeLevelsRes = await connection.execute(
+      `SELECT NVL(MIN(t.FLOW_LEVEL), 1) AS CURRENT_LEVEL
+         FROM TRK_SHIPMENT s
+         LEFT JOIN TRK_SHIPMENT_TASKS t
+           ON t.COMPANY_CODE = s.COMPANY_CODE
+          AND t.PRIN_CODE = s.PRIN_CODE
+          AND t.JOB_NO = s.JOB_NO
+          AND t.STATUS != 'COMPLETED'
+        WHERE s.COMPANY_CODE = :comp
+          AND s.CURRENT_STAGE != 'COMPLETED'
+        GROUP BY s.COMPANY_CODE, s.PRIN_CODE, s.JOB_NO`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+    for (const r of (activeLevelsRes.rows as any[]) || []) {
+      const lvl = Number(r.CURRENT_LEVEL || 1);
+      if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + 1;
     }
 
     // 3. In-Progress Task Breakdown (supports both modern and legacy task type names)
@@ -1472,11 +1781,15 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     );
 
     const loginId = String((req as any).user?.loginid ?? req.body.loginid ?? req.body.user_id ?? "");
-    const custScope = loginId ? await resolveCustomerScope(connection, String(companyCode), loginId) : { isCustomer: false, custCode: null, custName: null };
-    const filterByCust = <T extends { CUST_CODE?: string | null }>(list: T[]) => {
+    const custScope = loginId ? await resolveCustomerScope(connection, String(companyCode), loginId) : { isCustomer: false, prinCode: null, custCode: null, custName: null };
+    const filterByCust = <T extends { CUST_CODE?: string | null; PRIN_CODE?: string | null }>(list: T[]) => {
       if (!custScope.isCustomer) return list;
       return custScope.custCode
-        ? list.filter((item) => String(item.CUST_CODE || "").trim().toUpperCase() === custScope.custCode)
+        ? list.filter((item) => {
+            const cMatch = String(item.CUST_CODE || "").trim().toUpperCase() === custScope.custCode;
+            const pMatch = !custScope.prinCode || String(item.PRIN_CODE || "").trim().toUpperCase() === custScope.prinCode;
+            return cMatch && pMatch;
+          })
         : [];
     };
 
@@ -1526,12 +1839,33 @@ export const trkNotificationList = async (req: Request, res: Response): Promise<
       return;
     }
 
+    const custScope = await resolveCustomerScope(connection, String(companyCode), String(userId));
+    const binds: any = { comp: companyCode, user_id: userId };
+    let custFilter = "";
+    if (custScope?.custCode) {
+      custFilter = `
+        AND (
+          RECIPIENT_ID = :user_id
+          OR EXISTS (
+            SELECT 1 FROM TI_JOB j
+             WHERE j.COMPANY_CODE = TRK_NOTIFICATIONS.COMPANY_CODE
+               AND j.JOB_NO = TRK_NOTIFICATIONS.JOB_NO
+               AND UPPER(TRIM(j.CUST_CODE)) = UPPER(TRIM(:cust_code))
+               AND (:cust_prin_code IS NULL OR UPPER(TRIM(j.PRIN_CODE)) = UPPER(TRIM(:cust_prin_code)))
+          )
+        )`;
+      binds.cust_code = custScope.custCode;
+      binds.cust_prin_code = custScope.prinCode || null;
+    } else {
+      custFilter = ` AND (RECIPIENT_ID = :user_id OR RECIPIENT_ID = 'ALL')`;
+    }
+
     let sql = `
       SELECT NOTIFICATION_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, RECIPIENT_ID,
              CHANNEL, CATEGORY, TITLE, MESSAGE, IS_READ, READ_AT, CREATED_DT
         FROM TRK_NOTIFICATIONS
        WHERE COMPANY_CODE = :comp
-         AND (RECIPIENT_ID = :user_id OR RECIPIENT_ID = 'ALL')
+       ${custFilter}
     `;
 
     if (unreadOnly) {
@@ -1542,7 +1876,7 @@ export const trkNotificationList = async (req: Request, res: Response): Promise<
 
     const listRes = await connection.execute(
       sql,
-      { comp: companyCode, user_id: userId },
+      binds,
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
@@ -1550,9 +1884,9 @@ export const trkNotificationList = async (req: Request, res: Response): Promise<
       `SELECT COUNT(*) AS CNT
          FROM TRK_NOTIFICATIONS
         WHERE COMPANY_CODE = :comp
-          AND (RECIPIENT_ID = :user_id OR RECIPIENT_ID = 'ALL')
+          ${custFilter}
           AND IS_READ = 'N'`,
-      { comp: companyCode, user_id: userId },
+      binds,
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
@@ -1696,7 +2030,11 @@ export const trkProTaskSave = async (req: Request, res: Response): Promise<void>
 
 export const trkDcContainerUpdate = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
-    const containerId = value(req.body.container_id ?? req.body.CONTAINER_ID);
+    let containerId = value(req.body.container_id ?? req.body.CONTAINER_ID);
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code);
+    const prinCode = value(req.body.prin_code ?? req.body.PRIN_CODE);
+    const jobNo = value(req.body.job_no ?? req.body.JOB_NO);
+    const containerNo = value(req.body.container_no ?? req.body.container_number ?? req.body.CONTAINER_NO ?? req.body.CONTAINER_NUMBER);
     const rawStatus = value(req.body.status ?? req.body.STATUS);
     let status = rawStatus;
     if (rawStatus === "IN_TRANSIT" || rawStatus === "ASSIGNED" || rawStatus === "BREAKDOWN") {
@@ -1708,14 +2046,53 @@ export const trkDcContainerUpdate = async (req: Request, res: Response): Promise
     } else if (rawStatus && !["PENDING", "ARRIVED", "PULLED_OUT", "OFFLOADED", "RETURNED"].includes(rawStatus)) {
       status = "PENDING";
     }
-    const truckPlate = value(req.body.truck_plate_number ?? req.body.TRUCK_PLATE_NUMBER);
+    const truckPlate = value(req.body.truck_plate_number ?? req.body.TRUCK_PLATE_NUMBER ?? req.body.truck_plate ?? req.body.TRUCK_PLATE);
     const driverName = value(req.body.driver_name ?? req.body.DRIVER_NAME);
+    const driverPhone = value(req.body.driver_phone ?? req.body.DRIVER_PHONE);
     const dcRemark = value(req.body.dc_remark ?? req.body.DC_REMARK);
+    const transportRemark = value(req.body.transport_remark ?? req.body.TRANSPORT_REMARK) || (driverPhone ? `Phone: ${driverPhone}` : null);
     const arrived = req.body.arrived === true || req.body.arrived === "Y";
 
-    if (!containerId) {
-      res.status(400).json({ success: false, message: 'container_id is required' });
+    if (!containerId && !(companyCode && prinCode && jobNo && containerNo)) {
+      res.status(400).json({ success: false, message: "container_id or (company_code, prin_code, job_no, container_no) is required" });
       return;
+    }
+
+    if (!containerId && companyCode && prinCode && jobNo && containerNo) {
+      const existing = await connection.execute(
+        `SELECT CONTAINER_ID FROM TRK_CONTAINERS
+          WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND UPPER(CONTAINER_NUMBER) = UPPER(:cno)
+          FETCH FIRST 1 ROWS ONLY`,
+        { comp: companyCode, prin: prinCode, job: jobNo, cno: containerNo },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      containerId = (existing.rows as any[])?.[0]?.CONTAINER_ID || null;
+
+      if (!containerId) {
+        await connection.execute(
+          `INSERT INTO TRK_CONTAINERS (
+             CONTAINER_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, CONTAINER_NUMBER,
+             STATUS, TRUCK_PLATE_NUMBER, DRIVER_NAME, TRANSPORT_REMARK, DC_REMARK, CREATED_DT, UPDATED_DT
+           ) VALUES (
+             RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :cno,
+             :st, :tp, :dn, :trem, :rem, SYSDATE, SYSDATE
+           )`,
+          {
+            comp: companyCode,
+            prin: prinCode,
+            job: jobNo,
+            cno: containerNo,
+            st: status || "PULLED_OUT",
+            tp: truckPlate || null,
+            dn: driverName || null,
+            trem: transportRemark || null,
+            rem: dcRemark || null,
+          },
+          { autoCommit: true }
+        );
+        res.json({ success: true, message: "Container & truck allocation created successfully" });
+        return;
+      }
     }
 
     let sql = `
@@ -1723,20 +2100,22 @@ export const trkDcContainerUpdate = async (req: Request, res: Response): Promise
          SET STATUS = NVL(:st, STATUS),
              TRUCK_PLATE_NUMBER = NVL(:tp, TRUCK_PLATE_NUMBER),
              DRIVER_NAME = NVL(:dn, DRIVER_NAME),
-             DC_REMARK = NVL(:rem, DC_REMARK)
+             TRANSPORT_REMARK = NVL(:trem, TRANSPORT_REMARK),
+             DC_REMARK = NVL(:rem, DC_REMARK),
+             UPDATED_DT = SYSDATE
     `;
     if (arrived) {
-      sql += ', ARRIVED_AT = NVL(ARRIVED_AT, SYSDATE)';
+      sql += ", ARRIVED_AT = NVL(ARRIVED_AT, SYSDATE)";
     }
-    sql += ' WHERE CONTAINER_ID = :cid';
+    sql += " WHERE CONTAINER_ID = :cid";
 
     await connection.execute(
       sql,
-      { st: status, tp: truckPlate, dn: driverName, rem: dcRemark, cid: containerId },
+      { st: status, tp: truckPlate, dn: driverName, trem: transportRemark, rem: dcRemark, cid: containerId },
       { autoCommit: true }
     );
 
-    res.json({ success: true, message: 'Container details updated successfully' });
+    res.json({ success: true, message: "Container details updated successfully" });
   });
 };
 
@@ -2719,7 +3098,18 @@ function value(input: unknown) {
 function toDate(input: unknown) {
   if (!input) return null;
   if (input instanceof Date) return input;
-  const date = new Date(String(input));
+  const str = String(input).trim();
+  if (!str) return null;
+  // Handle DD/MM/YYYY or DD-MM-YYYY
+  const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const parsed = new Date(year, month - 1, day);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const date = new Date(str);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -2745,4 +3135,244 @@ async function resolvePrinCode(
     return null;
   }
 }
+
+/**
+ * Lists shipments scoped to the authenticated customer (or explicit cust_code for internal preview).
+ */
+export const trkCustomerShipments = async (req: Request, res: Response): Promise<void> => {
+  await withConnection(res, async (connection) => {
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE) || "BSG";
+    const loginId = value(req.body.loginid ?? req.body.LOGINID ?? (req as any).user?.loginid);
+    const explicitCustCode = value(req.body.cust_code ?? req.body.CUST_CODE);
+    const custScope = await resolveCustomerScope(connection, companyCode, loginId || "", explicitCustCode || undefined);
+    const custCode = custScope?.custCode || explicitCustCode;
+    const pinnedPrin = custScope?.prinCode || null;
+
+    if (!custCode) {
+      res.json({ success: true, data: [], customer: null });
+      return;
+    }
+
+    const result = await connection.execute(
+      `SELECT j.COMPANY_CODE,
+              j.PRIN_CODE,
+              j.JOB_NO,
+              j.JOB_DATE,
+              j.JOB_TYPE,
+              j.TRANSPORT_MODE,
+              j.DOC_REF,
+              j.VESSEL_NAME,
+              j.PORT_CODE,
+              j.DESTINATION_PORT AS PORT_OF_DEST,
+              j.CUST_CODE,
+              c.CUST_NAME,
+              j.REMARKS,
+              s.CURRENT_STAGE,
+              CASE
+                WHEN s.CURRENT_STAGE = 'COMPLETED' THEN 'COMPLETED'
+                WHEN EXISTS (SELECT 1 FROM TRK_SHIPMENT_TASKS t WHERE t.COMPANY_CODE = j.COMPANY_CODE AND t.PRIN_CODE = j.PRIN_CODE AND t.JOB_NO = j.JOB_NO AND t.STATUS = 'ON_HOLD') THEN 'ON_HOLD'
+                WHEN s.JOB_NO IS NULL THEN 'NOT_INITIALIZED'
+                ELSE 'IN_PROGRESS'
+              END AS OVERALL_STATUS,
+              (SELECT t.HOLD_REASON FROM TRK_SHIPMENT_TASKS t WHERE t.COMPANY_CODE = j.COMPANY_CODE AND t.PRIN_CODE = j.PRIN_CODE AND t.JOB_NO = j.JOB_NO AND t.STATUS = 'ON_HOLD' FETCH FIRST 1 ROWS ONLY) AS HOLD_REASON,
+              s.PULL_OUT_DATE,
+              CASE WHEN NVL(s.IS_DRY, 'Y') = 'N' THEN 'Y' ELSE 'N' END AS IS_REEFER,
+              NVL(s.BL_NUMBER, j.DOC_REF) AS BL_NUMBER,
+              (SELECT COUNT(*) FROM TF_CONTAINER_DET cd WHERE cd.COMPANY_CODE = j.COMPANY_CODE AND cd.PRIN_CODE = j.PRIN_CODE AND cd.JOB_NO = j.JOB_NO) AS CONTAINER_COUNT
+         FROM TI_JOB j
+         LEFT JOIN MS_CUSTOMER c
+           ON c.COMPANY_CODE = j.COMPANY_CODE AND c.PRIN_CODE = j.PRIN_CODE AND TRIM(c.CUST_CODE) = TRIM(j.CUST_CODE)
+         LEFT JOIN TRK_SHIPMENT s
+           ON s.COMPANY_CODE = j.COMPANY_CODE AND s.PRIN_CODE = j.PRIN_CODE AND s.JOB_NO = j.JOB_NO
+        WHERE j.COMPANY_CODE = :comp
+          AND UPPER(TRIM(j.CUST_CODE)) = UPPER(TRIM(:cust))
+          AND (:prin IS NULL OR UPPER(TRIM(j.PRIN_CODE)) = UPPER(TRIM(:prin)))
+        ORDER BY j.JOB_DATE DESC, j.JOB_NO DESC`,
+      { comp: companyCode, cust: custCode, prin: pinnedPrin },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+
+    res.json({
+      success: true,
+      customer: custScope ? { cust_code: custScope.custCode, cust_name: custScope.custName, prin_code: custScope.prinCode } : null,
+      data: result.rows || [],
+    });
+  });
+};
+
+/**
+ * Allows an authenticated Customer to create a new shipment request and initialize Stage 1 tracking.
+ */
+export const trkCustomerCreateShipment = async (req: Request, res: Response): Promise<void> => {
+  await withConnection(res, async (connection) => {
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE) || "BSG";
+    const loginId = value(req.body.loginid ?? req.body.LOGINID ?? (req as any).user?.loginid) || "CUSTOMER";
+    const explicitCustCode = value(req.body.cust_code ?? req.body.CUST_CODE);
+    const custScope = await resolveCustomerScope(connection, companyCode, loginId || "", explicitCustCode || undefined);
+    const custCode = custScope?.custCode || explicitCustCode;
+
+    if (!custCode) {
+      res.status(400).json({ success: false, message: "Customer account is not mapped to a valid CUST_CODE." });
+      return;
+    }
+
+    const rawMode = (value(req.body.job_type ?? req.body.JOB_TYPE) || "SI").toUpperCase();
+    const jobType = rawMode.endsWith("E") || rawMode === "EXP" ? "EXP" : "IMP";
+    const transportMode = rawMode.startsWith("A") ? "A" : rawMode.startsWith("L") ? "L" : "S";
+    const blNumber = value(req.body.bl_number ?? req.body.BL_NUMBER ?? req.body.doc_ref ?? req.body.DOC_REF);
+    const portCode = value(req.body.port_code ?? req.body.PORT_CODE) || "SOH";
+    const vesselName = value(req.body.vessel_name ?? req.body.VESSEL_NAME);
+    const remarks = value(req.body.remarks ?? req.body.REMARKS) || "Customer Portal Shipment Submission";
+    const isReefer = String(req.body.is_reefer ?? req.body.IS_REEFER ?? "N").toUpperCase() === "Y" ? "Y" : "N";
+    const pullOutDate = toDate(req.body.pull_out_date ?? req.body.PULL_OUT_DATE ?? req.body.planned_pull_out_date);
+    const containerNo = value(req.body.container_no ?? req.body.CONTAINER_NO);
+    const containersInput = Array.isArray(req.body.containers) ? req.body.containers : [];
+
+    let prinCode = custScope?.prinCode || value(req.body.prin_code ?? req.body.PRIN_CODE);
+    if (!prinCode) {
+      const prevJob = await connection.execute<any>(
+        `SELECT PRIN_CODE FROM TI_JOB WHERE COMPANY_CODE = :comp AND UPPER(TRIM(CUST_CODE)) = UPPER(TRIM(:cust)) AND PRIN_CODE IS NOT NULL ORDER BY JOB_DATE DESC FETCH FIRST 1 ROWS ONLY`,
+        { comp: companyCode, cust: custCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      prinCode = prevJob.rows?.[0]?.PRIN_CODE ? String(prevJob.rows[0].PRIN_CODE).trim() : null;
+    }
+    if (!prinCode) {
+      const prinRes = await connection.execute<any>(
+        `SELECT PRIN_CODE FROM MS_PRINCIPAL WHERE COMPANY_CODE = :comp FETCH FIRST 1 ROWS ONLY`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      prinCode = prinRes.rows?.[0]?.PRIN_CODE ? String(prinRes.rows[0].PRIN_CODE).trim() : "PR001";
+    }
+
+    let divCode = "10";
+    let deptCode = "FRT";
+    try {
+      const pairRes = await connection.execute<any>(
+        `SELECT d.DIV_CODE, m.DEPT_CODE
+           FROM MS_HR_DIVISION d
+           JOIN MS_DEPARTMENT m ON d.COMPANY_CODE = m.COMPANY_CODE AND d.DIV_CODE = m.DIV_CODE
+          WHERE d.COMPANY_CODE = :comp
+          ORDER BY CASE WHEN m.DEPT_CODE = 'FRT' THEN 1 ELSE 2 END`,
+        { comp: companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      if (pairRes.rows?.length) {
+        divCode = String(pairRes.rows[0].DIV_CODE || "10");
+        deptCode = String(pairRes.rows[0].DEPT_CODE || "FRT");
+      }
+    } catch {}
+
+    const saveJobResult = await connection.execute(
+      `BEGIN
+         PROC_FRT_JOB_SAVE(
+           :p_company_code,
+           :p_prin_code,
+           NULL,
+           SYSDATE,
+           :p_job_type,
+           :p_transport_mode,
+           :p_dept_code,
+           :p_div_code,
+           'Combined services', NULL, NULL,
+           'Normal', '01', NULL,
+           :p_doc_ref,
+           NULL, NULL,
+           :p_port_code,
+           NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+           SYSDATE + 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+           'OMR', 1, 0, 0, 1,
+           :p_cust_code,
+           NULL, NULL, NULL, :p_remarks, NULL, NULL,
+           NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'N',
+           'N',
+           'Y', SYSDATE, 'N', NULL, 'N', NULL, 'N', NULL,
+           'Customer Portal Shipment Created',
+           NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL,
+           :p_user_id,
+           :p_job_no_out
+         );
+       END;`,
+      {
+        p_company_code: companyCode,
+        p_prin_code: prinCode,
+        p_job_type: jobType,
+        p_transport_mode: transportMode,
+        p_dept_code: deptCode,
+        p_div_code: divCode,
+        p_doc_ref: blNumber,
+        p_port_code: portCode,
+        p_cust_code: custCode,
+        p_remarks: remarks,
+        p_user_id: loginId,
+        p_job_no_out: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 30 },
+      },
+      { autoCommit: true }
+    );
+
+    const generatedJobNo = (saveJobResult.outBinds as any)?.p_job_no_out;
+    if (!generatedJobNo) {
+      res.status(500).json({ success: false, message: "Failed to create shipment job number." });
+      return;
+    }
+
+    if (vesselName) {
+      await connection.execute(
+        `UPDATE TI_JOB SET VESSEL_NAME = :v WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+        { v: vesselName, comp: companyCode, prin: prinCode, job: generatedJobNo },
+        { autoCommit: true }
+      ).catch(() => {});
+    }
+
+    const cntrList = containersInput.length > 0
+      ? containersInput
+      : (containerNo ? [{ container_no: containerNo, size: "40HC", seal_no: null }] : []);
+
+    for (let i = 0; i < cntrList.length; i++) {
+      const c = cntrList[i];
+      const cNo = value(c.container_no ?? c.CONTAINER_NO);
+      if (!cNo) continue;
+      await connection.execute(
+        `INSERT INTO TF_CONTAINER_DET (COMPANY_CODE, PRIN_CODE, JOB_NO, SRNO, CONTAINER_NO, SEAL_NO, CONTAINER_TYPE, BL_NO, USER_ID, USER_DT)
+         VALUES (:comp, :prin, :job, :srno, :cntr, :seal, :ctype, :bl, :usr, SYSDATE)`,
+        {
+          comp: companyCode,
+          prin: prinCode,
+          job: generatedJobNo,
+          srno: i + 1,
+          cntr: cNo,
+          seal: value(c.seal_no ?? c.SEAL_NO) || null,
+          ctype: value(c.size ?? c.SIZE ?? c.container_type) || "40HC",
+          bl: blNumber || null,
+          usr: loginId,
+        },
+        { autoCommit: true }
+      );
+    }
+
+    await connection.execute(
+      `BEGIN PROC_TRK_SHIPMENT_INIT(:p_company_code, :p_prin_code, :p_job_no, :p_user_id); END;`,
+      { p_company_code: companyCode, p_prin_code: prinCode, p_job_no: generatedJobNo, p_user_id: loginId },
+      { autoCommit: true }
+    );
+
+    if (isReefer === "Y" || pullOutDate) {
+      await connection.execute(
+        `UPDATE TRK_SHIPMENT
+            SET IS_DRY = CASE WHEN :is_reefer = 'Y' THEN 'N' ELSE IS_DRY END,
+                PULL_OUT_DATE = NVL(:pull_out, PULL_OUT_DATE)
+          WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+        { is_reefer: isReefer, pull_out: pullOutDate, comp: companyCode, prin: prinCode, job: generatedJobNo },
+        { autoCommit: true }
+      );
+    }
+
+    res.json({
+      success: true,
+      message: `Shipment ${generatedJobNo} created and submitted to FFD Review.`,
+      data: { company_code: companyCode, prin_code: prinCode, job_no: generatedJobNo, cust_code: custCode },
+    });
+  });
+};
 

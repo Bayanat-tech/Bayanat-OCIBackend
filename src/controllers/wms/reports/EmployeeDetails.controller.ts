@@ -132,6 +132,92 @@ function dedupeByEmployee(rows: ReportRow[]): ReportRow[] {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Code -> Name lookups (HR_CODE_VALUES)
+// ─────────────────────────────────────────────────────────────
+// GROUP_CODE of each master in HR_CODE_VALUES. Set null if unknown / not needed.
+const CODE_GROUPS = {
+  bloodGroup: "33",
+  marital: null as string | null,     // TODO: put GROUP_CODE for marital status
+  religion: null as string | null,    // TODO: put GROUP_CODE for religion
+  nationality: null as string | null, // TODO: put GROUP_CODE for nationality
+};
+
+// Used when no master group is configured for marital status
+const MARITAL_FALLBACK: Record<string, string> = {
+  S: "Single", M: "Married", D: "Divorced", W: "Widowed",
+};
+
+async function loadCodeMap(
+  conn: oracledb.Connection,
+  companyCode: string,
+  groupCode: string | null,
+): Promise<Record<string, string>> {
+  const map: Record<string, string> = {};
+  if (!groupCode) return map;
+  try {
+    const r = await conn.execute(
+      `SELECT TO_CHAR(VALUE_CODE) AS code, VALUE_DESC AS name
+         FROM HR_CODE_VALUES
+        WHERE GROUP_CODE = :group_code
+          AND STATUS = 'A'
+          AND COMPANY_CODE = :company_code`,
+      { group_code: groupCode, company_code: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT },
+    );
+    for (const row of normalize(r.rows as any[])) {
+      map[text(row.code).trim()] = text(row.name).trim();
+    }
+  } catch (e) {
+    console.warn(`Code map load failed for group ${groupCode}:`, e);
+  }
+  return map;
+}
+
+// Replaces codes with names in the rows
+async function enrichRows(
+  conn: oracledb.Connection,
+  companyCode: string,
+  rows: ReportRow[],
+): Promise<ReportRow[]> {
+  const [bloodMap, maritalMap, religionMap, nationalityMap] = await Promise.all([
+    loadCodeMap(conn, companyCode, CODE_GROUPS.bloodGroup),
+    loadCodeMap(conn, companyCode, CODE_GROUPS.marital),
+    loadCodeMap(conn, companyCode, CODE_GROUPS.religion),
+    loadCodeMap(conn, companyCode, CODE_GROUPS.nationality),
+  ]);
+
+  const pick = (map: Record<string, string>, raw: unknown): string => {
+    const code = text(raw).trim();
+    return code ? map[code] ?? code : "";
+  };
+
+  return rows.map((r) => {
+    const out: ReportRow = { ...r };
+
+    // Blood group
+    out.blood_group = pick(bloodMap, r.blood_group);
+
+    // Marital status (DB column is spelled "marrital_status")
+    const maritalRaw = r.marrital_status ?? r.marital_status;
+    out.marital_status = Object.keys(maritalMap).length
+      ? pick(maritalMap, maritalRaw)
+      : MARITAL_FALLBACK[text(maritalRaw).trim().toUpperCase()] ?? text(maritalRaw).trim();
+
+    // Religion (only if master configured, otherwise leave as is)
+    if (CODE_GROUPS.religion) out.religion = pick(religionMap, r.religion_code ?? r.religion);
+
+    // Nationality (fallback to country_code when blank)
+    if (CODE_GROUPS.nationality) {
+      out.nationality = pick(nationalityMap, r.nationality ?? r.country_code);
+    } else {
+      out.nationality = text(r.nationality).trim() || text(r.country_code).trim();
+    }
+
+    return out;
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
 // Data Loader
 // ─────────────────────────────────────────────────────────────
 async function loadData(req: RequestWithUser): Promise<ReportRow[]> {
@@ -184,6 +270,9 @@ async function loadData(req: RequestWithUser): Promise<ReportRow[]> {
 
     let rows = dedupeRows(normalize(result.rows as any[]));
     if (params.empAmendment !== "Y") rows = dedupeByEmployee(rows);
+
+    // code -> name (blood group, marital, religion, nationality)
+    rows = await enrichRows(conn, params.companyCode, rows);
     return rows;
   } finally {
     await closeConn(conn);
@@ -236,10 +325,10 @@ const FIELDS: Record<string, FieldSpec> = {
   gender: { aliases: ["gender", "sex"] },
   father_name: { aliases: ["father_name", "fathers_name", "father"], pattern: /father/ },
   mother_name: { aliases: ["mother_name", "mothers_name", "mother"], pattern: /mother/ },
-  religion: { aliases: ["religion"], pattern: /religion/ },
+  religion: { aliases: ["religion", "religion_name", "religion_code"], pattern: /religion/ },
   blood_group: { aliases: ["blood_group", "blood_grp", "bloodgroup", "blood_type"], pattern: /blood/ },
   nationality: { aliases: ["nationality"], pattern: /national/ },
-  marital_status: { aliases: ["marital_status", "marital"], pattern: /marital|marriage/ },
+  marital_status: { aliases: ["marital_status", "marrital_status", "marital"], pattern: /marit|marri/ },
   spouse_name: { aliases: ["spouse_name", "spouse"], pattern: /spouse|wife|husband/ },
   kids: { aliases: ["kids", "no_of_kids", "children", "no_of_children"], pattern: /kid|child/ },
   ppt_no: { aliases: ["ppt_no", "passport_no", "passport_number"], pattern: /^ppt_?(no|num)|passport.*(no|num)/ },

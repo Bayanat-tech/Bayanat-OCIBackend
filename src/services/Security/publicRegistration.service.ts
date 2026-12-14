@@ -13,6 +13,7 @@ import { registrationSelection, hiddenRegistrationModule, cleanRegistrationLabel
 import { billingMailConfigured, sendRegistrationMail } from '../../scheduler/billingEmail';
 import { addDays, billingToday, periodStart } from './billingCalendar';
 import {registrationAppUrl, registrationStorageAvailable} from './registrationRuntime.service';
+import type {RegistrationConnection,RegistrationSecurity} from './registrationConnection.service';
 
 const options = {outFormat:oracledb.OUT_FORMAT_OBJECT, fetchInfo:{CONFIG_JSON:{type:oracledb.STRING},PAYLOAD:{type:oracledb.STRING}}};
 const digest = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
@@ -96,7 +97,7 @@ export class PublicRegistrationService {
     const limits=await Platform.scope(config.tenant,(c,owner)=>readRegistrationLimits(c,owner));
     return {enabled:true,trialDays:7,modules:config.offers.filter((o:any)=>o.enabled&&!hiddenRegistrationModule(o.code)).map((o:any)=>({code:o.code,label:cleanRegistrationLabel(o.label||o.code)})),countries:await registrationCountries(config.tenant),includedMasters:['Country','Currency','Ports','Harmonized codes','UOM','Division','Department'],limits};
   }
-  static async request(input:any) {
+  static async request(input:any,connection?:RegistrationConnection) {
     const config=await this.settings();if(!config.enabled)throw unavailable();
     const appUrl=registrationAppUrl(config);
     const adminEmail=email(input.email),copyEmails=[...new Set([email(input.billingEmail),email(input.alternateEmail)].filter(Boolean))].filter(x=>x!==adminEmail);
@@ -112,7 +113,7 @@ export class PublicRegistrationService {
     const countryIso2=countries.find(country=>country.code===contact.country)?.iso2;
     if(!countryIso2)throw new PlatformError('Choose a country with a supported two-letter ISO code');
     const baseCurrency=countryBaseCurrency(countryIso2);
-    const payload={company,publicCompanyCode:'',name,loginid,username,adminEmail,copyEmails,quote,pricingDeferred:true,currency:config.currency,baseCurrency,tenant:config.tenant,address:validated.address,address2:validated.address2,phone:contact.phone,country:contact.country};
+    const payload={company,publicCompanyCode:'',name,loginid,username,adminEmail,copyEmails,quote,pricingDeferred:true,currency:config.currency,baseCurrency,tenant:config.tenant,address:validated.address,address2:validated.address2,phone:contact.phone,country:contact.country,registrationSecurity:undefined as RegistrationSecurity|undefined};
     if(await Platform.isAdmin(loginid))throw new PlatformError('Choose another login ID');
     // Never accept tenant, price, permissions or trial dates from the caller.
     const token=crypto.randomBytes(32).toString('hex');
@@ -123,23 +124,33 @@ export class PublicRegistrationService {
         if(!current.enabled||current.tenant!==config.tenant||Number(current.version)!==Number(config.version))throw new PlatformError('Registration settings changed. Refresh the page and try again.',409);
         await assertRegistrationCompanyAvailable(c,owner,name,adminEmail);
         await assertRegistrationIdentityAvailable(c,loginid,adminEmail);
-        const existing=await c.execute<any>('SELECT STATE,CASE WHEN UPDATED_AT>CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)-INTERVAL \'2\' MINUTE THEN 1 ELSE 0 END RECENT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE EMAIL=:adminEmail FOR UPDATE',{adminEmail},options);
+        const existing=await c.execute<any>('SELECT STATE,PAYLOAD,CASE WHEN UPDATED_AT>CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)-INTERVAL \'2\' MINUTE THEN 1 ELSE 0 END RECENT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE EMAIL=:adminEmail FOR UPDATE',{adminEmail},options);
         if(existing.rows?.[0]?.STATE==='COMPLETE')throw new PlatformError('This email is already registered. Please sign in.',409);
         if(existing.rows?.[0]?.RECENT)throw new PlatformError('A verification email was requested recently. Check your inbox or try again in two minutes.',429);
+        if(connection){
+          const previous=existing.rows?.[0]?.PAYLOAD?JSON.parse(existing.rows[0].PAYLOAD).registrationSecurity:undefined;
+          payload.registrationSecurity={requested:previous?.requested||connection,verificationEmails:Math.min(10000,(Number(previous?.verificationEmails)||0)+1),lastVerificationEmailAt:connection.at};
+        }
         const allocation=await CompanyCodes.allocate(c,owner,config.tenant,adminEmail,countryIso2,name);
         company=allocation.company;payload.company=company;payload.publicCompanyCode=allocation.publicCompanyCode;
         await c.execute(`MERGE INTO CUSTOMERS.SEC_PUBLIC_SIGNUP r USING(SELECT :adminEmail EMAIL FROM DUAL)s ON(r.EMAIL=s.EMAIL)
           WHEN MATCHED THEN UPDATE SET TOKEN_HASH=:hash,PAYLOAD=:payload,TENANT_ID=:tenant,COMPANY_CODE=:company,EXPIRES_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)+INTERVAL '1' DAY,UPDATED_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)
           WHEN NOT MATCHED THEN INSERT(EMAIL,TOKEN_HASH,PAYLOAD,TENANT_ID,COMPANY_CODE,STATE,EXPIRES_AT) VALUES(:adminEmail,:hash,:payload,:tenant,:company,'PENDING',CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)+INTERVAL '1' DAY)`,{adminEmail,hash:digest(token),payload:JSON.stringify(payload),tenant:config.tenant,company});
         await CompanyCodes.save(c,adminEmail,config.tenant,allocation);
+        const link=new URL('/register/verify',appUrl);link.hash=token;
+        try {
+          await sendRegistrationMail(adminEmail,'Verify your Bayanat company registration',`Hello ${username},\n\nVerify your email and choose your admin password:\n${link}\n\nCompany: ${name} (${payload.publicCompanyCode})\nAdmin login: ${loginid}\nModules: ${quote.modules.join(', ')}\nBilling will be configured separately by Bayanat. No invoice is created at registration.\nYour seven-day trial starts only after administrator approval and company setup. Sign-in is blocked until approval. Payment is recorded by Bayanat billing; this email does not collect payments. This link expires in 24 hours.\n\nIf you did not request this registration, ignore this email.`);
+        } catch (mailError) {
+          const err = mailError as {code?:string;responseCode?:number;message?:string};
+          console.error('[registration] Verification email failed', {code: err?.code, responseCode: err?.responseCode, message: err?.message});
+          throw new PlatformError('Verification email could not be sent right now. Please try again in a moment.', 503);
+        }
         await c.commit();
       }catch(e:any){await c.rollback();if([54,30006].includes(e?.errorNum))throw new PlatformError('Registration is busy. Please try again in a moment.',429);throw e;}
     });
-    const link=new URL('/register/verify',appUrl);link.hash=token;
-    await sendRegistrationMail(adminEmail,'Verify your Bayanat company registration',`Hello ${username},\n\nVerify your email and choose your admin password:\n${link}\n\nCompany: ${name} (${payload.publicCompanyCode})\nAdmin login: ${loginid}\nModules: ${quote.modules.join(', ')}\nBilling will be configured separately by Bayanat. No invoice is created at registration.\nYour seven-day trial starts only after administrator approval and company setup. Sign-in is blocked until approval. Payment is recorded by Bayanat billing; this email does not collect payments. This link expires in 24 hours.\n\nIf you did not request this registration, ignore this email.`);
     return {publicCompanyCode:payload.publicCompanyCode,message:'Check your admin email to verify your company and set your password. The link expires in 24 hours.'};
   }
-  static async complete(input:any) {
+  static async complete(input:any,connection?:RegistrationConnection) {
     await installed();await Review.ready();if(!/^[a-f0-9]{64}$/.test(String(input.token||''))||!validRegistrationPassword(input.password))throw new PlatformError('Use a valid verification link and a password of 8 to 20 characters');
     const config=await this.settings();if(!config.enabled)throw unavailable();
     const tokenHash=digest(input.token);
@@ -184,7 +195,8 @@ export class PublicRegistrationService {
         const start=billingToday();
         await c.execute(`INSERT INTO CUSTOMERS.SEC_COMPANY_SUBSCRIPTION(TENANT_ID,COMPANY_CODE,PLAN_NAME,STATUS,BILLING_CYCLE,CURRENCY,AMOUNT,NEXT_BILL_DATE,BILLING_ENABLED,START_DATE,MODULE_CODES,BILLING_EMAIL,DUE_DAYS,GRACE_DAYS,SUSPENDED,PERIOD_NO,VERSION_NO,UPDATED_BY)
           VALUES(:tenant,:company,'Awaiting billing setup','DRAFT','MONTHLY',:currency,NULL,NULL,'N',TO_DATE(:periodStartDate,'YYYY-MM-DD'),:modules,:email,0,0,'N',0,1,'PUBLIC_REGISTRATION')`,{tenant:p.tenant,company:p.company,currency:p.currency,periodStartDate:start,modules:quote.modules.join(','),email:p.adminEmail});
-        await c.execute("UPDATE CUSTOMERS.SEC_PUBLIC_SIGNUP SET STATE='COMPLETE',TENANT_ID=:tenant,COMPANY_CODE=:company,TOKEN_HASH=NULL,WELCOME_STATUS='PENDING',UPDATED_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) WHERE EMAIL=:email",{email:p.adminEmail,tenant:p.tenant,company:p.company});
+        if(connection)p.registrationSecurity={...p.registrationSecurity,submitted:connection};
+        await c.execute("UPDATE CUSTOMERS.SEC_PUBLIC_SIGNUP SET STATE='COMPLETE',PAYLOAD=:payload,TENANT_ID=:tenant,COMPANY_CODE=:company,TOKEN_HASH=NULL,WELCOME_STATUS='PENDING',UPDATED_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) WHERE EMAIL=:email",{payload:JSON.stringify(p),email:p.adminEmail,tenant:p.tenant,company:p.company});
         await Review.create(c,p.adminEmail,email(config.reviewEmail));
         await Platform.audit(p.loginid,p.tenant,p.company,'REGISTER','PUBLIC_COMPANY',{publicCompanyCode:p.publicCompanyCode||null,modules:quote.modules,billingEnabled:false,trialDays:7},c);
         await c.commit();return {loginid:p.loginid,company:p.company,publicCompanyCode:p.publicCompanyCode||p.company,trialDays:7};

@@ -2,6 +2,8 @@ import oracledb from 'oracledb';
 import {PlatformAdminService as Platform,PlatformError} from './platformAdmin.service';
 import {sendRegistrationMail} from '../../scheduler/billingEmail';
 import {registrationAppUrl} from './registrationRuntime.service';
+import {registrationCountries} from './registrationCountries.service';
+import {registrationSecurityView} from './registrationConnection.service';
 
 const options={outFormat:oracledb.OUT_FORMAT_OBJECT,fetchInfo:{PAYLOAD:{type:oracledb.STRING},CONFIG_JSON:{type:oracledb.STRING}}};
 const read=async(c:oracledb.Connection,sql:string,b:any={})=>(await c.execute<any>(sql,b,options)).rows||[];
@@ -45,21 +47,30 @@ export class RegistrationReviewService {
  static async overview(actor:string,input:any={}) {
   const access=await this.access(actor);await this.ready();
   const page=Math.max(1,Math.min(100000,Number.isFinite(Number(input.page))?Math.floor(Number(input.page))||1:1)),status=String(input.status||'PENDING').toUpperCase();
-  if(!['ALL','PENDING','APPROVED','REJECTED'].includes(status))throw new PlatformError('Choose a valid registration status');
+  if(!['ALL','UNVERIFIED','PENDING','APPROVED','REJECTED'].includes(status))throw new PlatformError('Choose a valid registration status');
   const binds:any={},scope=access.scope==='ALL'?'1=1':access.tenants.filter(t=>t!=='root').map((t,i)=>{binds['tenant'+i]=t;return `r.TENANT_ID=:tenant${i}`;}).join(' OR ')||'1=0';
   return Platform.root(async c=>{
-   const metrics=(await read(c,`SELECT COUNT(*) TOTAL,SUM(CASE WHEN v.STATUS='PENDING' THEN 1 ELSE 0 END) PENDING,
-    SUM(CASE WHEN v.STATUS='REJECTED' THEN 1 ELSE 0 END) REJECTED,SUM(CASE WHEN v.STATUS='APPROVED' OR v.STATUS IS NULL THEN 1 ELSE 0 END) APPROVED
-    FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE r.STATE='COMPLETE' AND (${scope})`,binds))[0];
-   const search=String(input.search||'').trim().slice(0,100),filter=`r.STATE='COMPLETE' AND (${scope})${status==='ALL'?'':status==='APPROVED'?" AND (v.STATUS='APPROVED' OR v.STATUS IS NULL)":' AND v.STATUS=:status'}${search?" AND (LOWER(r.COMPANY_CODE) LIKE :search OR LOWER(JSON_VALUE(r.PAYLOAD,'$.publicCompanyCode')) LIKE :search OR LOWER(r.EMAIL) LIKE :search OR LOWER(JSON_VALUE(r.PAYLOAD,'$.name')) LIKE :search)":''}`;
-   const listBinds={...binds,...(status!=='ALL'&&status!=='APPROVED'?{status}:{}),...(search?{search:'%'+search.toLowerCase()+'%'}:{})};
+   const metrics=(await read(c,`SELECT COUNT(*) TOTAL,SUM(CASE WHEN r.STATE='PENDING' THEN 1 ELSE 0 END) UNVERIFIED,
+    SUM(CASE WHEN r.STATE='COMPLETE' AND v.STATUS='PENDING' THEN 1 ELSE 0 END) PENDING,
+    SUM(CASE WHEN r.STATE='COMPLETE' AND v.STATUS='REJECTED' THEN 1 ELSE 0 END) REJECTED,SUM(CASE WHEN r.STATE='COMPLETE' AND (v.STATUS='APPROVED' OR v.STATUS IS NULL) THEN 1 ELSE 0 END) APPROVED
+    FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE r.STATE IN ('PENDING','COMPLETE') AND (${scope})`,binds))[0];
+   const search=String(input.search||'').trim().slice(0,100);
+   const state=status==='ALL'?"r.STATE IN ('PENDING','COMPLETE')":status==='UNVERIFIED'?"r.STATE='PENDING'":"r.STATE='COMPLETE'";
+   const decision=['ALL','UNVERIFIED'].includes(status)?'':status==='APPROVED'?" AND (v.STATUS='APPROVED' OR v.STATUS IS NULL)":' AND v.STATUS=:status';
+   const filter=`${state} AND (${scope})${decision}${search?" AND (LOWER(r.COMPANY_CODE) LIKE :search OR LOWER(JSON_VALUE(r.PAYLOAD,'$.publicCompanyCode')) LIKE :search OR LOWER(r.EMAIL) LIKE :search OR LOWER(JSON_VALUE(r.PAYLOAD,'$.name')) LIKE :search)":''}`;
+   const listBinds={...binds,...(['PENDING','REJECTED'].includes(status)?{status}:{}),...(search?{search:'%'+search.toLowerCase()+'%'}:{})};
    const count=Number((await read(c,`SELECT COUNT(*) CNT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE ${filter}`,listBinds))[0].CNT);
-   const rows=await read(c,`SELECT r.SIGNUP_ID,r.EMAIL,r.PAYLOAD,r.TENANT_ID,r.COMPANY_CODE,r.SETUP_STATUS,r.WELCOME_STATUS,
-    TO_CHAR(r.CREATED_AT,'YYYY-MM-DD HH24:MI') CREATED_AT,TO_CHAR(r.TRIAL_END_AT,'YYYY-MM-DD HH24:MI') TRIAL_END_AT,
-    NVL(v.STATUS,'EXISTING') REVIEW_STATUS,v.REVIEWED_BY,TO_CHAR(v.REVIEWED_AT,'YYYY-MM-DD HH24:MI') REVIEWED_AT,v.REASON,v.ADMIN_MAIL_STATUS
+   const rows=await read(c,`SELECT r.SIGNUP_ID,r.EMAIL,r.PAYLOAD,r.TENANT_ID,r.COMPANY_CODE,r.STATE REGISTRATION_STATE,r.SETUP_STATUS,r.WELCOME_STATUS,
+    TO_CHAR(r.CREATED_AT,'YYYY-MM-DD HH24:MI') CREATED_AT,TO_CHAR(v.REQUESTED_AT,'YYYY-MM-DD HH24:MI') SUBMITTED_AT,TO_CHAR(r.TRIAL_END_AT,'YYYY-MM-DD HH24:MI') TRIAL_END_AT,
+    CASE WHEN r.STATE='COMPLETE' AND r.SETUP_STATUS='READY' AND (v.STATUS='APPROVED' OR v.STATUS IS NULL) AND r.TRIAL_END_AT IS NOT NULL
+      THEN GREATEST(0,CEIL(CAST(r.TRIAL_END_AT AS DATE)-CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE))) END TRIAL_DAYS_REMAINING,
+    CASE WHEN r.EXPIRES_AT<=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) THEN 'Y' ELSE 'N' END VERIFICATION_EXPIRED,
+    CASE WHEN r.STATE='PENDING' THEN 'UNVERIFIED' ELSE NVL(v.STATUS,'EXISTING') END REVIEW_STATUS,v.REVIEWED_BY,TO_CHAR(v.REVIEWED_AT,'YYYY-MM-DD HH24:MI') REVIEWED_AT,v.REASON,v.ADMIN_MAIL_STATUS,v.ADMIN_MAIL_ERROR,v.NOTIFY_EMAIL
     FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE ${filter}
     ORDER BY r.CREATED_AT DESC,r.SIGNUP_ID DESC OFFSET :offset ROWS FETCH NEXT 20 ROWS ONLY`,{...listBinds,offset:(page-1)*20});
-   return {metrics:metrics||{},count,page,rows:rows.map(row=>{const p=JSON.parse(row.PAYLOAD);const {PAYLOAD,...safe}=row;return {...safe,publicCompanyCode:p.publicCompanyCode||row.COMPANY_CODE,companyName:p.name,adminName:p.username,loginid:p.loginid,address:p.address,address2:p.address2||'',phone:p.phone,country:p.country,modules:p.quote.modules,contacts:p.copyEmails||[]};})};
+   const countries=new Map<string,Awaited<ReturnType<typeof registrationCountries>>>();
+   for(const tenant of new Set<string>(rows.map(row=>row.TENANT_ID)))countries.set(tenant,await registrationCountries(tenant));
+   return {metrics:metrics||{},count,page,rows:rows.map(row=>{const p=JSON.parse(row.PAYLOAD);const {PAYLOAD,...safe}=row;const country=countries.get(row.TENANT_ID)?.find(value=>value.code.toUpperCase()===String(p.country||'').trim().toUpperCase());return {...safe,publicCompanyCode:p.publicCompanyCode||row.COMPANY_CODE,companyName:p.name,adminName:p.username,loginid:p.loginid,address:p.address,address2:p.address2||'',phone:p.phone,country:p.country,countryName:country?.name||p.country,countryIso2:country?.iso2||null,security:registrationSecurityView(p.registrationSecurity,country?.iso2),modules:p.quote.modules,contacts:p.copyEmails||[]};})};
   });
  }
  static async decide(actor:string,id:number,input:any) {
