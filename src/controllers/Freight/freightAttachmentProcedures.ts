@@ -151,22 +151,7 @@ export const frtAccountAttachmentDelete = async (req: Request, res: Response): P
   });
 };
 
-export async function syncAttachmentToJobDocuments(
-  connection: Connection,
-  params: {
-    companyCode: string;
-    prinCode: string;
-    jobNo: string;
-    docNr: string;
-    docType?: string;
-    fileUrl: string;
-    userId?: string | null;
-    mode?: string;
-  }
-): Promise<void> {
-  const { companyCode, prinCode, jobNo, docNr, docType, fileUrl, userId, mode = "UPLOAD" } = params;
-  if (!companyCode || !prinCode || !jobNo || !fileUrl || !docNr) return;
-
+function buildDocMatchClause(docNr: string, docType?: string) {
   const aliasMap: Record<string, string[]> = {
     CI: ["CI", "DOC-01", "00018", "00002"],
     "DOC-01": ["CI", "DOC-01", "00018", "00002"],
@@ -217,16 +202,40 @@ export async function syncAttachmentToJobDocuments(
   const typeLikeSql = keywords.map((_, idx) => `UPPER(NVL(TF_JOB_DOCUMENTS.DOCUMENT_TYPE, '')) LIKE '%' || :k${idx} || '%'`).join(" OR ");
   const masterLikeSql = keywords.map((_, idx) => `UPPER(NVL(m.DOC_DESC, '')) LIKE '%' || :k${idx} || '%'`).join(" OR ");
 
-  const binds: Record<string, string> = {
-    locn: fileUrl,
-    usr: userId || "ADMIN",
-    rmode: mode,
-    comp: companyCode,
-    prin: prinCode,
-    job: jobNo,
-  };
-  codes.forEach((c, idx) => { binds[`c${idx}`] = c; });
-  keywords.forEach((k, idx) => { binds[`k${idx}`] = k; });
+  const extraBinds: Record<string, string> = {};
+  codes.forEach((c, idx) => { extraBinds[`c${idx}`] = c; });
+  keywords.forEach((k, idx) => { extraBinds[`k${idx}`] = k; });
+
+  const whereClause = `(
+    UPPER(TRIM(DOC_NR)) IN (${codeListSql})
+    OR ${typeLikeSql}
+    OR EXISTS (
+      SELECT 1 FROM MS_DOCUMENTS m
+       WHERE TRIM(UPPER(m.DOC_NR)) = TRIM(UPPER(TF_JOB_DOCUMENTS.DOC_NR))
+         AND (${masterLikeSql})
+    )
+  )`;
+
+  return { whereClause, extraBinds };
+}
+
+export async function syncAttachmentToJobDocuments(
+  connection: Connection,
+  params: {
+    companyCode: string;
+    prinCode: string;
+    jobNo: string;
+    docNr: string;
+    docType?: string;
+    fileUrl: string;
+    userId?: string | null;
+    mode?: string;
+  }
+): Promise<void> {
+  const { companyCode, prinCode, jobNo, docNr, docType, fileUrl, userId, mode = "UPLOAD" } = params;
+  if (!companyCode || !prinCode || !jobNo || !fileUrl || !docNr) return;
+
+  const { whereClause, extraBinds } = buildDocMatchClause(docNr, docType);
 
   await connection.execute(
     `UPDATE TF_JOB_DOCUMENTS
@@ -240,16 +249,16 @@ export async function syncAttachmentToJobDocuments(
       WHERE COMPANY_CODE = :comp
         AND PRIN_CODE = :prin
         AND JOB_NO = :job
-        AND (
-          UPPER(TRIM(DOC_NR)) IN (${codeListSql})
-          OR ${typeLikeSql}
-          OR EXISTS (
-            SELECT 1 FROM MS_DOCUMENTS m
-             WHERE TRIM(UPPER(m.DOC_NR)) = TRIM(UPPER(TF_JOB_DOCUMENTS.DOC_NR))
-               AND (${masterLikeSql})
-          )
-        )`,
-    binds,
+        AND ${whereClause}`,
+    {
+      locn: fileUrl,
+      usr: userId || "ADMIN",
+      rmode: mode,
+      comp: companyCode,
+      prin: prinCode,
+      job: jobNo,
+      ...extraBinds,
+    },
     { autoCommit: true }
   );
 }
@@ -359,6 +368,12 @@ export const frtAttachmentRename = async (req: Request, res: Response): Promise<
 
 export const frtAttachmentDelete = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
+    const companyCode = bodyValue(req, "company_code");
+    const prinCode = bodyValue(req, "prin_code");
+    const jobNo = bodyValue(req, "job_no");
+    const docNr = bodyValue(req, "doc_nr");
+    const userId = bodyValue(req, "user_id");
+
     await connection.execute(
       `BEGIN
          PROC_FRT_ATTACHMENT_DELETE(
@@ -372,16 +387,63 @@ export const frtAttachmentDelete = async (req: Request, res: Response): Promise<
          );
        END;`,
       {
-        p_company_code: bodyValue(req, "company_code"),
-        p_prin_code: bodyValue(req, "prin_code"),
-        p_job_no: bodyValue(req, "job_no"),
+        p_company_code: companyCode,
+        p_prin_code: prinCode,
+        p_job_no: jobNo,
         p_context: bodyValue(req, "context"),
-        p_doc_nr: bodyValue(req, "doc_nr"),
+        p_doc_nr: docNr,
         p_sr_no: numberValue(bodyValue(req, "sr_no")),
-        p_user_id: bodyValue(req, "user_id"),
+        p_user_id: userId,
       },
       { autoCommit: true }
     );
+
+    // If no attachments remain for this document code, reset TF_JOB_DOCUMENTS.COLLECTED = 'N'
+    if (companyCode && prinCode && jobNo && docNr) {
+      try {
+        const listRes = await connection.execute(
+          `BEGIN PROC_FRT_ATTACHMENT_LIST(:p_company_code, :p_prin_code, :p_job_no, :p_context, :p_doc_nr, :p_result); END;`,
+          {
+            p_company_code: companyCode,
+            p_prin_code: prinCode,
+            p_job_no: jobNo,
+            p_context: bodyValue(req, "context") || "DOC",
+            p_doc_nr: docNr,
+            p_result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
+          },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        const remaining = await rowsFromCursor((listRes.outBinds as any).p_result);
+        if (!remaining || remaining.length === 0) {
+          const { whereClause, extraBinds } = buildDocMatchClause(String(docNr));
+          await connection.execute(
+            `UPDATE TF_JOB_DOCUMENTS
+                SET COLLECTED = 'N',
+                    DOC_PATH = NULL,
+                    DOC_RECEIVED_DT = NULL,
+                    DOC_RECEIVED_BY = NULL,
+                    DOC_RECEIVED_MODE = NULL,
+                    USER_ID = :usr,
+                    USER_DT = SYSDATE
+              WHERE COMPANY_CODE = :comp
+                AND PRIN_CODE = :prin
+                AND JOB_NO = :job
+                AND ${whereClause}`,
+            {
+              usr: userId || "ADMIN",
+              comp: String(companyCode),
+              prin: String(prinCode),
+              job: String(jobNo),
+              ...extraBinds,
+            },
+            { autoCommit: true }
+          );
+        }
+      } catch (resetErr) {
+        console.warn("[frtAttachmentDelete] Non-blocking TF_JOB_DOCUMENTS reset warning:", resetErr);
+      }
+    }
+
     res.json({ success: true, message: "Freight attachment deleted successfully" });
   });
 };
