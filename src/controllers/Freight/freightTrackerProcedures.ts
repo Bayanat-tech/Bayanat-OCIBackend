@@ -2079,6 +2079,8 @@ export const trkDcContainerUpdate = async (req: Request, res: Response): Promise
     const dcRemark = value(req.body.dc_remark ?? req.body.DC_REMARK);
     const transportRemark = value(req.body.transport_remark ?? req.body.TRANSPORT_REMARK) || (driverPhone ? `Phone: ${driverPhone}` : null);
     const arrived = req.body.arrived === true || req.body.arrived === "Y";
+    const offloadedAt = toDate(req.body.offloaded_at ?? req.body.OFFLOADED_AT);
+    const actorUsr = value(req.body.user_id ?? req.body.USER_ID ?? (req as any).user?.loginid) || "SYSTEM";
 
     if (!containerId && !(companyCode && prinCode && jobNo && containerNo)) {
       res.status(400).json({ success: false, message: "container_id or (company_code, prin_code, job_no, container_no) is required" });
@@ -2129,6 +2131,8 @@ export const trkDcContainerUpdate = async (req: Request, res: Response): Promise
              DRIVER_NAME = NVL(:dn, DRIVER_NAME),
              TRANSPORT_REMARK = NVL(:trem, TRANSPORT_REMARK),
              DC_REMARK = NVL(:rem, DC_REMARK),
+             OFFLOADED_AT = CASE WHEN :offAt IS NOT NULL THEN :offAt WHEN :st = 'OFFLOADED' THEN NVL(OFFLOADED_AT, SYSDATE) ELSE OFFLOADED_AT END,
+             OFFLOADED_BY = CASE WHEN :offAt IS NOT NULL OR :st = 'OFFLOADED' THEN NVL(OFFLOADED_BY, :offUsr) ELSE OFFLOADED_BY END,
              UPDATED_DT = SYSDATE
     `;
     if (arrived) {
@@ -2138,7 +2142,7 @@ export const trkDcContainerUpdate = async (req: Request, res: Response): Promise
 
     await connection.execute(
       sql,
-      { st: status, tp: truckPlate, dn: driverName, trem: transportRemark, rem: dcRemark, cid: containerId },
+      { st: status, tp: truckPlate, dn: driverName, trem: transportRemark, rem: dcRemark, offAt: offloadedAt, offUsr: actorUsr, cid: containerId },
       { autoCommit: true }
     );
 
