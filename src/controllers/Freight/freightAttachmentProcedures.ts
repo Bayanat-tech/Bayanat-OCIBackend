@@ -151,6 +151,109 @@ export const frtAccountAttachmentDelete = async (req: Request, res: Response): P
   });
 };
 
+export async function syncAttachmentToJobDocuments(
+  connection: Connection,
+  params: {
+    companyCode: string;
+    prinCode: string;
+    jobNo: string;
+    docNr: string;
+    docType?: string;
+    fileUrl: string;
+    userId?: string | null;
+    mode?: string;
+  }
+): Promise<void> {
+  const { companyCode, prinCode, jobNo, docNr, docType, fileUrl, userId, mode = "UPLOAD" } = params;
+  if (!companyCode || !prinCode || !jobNo || !fileUrl || !docNr) return;
+
+  const aliasMap: Record<string, string[]> = {
+    CI: ["CI", "DOC-01", "00018", "00002"],
+    "DOC-01": ["CI", "DOC-01", "00018", "00002"],
+    PL: ["PL", "DOC-02", "00017", "00001"],
+    "DOC-02": ["PL", "DOC-02", "00017", "00001"],
+    BL: ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+    "DOC-03": ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+    COO: ["COO", "DOC-04", "00019", "00003"],
+    "DOC-04": ["COO", "DOC-04", "00019", "00003"],
+    PRM: ["PRM", "HC", "DOC-05"],
+    "DOC-05": ["PRM", "HC", "DOC-05"],
+    BYN: ["BYN", "DOC-06", "00062", "00060"],
+    "DOC-06": ["BYN", "DOC-06", "00062", "00060"],
+    DO: ["DO", "DOC-07", "00057", "00055"],
+    "DOC-07": ["DO", "DOC-07", "00057", "00055"],
+    CCRO: ["CCRO", "DOC-08"],
+    "DOC-08": ["CCRO", "DOC-08"],
+    DCR: ["DCR", "DN", "DOC-09"],
+    "DOC-09": ["DCR", "DN", "DOC-09"],
+  };
+
+  const semanticMap: Record<string, string[]> = {
+    CI: ["COMMERCIAL INVOICE"],
+    "DOC-01": ["COMMERCIAL INVOICE"],
+    PL: ["PACKING"],
+    "DOC-02": ["PACKING"],
+    BL: ["BILL OF LADING", "AWB", "WAYBILL"],
+    "DOC-03": ["BILL OF LADING", "AWB", "WAYBILL"],
+    COO: ["ORIGIN"],
+    "DOC-04": ["ORIGIN"],
+    PRM: ["PERMIT", "MINISTRY", "HEALTH"],
+    "DOC-05": ["PERMIT", "MINISTRY", "HEALTH"],
+    BYN: ["BAYAN", "CUSTOM"],
+    "DOC-06": ["BAYAN", "CUSTOM"],
+    DO: ["DELIVERY ORDER"],
+    "DOC-07": ["DELIVERY ORDER"],
+    CCRO: ["CCRO", "PORT POLICE"],
+    "DOC-08": ["CCRO", "PORT POLICE"],
+    DCR: ["DC RECEIV", "DELIVERY NOTE", "INSPECTION"],
+    "DOC-09": ["DC RECEIV", "DELIVERY NOTE", "INSPECTION"],
+  };
+
+  const normDnr = docNr.trim().toUpperCase();
+  const codes = aliasMap[normDnr] || [normDnr];
+  const keywords = semanticMap[normDnr] || (docType ? [docType.trim().toUpperCase()] : [normDnr]);
+
+  const codeListSql = codes.map((_, idx) => `:c${idx}`).join(", ");
+  const typeLikeSql = keywords.map((_, idx) => `UPPER(NVL(TF_JOB_DOCUMENTS.DOCUMENT_TYPE, '')) LIKE '%' || :k${idx} || '%'`).join(" OR ");
+  const masterLikeSql = keywords.map((_, idx) => `UPPER(NVL(m.DOC_DESC, '')) LIKE '%' || :k${idx} || '%'`).join(" OR ");
+
+  const binds: Record<string, string> = {
+    locn: fileUrl,
+    usr: userId || "ADMIN",
+    rmode: mode,
+    comp: companyCode,
+    prin: prinCode,
+    job: jobNo,
+  };
+  codes.forEach((c, idx) => { binds[`c${idx}`] = c; });
+  keywords.forEach((k, idx) => { binds[`k${idx}`] = k; });
+
+  await connection.execute(
+    `UPDATE TF_JOB_DOCUMENTS
+        SET COLLECTED = 'Y',
+            DOC_PATH = :locn,
+            DOC_RECEIVED_DT = NVL(DOC_RECEIVED_DT, SYSDATE),
+            DOC_RECEIVED_BY = NVL(DOC_RECEIVED_BY, :usr),
+            DOC_RECEIVED_MODE = :rmode,
+            USER_ID = :usr,
+            USER_DT = SYSDATE
+      WHERE COMPANY_CODE = :comp
+        AND PRIN_CODE = :prin
+        AND JOB_NO = :job
+        AND (
+          UPPER(TRIM(DOC_NR)) IN (${codeListSql})
+          OR ${typeLikeSql}
+          OR EXISTS (
+            SELECT 1 FROM MS_DOCUMENTS m
+             WHERE TRIM(UPPER(m.DOC_NR)) = TRIM(UPPER(TF_JOB_DOCUMENTS.DOC_NR))
+               AND (${masterLikeSql})
+          )
+        )`,
+    binds,
+    { autoCommit: true }
+  );
+}
+
 export const frtAttachmentSave = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
     const file = req.body.file ?? req.body;
@@ -193,6 +296,7 @@ export const frtAttachmentSave = async (req: Request, res: Response): Promise<vo
       },
       { autoCommit: true }
     );
+
     // Automatically synchronize to TF_JOB_DOCUMENTS
     try {
       const companyCode = value(file.company_code ?? file.COMPANY_CODE ?? req.body.company_code);
@@ -202,49 +306,17 @@ export const frtAttachmentSave = async (req: Request, res: Response): Promise<vo
       const fileLocn = value(file.aws_file_locn ?? file.AWS_FILE_LOCN);
       const userId = value(file.user_id ?? file.USER_ID ?? req.body.user_id);
 
-      if (companyCode && prinCode && jobNo && fileLocn) {
-        if (docNr) {
-          const aliasMap: Record<string, string[]> = {
-            CI: ["CI", "00018"],
-            PL: ["PL", "00017"],
-            BL: ["BL", "DOC01", "00020", "00024"],
-            COO: ["COO", "00019"],
-            DO: ["DO", "00057"],
-            BYN: ["BYN", "00062"],
-            PRM: ["PRM", "HC"],
-            CCRO: ["CCRO"],
-            DCR: ["DCR", "DN"],
-          };
-          const normDnr = docNr.trim().toUpperCase();
-          const codes = aliasMap[normDnr] || [normDnr];
-          const codeListSql = codes.map((_, idx) => `:c${idx}`).join(", ");
-          const binds: Record<string, string> = {
-            locn: fileLocn,
-            usr: userId || "ADMIN",
-            comp: companyCode,
-            prin: prinCode,
-            job: jobNo,
-            dnr: docNr,
-          };
-          codes.forEach((c, idx) => { binds[`c${idx}`] = c; });
-
-          await connection.execute(
-            `UPDATE TF_JOB_DOCUMENTS
-                SET COLLECTED = 'Y',
-                    DOC_PATH = :locn,
-                    DOC_RECEIVED_DT = NVL(DOC_RECEIVED_DT, SYSDATE),
-                    DOC_RECEIVED_BY = NVL(DOC_RECEIVED_BY, :usr),
-                    DOC_RECEIVED_MODE = 'UPLOAD',
-                    USER_ID = :usr,
-                    USER_DT = SYSDATE
-              WHERE COMPANY_CODE = :comp
-                AND PRIN_CODE = :prin
-                AND JOB_NO = :job
-                AND (UPPER(TRIM(DOC_NR)) IN (${codeListSql}) OR UPPER(NVL(DOCUMENT_TYPE, '')) LIKE '%' || UPPER(:dnr) || '%')`,
-            binds,
-            { autoCommit: true }
-          );
-        }
+      if (companyCode && prinCode && jobNo && fileLocn && docNr) {
+        await syncAttachmentToJobDocuments(connection, {
+          companyCode,
+          prinCode,
+          jobNo,
+          docNr,
+          docType: value(file.user_file_name ?? file.USER_FILE_NAME) || undefined,
+          fileUrl: fileLocn,
+          userId,
+          mode: "UPLOAD",
+        });
       }
     } catch (syncErr) {
       console.warn("[frtAttachmentSave] TF_JOB_DOCUMENTS sync warning (non-blocking):", syncErr);

@@ -5,6 +5,7 @@ import { getCurrentTenantId } from "../../../src/middleware/tenantContext.middle
 import { sendTrackerStageEmail } from "../../services/Freight/freightTrackerNotificationService";
 import { parseShippingDocumentPdf } from "../../services/Freight/freightDocumentAiService";
 import { uploadPdfBufferToOci } from "../../services/ociUpload.service";
+import { syncAttachmentToJobDocuments } from "./freightAttachmentProcedures";
 import { PDFDocument } from "pdf-lib";
 
 type Connection = oracledb.Connection;
@@ -3032,33 +3033,16 @@ export const trkPdfBundleSplit = async (req: Request, res: Response): Promise<vo
 
       // Sync with TF_JOB_DOCUMENTS checklist
       try {
-        await connection.execute(
-          `UPDATE TF_JOB_DOCUMENTS
-              SET COLLECTED = 'Y',
-                  DOC_PATH = :locn,
-                  DOC_RECEIVED_DT = NVL(DOC_RECEIVED_DT, SYSDATE),
-                  DOC_RECEIVED_BY = NVL(DOC_RECEIVED_BY, :usr),
-                  DOC_RECEIVED_MODE = 'SPLIT_UPLOAD',
-                  USER_ID = :usr,
-                  USER_DT = SYSDATE
-            WHERE COMPANY_CODE = :comp
-              AND PRIN_CODE = :prin
-              AND JOB_NO = :job
-              AND (
-                DOC_NR = :dnr
-                OR UPPER(DOCUMENT_TYPE) LIKE '%' || UPPER(:dtype) || '%'
-              )`,
-          {
-            locn: fileUrl,
-            usr: userId,
-            comp: companyCode,
-            prin: prinCode,
-            job: jobNo,
-            dnr: docNr,
-            dtype: String(item.doc_type || docNr),
-          },
-          { autoCommit: true }
-        );
+        await syncAttachmentToJobDocuments(connection, {
+          companyCode,
+          prinCode,
+          jobNo,
+          docNr,
+          docType: String(item.doc_type || docNr),
+          fileUrl,
+          userId,
+          mode: "SPLIT_UPLOAD",
+        });
       } catch (syncErr) {
         console.warn("[trkPdfBundleSplit] TF_JOB_DOCUMENTS sync warning:", syncErr);
       }
@@ -3091,7 +3075,12 @@ export const trkPdfBundleSplit = async (req: Request, res: Response): Promise<vo
 async function withConnection(res: Response, handler: (connection: Connection) => Promise<void>) {
   let connection: Connection | undefined;
   try {
-    const tenantId = getCurrentTenantId();
+    const reqObj = (res as any).req;
+    const tenantId =
+      getCurrentTenantId() ||
+      reqObj?.tenantId ||
+      reqObj?.user?.tenantId ||
+      reqObj?.tenantContext?.tenantId;
     if (!tenantId) {
       res.status(400).json({ success: false, message: "Tenant not found" });
       return;

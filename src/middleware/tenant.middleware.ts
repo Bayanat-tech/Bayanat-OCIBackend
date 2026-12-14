@@ -39,7 +39,8 @@ export const tenantMiddleware = async (
       loginid: decoded.loginid,
       email_id: decoded.email_id,
       username: decoded.username,
-      company_code: decoded.company_code
+      company_code: decoded.company_code,
+      user_secret: decoded.user_secret
     };
     // Also set tenantId on req.user for compatibility with tenantContextMiddleware
     try {

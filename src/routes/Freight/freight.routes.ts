@@ -236,10 +236,10 @@ router.post("/tracker/admin/daily-report/save", trkAdminDailyReportSave);
 router.post("/tracker/admin/daily-report/trigger", trkAdminDailyReportTrigger);
 router.post("/tracker/admin/workflow-config/get", trkWorkflowConfigGet);
 router.post("/tracker/admin/workflow-config/save", trkWorkflowConfigSave);
-router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), trkSmartDocumentParse);
-router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), trkSmartJobCreate);
-router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), trkAiDetectPdfSplits);
-router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), trkPdfBundleSplit);
+router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartDocumentParse);
+router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartJobCreate);
+router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), tenantContextMiddleware, trkAiDetectPdfSplits);
+router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), tenantContextMiddleware, trkPdfBundleSplit);
 router.post("/tax/categories", frtTaxCategoryList);
 router.post("/tax/components", frtTaxComponentList);
 
