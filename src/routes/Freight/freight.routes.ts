@@ -66,6 +66,8 @@ import {
 } from "../../controllers/Freight/freightJobProcedures";
 import {
   trkUserNav,
+  trkCustomerShipments,
+  trkCustomerCreateShipment,
   trkShipmentList,
   trkShipmentGet,
   trkShipmentInit,
@@ -209,6 +211,8 @@ router.post("/job/cancel", frtJobCancel);
 
 // ==================== SHIPMENT TRACKER (DYNAMIC WORKFLOW) ====================
 router.post("/tracker/user-nav", trkUserNav);
+router.post("/tracker/customer-shipments", trkCustomerShipments);
+router.post("/tracker/customer-create-shipment", trkCustomerCreateShipment);
 router.post("/tracker/list", trkShipmentList);
 router.post("/tracker/get", trkShipmentGet);
 router.post("/tracker/init", trkShipmentInit);
@@ -315,6 +319,8 @@ router.post(
 
 // Live Milestones & Tracking Endpoints
 router.post("/tracker/user-nav", trkUserNav);
+router.post("/tracker/customer-shipments", trkCustomerShipments);
+router.post("/tracker/customer-create-shipment", trkCustomerCreateShipment);
 router.post("/tracker/list", trkShipmentList);
 router.post("/tracker/get", trkShipmentGet);
 router.post("/tracker/init", trkShipmentInit);

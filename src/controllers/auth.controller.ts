@@ -18,6 +18,7 @@ import { CompanyBillingService } from "../services/Security/companyBilling.servi
 import { CompanyAccountService } from "../services/Security/companyAccount.service";
 import { PlatformAdminService, PlatformError } from "../services/Security/platformAdmin.service";
 import { oracleDb } from "../database/connection";
+import {AccountIdentityError} from '../services/authIdentity';
 
 
 // Update generateToken to include tenant
@@ -295,10 +296,10 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     console.error(`[login] ❌ ERROR:`, err.message);
-    res.status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({
+    res.status(err instanceof AccountIdentityError?err.status:constants.STATUS_CODES.INTERNAL_SERVER_ERROR).json({
       success: false,
-      message: "An error occurred",
-      error: err.message || err,
+      message: err instanceof AccountIdentityError?err.message:"An error occurred",
+      ...(err instanceof AccountIdentityError?{}:{error:err.message||err}),
     });
   }
 };
