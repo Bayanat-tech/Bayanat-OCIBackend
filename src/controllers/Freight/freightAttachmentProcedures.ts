@@ -6,8 +6,105 @@ import { deleteFileFromS3 } from "../../../src/services/ociUpload.service";
 
 type Connection = oracledb.Connection;
 
+const DOC_ALIAS_MAP: Record<string, string[]> = {
+  CI: ["CI", "DOC-01", "00018", "00002"],
+  "DOC-01": ["CI", "DOC-01", "00018", "00002"],
+  "00018": ["CI", "DOC-01", "00018", "00002"],
+  "00002": ["CI", "DOC-01", "00018", "00002"],
+  PL: ["PL", "DOC-02", "00017", "00001"],
+  "DOC-02": ["PL", "DOC-02", "00017", "00001"],
+  "00017": ["PL", "DOC-02", "00017", "00001"],
+  "00001": ["PL", "DOC-02", "00017", "00001"],
+  BL: ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+  DOC01: ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+  "DOC-03": ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+  "00020": ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+  "00024": ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+  "00004": ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+  "00008": ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
+  COO: ["COO", "DOC-04", "00019", "00003"],
+  "DOC-04": ["COO", "DOC-04", "00019", "00003"],
+  "00019": ["COO", "DOC-04", "00019", "00003"],
+  "00003": ["COO", "DOC-04", "00019", "00003"],
+  PRM: ["PRM", "HC", "DOC-05"],
+  HC: ["PRM", "HC", "DOC-05"],
+  "DOC-05": ["PRM", "HC", "DOC-05"],
+  BYN: ["BYN", "DOC-06", "00062", "00060"],
+  "DOC-06": ["BYN", "DOC-06", "00062", "00060"],
+  "00062": ["BYN", "DOC-06", "00062", "00060"],
+  "00060": ["BYN", "DOC-06", "00062", "00060"],
+  DO: ["DO", "DOC-07", "00057", "00055"],
+  "DOC-07": ["DO", "DOC-07", "00057", "00055"],
+  "00057": ["DO", "DOC-07", "00057", "00055"],
+  "00055": ["DO", "DOC-07", "00057", "00055"],
+  CCRO: ["CCRO", "DOC-08"],
+  "DOC-08": ["CCRO", "DOC-08"],
+  DCR: ["DCR", "DN", "DOC-09"],
+  DN: ["DCR", "DN", "DOC-09"],
+  "DOC-09": ["DCR", "DN", "DOC-09"],
+};
+
+function getDocAliases(docNr: string): string[] {
+  const norm = docNr.trim().toUpperCase();
+  return DOC_ALIAS_MAP[norm] || [norm];
+}
+
 export const frtAttachmentList = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
+    const companyCode = bodyValue(req, "company_code");
+    const prinCode = bodyValue(req, "prin_code");
+    const jobNo = bodyValue(req, "job_no");
+    const context = bodyValue(req, "context");
+    const docNr = bodyValue(req, "doc_nr");
+
+    // Job-wide attachment list (used by Tracking checklist & delete-all-for-doc)
+    if (!context && !docNr) {
+      const q = await connection.execute(
+        `SELECT COMPANY_CODE, PRIN_CODE, JOB_NO, CONTEXT, DOC_NR, SR_NO,
+                FILE_NAME, ORG_FILE_NAME, AWS_FILE_LOCN, EXTENSIONS,
+                USER_FILE_NAME, MODULES, FILE_TYPE, FLOW_LEVEL,
+                CREATED_BY, CREATED_AT, UPDATED_BY, UPDATED_AT
+           FROM FRT_ATTACHMENTS
+          WHERE COMPANY_CODE = :comp
+            AND PRIN_CODE = :prin
+            AND JOB_NO = :job
+            AND NVL(ACTIVE_FLAG, 'Y') = 'Y'
+          ORDER BY SR_NO DESC`,
+        { comp: companyCode, prin: prinCode, job: jobNo },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      const rows = (q.rows as any[]) || [];
+      res.json({ success: true, data: rows, totalCount: rows.length });
+      return;
+    }
+
+    // Document-scoped list across aliases (e.g. 'PL' <-> '00001' / '00017')
+    if (String(context || "").toUpperCase() === "DOC" && docNr) {
+      const aliases = getDocAliases(String(docNr));
+      const inSql = aliases.map((_, idx) => `:a${idx}`).join(", ");
+      const binds: Record<string, any> = { comp: companyCode, prin: prinCode, job: jobNo };
+      aliases.forEach((a, idx) => { binds[`a${idx}`] = a; });
+      const q = await connection.execute(
+        `SELECT COMPANY_CODE, PRIN_CODE, JOB_NO, CONTEXT, DOC_NR, SR_NO,
+                FILE_NAME, ORG_FILE_NAME, AWS_FILE_LOCN, EXTENSIONS,
+                USER_FILE_NAME, MODULES, FILE_TYPE, FLOW_LEVEL,
+                CREATED_BY, CREATED_AT, UPDATED_BY, UPDATED_AT
+           FROM FRT_ATTACHMENTS
+          WHERE COMPANY_CODE = :comp
+            AND PRIN_CODE = :prin
+            AND JOB_NO = :job
+            AND CONTEXT = 'DOC'
+            AND UPPER(TRIM(DOC_NR)) IN (${inSql})
+            AND NVL(ACTIVE_FLAG, 'Y') = 'Y'
+          ORDER BY SR_NO DESC`,
+        binds,
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      const rows = (q.rows as any[]) || [];
+      res.json({ success: true, data: rows, totalCount: rows.length });
+      return;
+    }
+
     const result = await connection.execute(
       `BEGIN
          PROC_FRT_ATTACHMENT_LIST(
@@ -20,11 +117,11 @@ export const frtAttachmentList = async (req: Request, res: Response): Promise<vo
          );
        END;`,
       {
-        p_company_code: bodyValue(req, "company_code"),
-        p_prin_code: bodyValue(req, "prin_code"),
-        p_job_no: bodyValue(req, "job_no"),
-        p_context: bodyValue(req, "context"),
-        p_doc_nr: bodyValue(req, "doc_nr"),
+        p_company_code: companyCode,
+        p_prin_code: prinCode,
+        p_job_no: jobNo,
+        p_context: context,
+        p_doc_nr: docNr,
         p_result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
       },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
@@ -152,50 +249,46 @@ export const frtAccountAttachmentDelete = async (req: Request, res: Response): P
 };
 
 function buildDocMatchClause(docNr: string, docType?: string) {
-  const aliasMap: Record<string, string[]> = {
-    CI: ["CI", "DOC-01", "00018", "00002"],
-    "DOC-01": ["CI", "DOC-01", "00018", "00002"],
-    PL: ["PL", "DOC-02", "00017", "00001"],
-    "DOC-02": ["PL", "DOC-02", "00017", "00001"],
-    BL: ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
-    "DOC-03": ["BL", "DOC01", "DOC-03", "00020", "00024", "00004", "00008"],
-    COO: ["COO", "DOC-04", "00019", "00003"],
-    "DOC-04": ["COO", "DOC-04", "00019", "00003"],
-    PRM: ["PRM", "HC", "DOC-05"],
-    "DOC-05": ["PRM", "HC", "DOC-05"],
-    BYN: ["BYN", "DOC-06", "00062", "00060"],
-    "DOC-06": ["BYN", "DOC-06", "00062", "00060"],
-    DO: ["DO", "DOC-07", "00057", "00055"],
-    "DOC-07": ["DO", "DOC-07", "00057", "00055"],
-    CCRO: ["CCRO", "DOC-08"],
-    "DOC-08": ["CCRO", "DOC-08"],
-    DCR: ["DCR", "DN", "DOC-09"],
-    "DOC-09": ["DCR", "DN", "DOC-09"],
-  };
-
   const semanticMap: Record<string, string[]> = {
     CI: ["COMMERCIAL INVOICE"],
     "DOC-01": ["COMMERCIAL INVOICE"],
+    "00018": ["COMMERCIAL INVOICE"],
+    "00002": ["COMMERCIAL INVOICE"],
     PL: ["PACKING"],
     "DOC-02": ["PACKING"],
+    "00017": ["PACKING"],
+    "00001": ["PACKING"],
     BL: ["BILL OF LADING", "AWB", "WAYBILL"],
+    DOC01: ["BILL OF LADING", "AWB", "WAYBILL"],
     "DOC-03": ["BILL OF LADING", "AWB", "WAYBILL"],
+    "00020": ["BILL OF LADING", "AWB", "WAYBILL"],
+    "00024": ["BILL OF LADING", "AWB", "WAYBILL"],
+    "00004": ["BILL OF LADING", "AWB", "WAYBILL"],
+    "00008": ["BILL OF LADING", "AWB", "WAYBILL"],
     COO: ["ORIGIN"],
     "DOC-04": ["ORIGIN"],
+    "00019": ["ORIGIN"],
+    "00003": ["ORIGIN"],
     PRM: ["PERMIT", "MINISTRY", "HEALTH"],
+    HC: ["PERMIT", "MINISTRY", "HEALTH"],
     "DOC-05": ["PERMIT", "MINISTRY", "HEALTH"],
     BYN: ["BAYAN", "CUSTOM"],
     "DOC-06": ["BAYAN", "CUSTOM"],
+    "00062": ["BAYAN", "CUSTOM"],
+    "00060": ["BAYAN", "CUSTOM"],
     DO: ["DELIVERY ORDER"],
     "DOC-07": ["DELIVERY ORDER"],
+    "00057": ["DELIVERY ORDER"],
+    "00055": ["DELIVERY ORDER"],
     CCRO: ["CCRO", "PORT POLICE"],
     "DOC-08": ["CCRO", "PORT POLICE"],
     DCR: ["DC RECEIV", "DELIVERY NOTE", "INSPECTION"],
+    DN: ["DC RECEIV", "DELIVERY NOTE", "INSPECTION"],
     "DOC-09": ["DC RECEIV", "DELIVERY NOTE", "INSPECTION"],
   };
 
   const normDnr = docNr.trim().toUpperCase();
-  const codes = aliasMap[normDnr] || [normDnr];
+  const codes = getDocAliases(normDnr);
   const keywords = semanticMap[normDnr] || (docType ? [docType.trim().toUpperCase()] : [normDnr]);
 
   const codeListSql = codes.map((_, idx) => `:c${idx}`).join(", ");
@@ -398,23 +491,27 @@ export const frtAttachmentDelete = async (req: Request, res: Response): Promise<
       { autoCommit: true }
     );
 
-    // If no attachments remain for this document code, reset TF_JOB_DOCUMENTS.COLLECTED = 'N'
+    // If no attachments remain across any alias of this document code, reset TF_JOB_DOCUMENTS.COLLECTED = 'N'
     if (companyCode && prinCode && jobNo && docNr) {
       try {
-        const listRes = await connection.execute(
-          `BEGIN PROC_FRT_ATTACHMENT_LIST(:p_company_code, :p_prin_code, :p_job_no, :p_context, :p_doc_nr, :p_result); END;`,
-          {
-            p_company_code: companyCode,
-            p_prin_code: prinCode,
-            p_job_no: jobNo,
-            p_context: bodyValue(req, "context") || "DOC",
-            p_doc_nr: docNr,
-            p_result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
-          },
+        const aliases = getDocAliases(String(docNr));
+        const inSql = aliases.map((_, idx) => `:a${idx}`).join(", ");
+        const remBinds: Record<string, any> = { comp: companyCode, prin: prinCode, job: jobNo };
+        aliases.forEach((a, idx) => { remBinds[`a${idx}`] = a; });
+        const remRes = await connection.execute(
+          `SELECT COUNT(*) AS CNT
+             FROM FRT_ATTACHMENTS
+            WHERE COMPANY_CODE = :comp
+              AND PRIN_CODE = :prin
+              AND JOB_NO = :job
+              AND CONTEXT = 'DOC'
+              AND UPPER(TRIM(DOC_NR)) IN (${inSql})
+              AND NVL(ACTIVE_FLAG, 'Y') = 'Y'`,
+          remBinds,
           { outFormat: oracledb.OUT_FORMAT_OBJECT }
         );
-        const remaining = await rowsFromCursor((listRes.outBinds as any).p_result);
-        if (!remaining || remaining.length === 0) {
+        const cnt = Number((remRes.rows as any[])?.[0]?.CNT ?? 0);
+        if (cnt === 0) {
           const { whereClause, extraBinds } = buildDocMatchClause(String(docNr));
           await connection.execute(
             `UPDATE TF_JOB_DOCUMENTS
