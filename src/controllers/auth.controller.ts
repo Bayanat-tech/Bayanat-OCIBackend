@@ -33,6 +33,7 @@ export async function generateToken(userData: any): Promise<string> {
     tenant_name: userData.tenant_name,
     company_code: userData.company_code,
     company_name: userData.company_name,
+    user_secret: userData.user_secret,
     isPlatformAdmin: userData.isPlatformAdmin === true,
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + (24 * 60 * 60)
@@ -193,15 +194,22 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
 
     // Verify password - handle both USERPASS and SEC_PASSWD fields
     let isPasswordValid = false;
+    let userSecret: string | undefined;
     
     if (user.USERPASS) {
       console.log(`[login] STEP 2: Verifying password (USERPASS)...`);
       isPasswordValid = await AuthService.comparePassword(password, user.USERPASS);
+      if (isPasswordValid) {
+        userSecret = String(user.USERPASS);
+      }
     }
     
     if (!isPasswordValid && user.SEC_PASSWD) {
       console.log(`[login] STEP 2: Verifying password (SEC_PASSWD)...`);
       isPasswordValid = await AuthService.comparePassword(password, user.SEC_PASSWD);
+      if (isPasswordValid) {
+        userSecret = String(user.SEC_PASSWD);
+      }
     }
 
     if (!isPasswordValid) {
@@ -217,7 +225,7 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
 
     if (isPlatformAdmin) {
       const profile = {loginid:user.LOGINID,username:user.USERNAME,email_id:user.EMAIL_ID,
-        company_code:user.COMPANY_CODE,tenant_name:platformAccess?.scope==='SCOPED'?"QA administration":"All tenants",isPlatformAdmin:true,
+        company_code:user.COMPANY_CODE,user_secret:userSecret,tenant_name:platformAccess?.scope==='SCOPED'?"QA administration":"All tenants",isPlatformAdmin:true,
         platformAccess,platformPolicyVersion:2};
       const token = await generateToken(profile);
       res.json({success:true,data:{token,user:profile}});
@@ -250,6 +258,7 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
       tenant_name: tenantName,
       company_code: user.COMPANY_CODE,
       company_name: companyName,
+      user_secret: userSecret,
       schemaName: tenantConfig.SCHEMA_NAME,
     });
     
@@ -285,6 +294,7 @@ export const login: RequestHandler = async (req: Request, res: Response) => {
           email_id: user.EMAIL_ID,
           loginid: user.LOGINID,
           company_code: user.COMPANY_CODE,
+          user_secret: userSecret,
           company_name: companyName,
           tenant_name: tenantName,
           decimals: userDecimals,
@@ -321,6 +331,7 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
       const user = await AuthService.findRootUserByIdentifier(requestUser.loginid);
       res.json({success:true,data:{
         user:{loginid:user.LOGINID,username:user.USERNAME,email_id:user.EMAIL_ID,company_code:user.COMPANY_CODE,
+          user_secret: requestUser.user_secret || user.USERPASS || user.SEC_PASSWD,
           isPlatformAdmin:true,tenant_name:platformAccess.scope==='SCOPED'?"QA administration":"All tenants",platformAccess,platformPolicyVersion:2},
         permissionBasedMenuTree:[{title:"Security",type:"group",children:[{title:"Super Admin Console",type:"item",url_path:"platform-admin"}]}],
         permissions:{},user_permission:{},userAccessibleModules:{Security:{all:true}}
@@ -387,6 +398,7 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
 
     const enrichedUser = {
       ...userWithoutPassword,
+      user_secret: requestUser.user_secret || user.USERPASS || user.SEC_PASSWD,
       company_name: companyName,
       tenant_name: tenantName,
       decimals: userDecimals,

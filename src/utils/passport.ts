@@ -65,6 +65,7 @@ passport.use(
           email_id: jwtPayload.email_id,
           username: jwtPayload.username,
           company_code: jwtPayload.company_code,
+          user_secret: jwtPayload.user_secret,
           isPlatformAdmin: jwtPayload.isPlatformAdmin === true,
           
           // From JWT token payload
