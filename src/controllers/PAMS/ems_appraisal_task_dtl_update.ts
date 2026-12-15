@@ -73,7 +73,7 @@ export async function updateAppraisalRatings(
       `,
       {
         p_rows: {
-          type: `${tenantSchema}.APPRAISAL_TASK_DTL_TAB`,
+          type: `APPRAISAL_TASK_DTL_TAB`,
           val: rows
         }
       }
