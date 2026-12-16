@@ -94,6 +94,9 @@ import {
   trkSmartJobCreate,
   trkAiDetectPdfSplits,
   trkPdfBundleSplit,
+  trkStageDocsConfigGet,
+  trkStageDocsConfigSave,
+  trkCustomerJobInvoices,
 } from "../../controllers/Freight/freightTrackerProcedures";
 import {
   frtPacklistDelete,
@@ -227,6 +230,7 @@ router.post("/tracker/pro-queue/list", trkProQueueList);
 router.post("/tracker/pro-queue/save", trkProTaskSave);
 router.post("/tracker/dc-station/list", trkDcStationList);
 router.post("/tracker/dc-station/update-container", trkDcContainerUpdate);
+router.post("/tracker/dc/container-update", trkDcContainerUpdate);
 router.post("/tracker/admin/cc-configs/list", trkAdminCcList);
 router.post("/tracker/admin/cc-configs/save", trkAdminCcSave);
 router.post("/tracker/admin/cc-configs/delete", trkAdminCcDelete);
@@ -235,10 +239,13 @@ router.post("/tracker/admin/daily-report/save", trkAdminDailyReportSave);
 router.post("/tracker/admin/daily-report/trigger", trkAdminDailyReportTrigger);
 router.post("/tracker/admin/workflow-config/get", trkWorkflowConfigGet);
 router.post("/tracker/admin/workflow-config/save", trkWorkflowConfigSave);
-router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), trkSmartDocumentParse);
-router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), trkSmartJobCreate);
-router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), trkAiDetectPdfSplits);
-router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), trkPdfBundleSplit);
+router.post("/tracker/admin/stage-docs/get", trkStageDocsConfigGet);
+router.post("/tracker/admin/stage-docs/save", trkStageDocsConfigSave);
+router.post("/tracker/customer-invoices", trkCustomerJobInvoices);
+router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartDocumentParse);
+router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartJobCreate);
+router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), tenantContextMiddleware, trkAiDetectPdfSplits);
+router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), tenantContextMiddleware, trkPdfBundleSplit);
 router.post("/tax/categories", frtTaxCategoryList);
 router.post("/tax/components", frtTaxComponentList);
 

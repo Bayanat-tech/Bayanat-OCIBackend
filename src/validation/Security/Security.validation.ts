@@ -55,6 +55,7 @@ export const secmasterSchema = (data: ISecmaster) => {
     user_code: Joi.string().optional().allow(""),
     user_id: Joi.string().optional().allow(""),
     active_flag: Joi.string().optional().allow(""),
+    prin_code: Joi.string().optional().allow("", null),
   });
   return schema.validate(data);
 };

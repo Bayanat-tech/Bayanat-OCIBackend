@@ -156,7 +156,7 @@ export const getVehicles = async (req: RequestWithUser, res: Response): Promise<
   }
 };
 
-export const getLocations = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getLocations = async (req: RequestWithUser, res: Response): Promise<void> => { //Source and Destination master 
   let conn;
   try {
     conn = await getTenantConn();
@@ -247,7 +247,7 @@ export const deletePoint = async (req: RequestWithUser, res: Response): Promise<
   }
 };
 
-export const getTransporters = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getTransporters = async (req: RequestWithUser, res: Response): Promise<void> => { //TripTicketPage 
   let conn;
   try {
     conn = await getTenantConn();
@@ -1418,7 +1418,7 @@ export const getTMSReport = async (req: RequestWithUser, res: Response): Promise
 // ======================== POWERBUILDER MASTERS ========================
 
 // Fuel Types Master
-export const getFuelTypes = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getFuelTypes = async (req: RequestWithUser, res: Response): Promise<void> => { // 'TMS_FUEL_TYPES_MST'
   let conn;
   try {
     conn = await getTenantConn();
@@ -1485,7 +1485,7 @@ export const deleteFuelType = async (req: RequestWithUser, res: Response): Promi
 };
 
 // Routes Master
-export const getRoutes = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getRoutes = async (req: RequestWithUser, res: Response): Promise<void> => { // 'TMS_ROUTES_MST'
   let conn;
   try {
     conn = await getTenantConn();
@@ -1553,7 +1553,7 @@ export const deleteRoute = async (req: RequestWithUser, res: Response): Promise<
 };
 
 // Insurance Policy Types
-export const getPolicyTypes = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getPolicyTypes = async (req: RequestWithUser, res: Response): Promise<void> => { // 'TMS_POLICY_TYPES_MST'
   let conn;
   try {
     conn = await getTenantConn();
@@ -1617,7 +1617,7 @@ export const deletePolicyType = async (req: RequestWithUser, res: Response): Pro
 };
 
 // Traffic Fine Types
-export const getFineTypes = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getFineTypes = async (req: RequestWithUser, res: Response): Promise<void> => { // 'TMS_FINE_TYPES_MST'
   let conn;
   try {
     conn = await getTenantConn();
@@ -1681,12 +1681,12 @@ export const deleteFineType = async (req: RequestWithUser, res: Response): Promi
 };
 
 // Transport Activities
-export const getActivities = async (req: RequestWithUser, res: Response): Promise<void> => {
+export const getActivities = async (req: RequestWithUser, res: Response): Promise<void> => { // 'TMS_TMS_ACTIVITIES_MST'
   let conn;
   try {
     conn = await getTenantConn();
     const result = await conn.execute(
-      `SELECT COMPANY_CODE, ACTIVITY_CODE, ACTIVITY, ACTIVITY_GROUP_CODE, INCOME_CODE, EXP_CODE, EXP_SUB_TYPE, COST, BILL
+      `SELECT COMPANY_CODE, ACTIVITY_CODE, ACTIVITY, ACTIVITY_GROUP_CODE, INCOME_CODE, EXP_CODE, EXP_SUB_TYPE,BILL
        FROM VW_TMS_ACTIVITIES
        ORDER BY ACTIVITY_CODE`,
       [],
@@ -1705,7 +1705,7 @@ export const getAssets = async (req: RequestWithUser, res: Response): Promise<vo
   let conn;
   try {
     conn = await getTenantConn();
-    const result = await conn.execute(
+    const result = await conn.execute( // 'TMS_ASSETS_Register_MST'
       `SELECT COMPANY_CODE, ASSET_ID, ASSET_NAME, ASSET_GROUP_CODE, ASSET_SUBGROUP_CODE, REG_NO, CHASSIS_NO, ENGINE_NO, PURCHASE_DATE, PRICE, DIV_CODE
        FROM VW_TMS_ASSETS
        ORDER BY ASSET_ID`,
