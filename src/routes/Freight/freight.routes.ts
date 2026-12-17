@@ -99,6 +99,19 @@ import {
   trkCustomerJobInvoices,
 } from "../../controllers/Freight/freightTrackerProcedures";
 import {
+  wfRolesList,
+  wfRoleSave,
+  wfRoleDelete,
+  wfUserRolesList,
+  wfUserRolesSave,
+  wfStagesList,
+  wfStageSave,
+  wfStageDelete,
+  wfFlowGet,
+  wfFlowSave,
+  wfFlowDelete,
+} from "../../controllers/Freight/freightWorkflowMasterProcedures";
+import {
   frtPacklistDelete,
   frtPacklistDimList,
   frtPacklistDimSave,
@@ -242,6 +255,19 @@ router.post("/tracker/admin/workflow-config/save", trkWorkflowConfigSave);
 router.post("/tracker/admin/stage-docs/get", trkStageDocsConfigGet);
 router.post("/tracker/admin/stage-docs/save", trkStageDocsConfigSave);
 router.post("/tracker/customer-invoices", trkCustomerJobInvoices);
+
+// Dynamic 4-Master Workflow Engine (Roles, User-Role Linking, Stages, Flow Linking)
+router.post("/tracker/masters/roles/list", wfRolesList);
+router.post("/tracker/masters/roles/save", wfRoleSave);
+router.post("/tracker/masters/roles/delete", wfRoleDelete);
+router.post("/tracker/masters/user-roles/list", wfUserRolesList);
+router.post("/tracker/masters/user-roles/save", wfUserRolesSave);
+router.post("/tracker/masters/stages/list", wfStagesList);
+router.post("/tracker/masters/stages/save", wfStageSave);
+router.post("/tracker/masters/stages/delete", wfStageDelete);
+router.post("/tracker/masters/flow/get", wfFlowGet);
+router.post("/tracker/masters/flow/save", wfFlowSave);
+router.post("/tracker/masters/flow/delete", wfFlowDelete);
 router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartDocumentParse);
 router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartJobCreate);
 router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), tenantContextMiddleware, trkAiDetectPdfSplits);
