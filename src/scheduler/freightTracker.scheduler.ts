@@ -265,12 +265,12 @@ async function runHoldSlaCheck(): Promise<void> {
     // Find stages on HOLD / ON_HOLD for more than 24 hours
     const holdRes = await connection.execute(
       `SELECT t.COMPANY_CODE, t.PRIN_CODE, t.JOB_NO, t.TASK_TYPE, t.HOLD_REASON,
-              ROUND((SYSDATE - NVL(t.UPDATED_AT, t.STARTED_AT)) * 24, 1) AS HOURS_ON_HOLD
+              ROUND((SYSDATE - NVL(t.UPDATED_AT, t.CREATED_DT)) * 24, 1) AS HOURS_ON_HOLD
          FROM TRK_SHIPMENT_TASKS t
          JOIN TRK_SHIPMENT s ON s.COMPANY_CODE = t.COMPANY_CODE AND s.PRIN_CODE = t.PRIN_CODE AND s.JOB_NO = t.JOB_NO
         WHERE UPPER(t.STATUS) IN ('HOLD', 'ON_HOLD')
           AND s.CURRENT_STAGE != 'COMPLETED'
-          AND NVL(t.UPDATED_AT, t.STARTED_AT) <= SYSDATE - 1`,
+          AND NVL(t.UPDATED_AT, t.CREATED_DT) <= SYSDATE - 1`,
       {},
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
