@@ -3,6 +3,7 @@ import oracledb from "oracledb";
 import TenantManager from "../../../src/database/TenantManager";
 import { getCurrentTenantId } from "../../../src/middleware/tenantContext.middleware";
 import { deleteFileFromS3 } from "../../../src/services/ociUpload.service";
+import { checkFreightSettingsAccess } from "./freightTrackerProcedures";
 
 type Connection = oracledb.Connection;
 
@@ -428,8 +429,113 @@ export const frtAttachmentSave = async (req: Request, res: Response): Promise<vo
   });
 };
 
+async function assertAttachmentOwnerOrAdmin(
+  connection: Connection,
+  req: Request,
+  res: Response,
+  params: { companyCode: unknown; prinCode: unknown; jobNo: unknown; context: unknown; docNr: unknown; srNo: number | null }
+): Promise<boolean> {
+  const actorId = String((req as any).user?.loginid || bodyValue(req, "user_id") || "").trim();
+  const comp = String(params.companyCode || "").trim();
+  if (!actorId) return true;
+  if (comp && (await checkFreightSettingsAccess(connection, comp, actorId))) {
+    return true;
+  }
+  try {
+    const ownerRes = await connection.execute(
+      `SELECT CREATED_BY, DOC_NR, FLOW_LEVEL
+         FROM FRT_ATTACHMENTS
+        WHERE COMPANY_CODE = :comp
+          AND PRIN_CODE = :prin
+          AND JOB_NO = :job
+          AND CONTEXT = :ctx
+          AND NVL(DOC_NR, '-') = NVL(:dnr, '-')
+          AND SR_NO = :sr
+          AND NVL(ACTIVE_FLAG, 'Y') = 'Y'
+          AND ROWNUM = 1`,
+      {
+        comp,
+        prin: String(params.prinCode || ""),
+        job: String(params.jobNo || ""),
+        ctx: String(params.context || "DOC"),
+        dnr: String(params.docNr || "-"),
+        sr: params.srNo,
+      },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const attRow = (ownerRes.rows as any[])?.[0];
+    const createdBy = String(attRow?.CREATED_BY || "").trim();
+    if (!createdBy || createdBy.toUpperCase() === actorId.toUpperCase()) {
+      return true;
+    }
+
+    // Allow teammates who share the stage's assigned role (multi-user role support), block other stages/users
+    const docNrUpper = String(attRow?.DOC_NR || params.docNr || "").toUpperCase().trim();
+    const actorRolesRes = await connection.execute(
+      `SELECT UPPER(TRIM(r.ROLE_DESC)) AS ROLE_DESC
+         FROM SEC_ROLE_FUNCTION_ACCESS_USER u
+         JOIN SEC_ROLE_MASTER r
+           ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
+          AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
+        WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:id))
+          AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
+      { id: actorId, comp },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const actorRoles = ((actorRolesRes.rows as any[]) || []).map((r) => String(r.ROLE_DESC || "").trim()).filter(Boolean);
+
+    const tasksRes = await connection.execute(
+      `SELECT ASSIGNED_TEAM, TASK_TYPE, FLOW_LEVEL
+         FROM TRK_SHIPMENT_TASKS
+        WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+      { comp, prin: String(params.prinCode || ""), job: String(params.jobNo || "") },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const docStageMap: Record<string, string[]> = {
+      CI: ["FFD_REVIEW"], "DOC-01": ["FFD_REVIEW"], "00018": ["FFD_REVIEW"], "00002": ["FFD_REVIEW"],
+      PL: ["FFD_REVIEW"], "DOC-02": ["FFD_REVIEW"], "00017": ["FFD_REVIEW"], "00001": ["FFD_REVIEW"],
+      BL: ["FFD_REVIEW"], DOC01: ["FFD_REVIEW"], "DOC-03": ["FFD_REVIEW"], "00020": ["FFD_REVIEW"], "00024": ["FFD_REVIEW"], "00004": ["FFD_REVIEW"], "00008": ["FFD_REVIEW"],
+      COO: ["FFD_REVIEW"], HALAL: ["FFD_REVIEW"],
+      PRM: ["PRO_PERMITS", "PERMIT"], HC: ["PRO_PERMITS", "PERMIT"], "DOC-05": ["PRO_PERMITS", "PERMIT"],
+      BYN: ["CUSTOMS_BAYAN", "BAYAN"], "DOC-06": ["CUSTOMS_BAYAN", "BAYAN"], "00062": ["CUSTOMS_BAYAN", "BAYAN"], "00060": ["CUSTOMS_BAYAN", "BAYAN"],
+      DO: ["SHIPPING_LINE_DO", "DO"], "DOC-07": ["SHIPPING_LINE_DO", "DO"], "00057": ["SHIPPING_LINE_DO", "DO"], "00055": ["SHIPPING_LINE_DO", "DO"],
+      CCRO: ["CCRO"], "DOC-08": ["CCRO"],
+      DCR: ["DC_OFFLOAD", "DC"], DN: ["DC_OFFLOAD", "DC"], "DOC-09": ["DC_OFFLOAD", "DC"],
+    };
+    const targetStages = docStageMap[docNrUpper] || [];
+    const matchedTask = ((tasksRes.rows as any[]) || []).find((t) =>
+      targetStages.includes(String(t.TASK_TYPE || "").toUpperCase().trim())
+    );
+    const assignedTeam = String(matchedTask?.ASSIGNED_TEAM || "").toUpperCase().trim();
+    const sharesStageRole = Boolean(
+      assignedTeam && actorRoles.some((ar) => ar === assignedTeam || ar.includes(assignedTeam) || assignedTeam.includes(ar))
+    );
+
+    if (!sharesStageRole) {
+      res.status(403).json({
+        success: false,
+        message: `Access denied: you cannot modify or delete a document uploaded by '${createdBy}'.`,
+      });
+      return false;
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+  return true;
+}
+
 export const frtAttachmentRename = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
+    const companyCode = bodyValue(req, "company_code");
+    const prinCode = bodyValue(req, "prin_code");
+    const jobNo = bodyValue(req, "job_no");
+    const context = bodyValue(req, "context");
+    const docNr = bodyValue(req, "doc_nr");
+    const srNo = numberValue(bodyValue(req, "sr_no"));
+    if (!(await assertAttachmentOwnerOrAdmin(connection, req, res, { companyCode, prinCode, jobNo, context, docNr, srNo }))) {
+      return;
+    }
+
     await connection.execute(
       `BEGIN
          PROC_FRT_ATTACHMENT_RENAME(
@@ -444,12 +550,12 @@ export const frtAttachmentRename = async (req: Request, res: Response): Promise<
          );
        END;`,
       {
-        p_company_code: bodyValue(req, "company_code"),
-        p_prin_code: bodyValue(req, "prin_code"),
-        p_job_no: bodyValue(req, "job_no"),
-        p_context: bodyValue(req, "context"),
-        p_doc_nr: bodyValue(req, "doc_nr"),
-        p_sr_no: numberValue(bodyValue(req, "sr_no")),
+        p_company_code: companyCode,
+        p_prin_code: prinCode,
+        p_job_no: jobNo,
+        p_context: context,
+        p_doc_nr: docNr,
+        p_sr_no: srNo,
         p_user_file_name: bodyValue(req, "user_file_name"),
         p_user_id: bodyValue(req, "user_id"),
       },
@@ -464,8 +570,13 @@ export const frtAttachmentDelete = async (req: Request, res: Response): Promise<
     const companyCode = bodyValue(req, "company_code");
     const prinCode = bodyValue(req, "prin_code");
     const jobNo = bodyValue(req, "job_no");
+    const context = bodyValue(req, "context");
     const docNr = bodyValue(req, "doc_nr");
+    const srNo = numberValue(bodyValue(req, "sr_no"));
     const userId = bodyValue(req, "user_id");
+    if (!(await assertAttachmentOwnerOrAdmin(connection, req, res, { companyCode, prinCode, jobNo, context, docNr, srNo }))) {
+      return;
+    }
 
     await connection.execute(
       `BEGIN
