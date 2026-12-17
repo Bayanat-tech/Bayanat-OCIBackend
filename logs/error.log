@@ -8293,3 +8293,1227 @@ Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credenti
     at addChunk (node:internal/streams/readable:605:12)
     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
     at TLSSocket.Readable.push (node:internal/streams/readable:436:5)
+2026-12-09 10:42:14 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0014.QATP289.PROD.OUTLOOK.COM 2026-12-09T05:12:15.014Z 08DF54EE788CE74F] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0014.QATP289.PROD.OUTLOOK.COM 2026-12-09T05:12:15.014Z 08DF54EE788CE74F]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 10:42:24 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0004.QATP289.PROD.OUTLOOK.COM 2026-12-09T05:12:24.640Z 08DF54B965BF8F34] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0004.QATP289.PROD.OUTLOOK.COM 2026-12-09T05:12:24.640Z 08DF54B965BF8F34]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 10:42:32 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0009.QATP289.PROD.OUTLOOK.COM 2026-12-09T05:12:32.377Z 08DF54D37BD99F3A] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0009.QATP289.PROD.OUTLOOK.COM 2026-12-09T05:12:32.377Z 08DF54D37BD99F3A]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 12:10:10 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0097.AREP273.PROD.OUTLOOK.COM 2026-12-09T06:40:10.161Z 08DF54BD5CF66E44] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0097.AREP273.PROD.OUTLOOK.COM 2026-12-09T06:40:10.161Z 08DF54BD5CF66E44]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 12:46:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0003.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:09.007Z 08DF54BA115C49E8] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0003.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:09.007Z 08DF54BA115C49E8]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 12:46:17 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0015.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:17.396Z 08DF54EFE2167917] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0015.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:17.396Z 08DF54EFE2167917]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 12:46:24 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0028.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:24.820Z 08DF54DFD97A9BB8] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0028.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:24.820Z 08DF54DFD97A9BB8]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 12:46:33 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0009.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:33.458Z 08DF55B784FC07EE] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0009.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:33.458Z 08DF55B784FC07EE]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 12:46:42 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0006.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:42.297Z 08DF54B2B3017352] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0006.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:16:42.297Z 08DF54B2B3017352]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 13:08:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0028.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:38:07.968Z 08DF54DFD97AB325] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0028.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:38:07.968Z 08DF54DFD97AB325]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 13:08:15 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0014.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:38:15.693Z 08DF54B99AA1DBFC] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0014.QATP289.PROD.OUTLOOK.COM 2026-12-09T07:38:15.693Z 08DF54B99AA1DBFC]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 17:04:07 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0026.QATP289.PROD.OUTLOOK.COM 2026-12-09T11:34:07.911Z 08DF54C0C96F93AB] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0026.QATP289.PROD.OUTLOOK.COM 2026-12-09T11:34:07.911Z 08DF54C0C96F93AB]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 17:04:16 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0026.QATP289.PROD.OUTLOOK.COM 2026-12-09T11:34:16.207Z 08DF54C0C96F93D9] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0026.QATP289.PROD.OUTLOOK.COM 2026-12-09T11:34:16.207Z 08DF54C0C96F93D9]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 17:10:13 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [AU1P273CA0014.AREP273.PROD.OUTLOOK.COM 2026-12-09T11:40:12.962Z 08DF54C53809CB20] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [AU1P273CA0014.AREP273.PROD.OUTLOOK.COM 2026-12-09T11:40:12.962Z 08DF54C53809CB20]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 17:32:12 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0010.QATP289.PROD.OUTLOOK.COM 2026-12-09T12:02:12.118Z 08DF54C0A94FEB21] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0010.QATP289.PROD.OUTLOOK.COM 2026-12-09T12:02:12.118Z 08DF54C0A94FEB21]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 17:32:19 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0002.QATP289.PROD.OUTLOOK.COM 2026-12-09T12:02:19.736Z 08DF54D88FB223E9] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0002.QATP289.PROD.OUTLOOK.COM 2026-12-09T12:02:19.736Z 08DF54D88FB223E9]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 17:32:27 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0008.QATP289.PROD.OUTLOOK.COM 2026-12-09T12:02:27.487Z 08DF553EBB9C8FD4] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0008.QATP289.PROD.OUTLOOK.COM 2026-12-09T12:02:27.487Z 08DF553EBB9C8FD4]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-09 18:20:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-10 12:12:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0002.QATP289.PROD.OUTLOOK.COM 2026-12-10T06:42:07.940Z 08DF5632782F1015] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0002.QATP289.PROD.OUTLOOK.COM 2026-12-10T06:42:07.940Z 08DF5632782F1015]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-10 12:12:15 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0013.QATP289.PROD.OUTLOOK.COM 2026-12-10T06:42:15.403Z 08DF561FB11B3B66] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0013.QATP289.PROD.OUTLOOK.COM 2026-12-10T06:42:15.403Z 08DF561FB11B3B66]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-10 12:20:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0079.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:50:07.886Z 08DF56453338591A] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0079.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:50:07.886Z 08DF56453338591A]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-10 12:20:15 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0095.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:50:15.139Z 08DF561D7ACA409A] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0095.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:50:15.139Z 08DF561D7ACA409A]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-10 12:22:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0026.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:52:07.648Z 08DF5626B5C6A4EE] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0026.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:52:07.648Z 08DF5626B5C6A4EE]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-10 12:22:14 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0009.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:52:14.547Z 08DF563AFC648223] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0009.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:52:14.547Z 08DF563AFC648223]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-10 12:22:22 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0031.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:52:22.290Z 08DF5627577D1473] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0031.AREP273.PROD.OUTLOOK.COM 2026-12-10T06:52:22.290Z 08DF5627577D1473]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-11 13:38:17 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0188.INDPRD01.PROD.OUTLOOK.COM 2026-12-11T08:08:17.683Z 08DF5612AD6B4EF8] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0188.INDPRD01.PROD.OUTLOOK.COM 2026-12-11T08:08:17.683Z 08DF5612AD6B4EF8]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-11 13:38:26 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN3PEPF00000182.INDPRD01.PROD.OUTLOOK.COM 2026-12-11T08:08:27.874Z 08DF56720B6579B8] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN3PEPF00000182.INDPRD01.PROD.OUTLOOK.COM 2026-12-11T08:08:27.874Z 08DF56720B6579B8]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-11 14:26:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:28:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:30:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:32:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:34:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:36:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:38:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:40:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:42:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:44:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:46:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:48:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:50:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:52:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:54:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:56:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 14:58:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 15:38:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-11 15:40:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 13:00:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 13:04:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 13:06:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 13:10:12 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0112.INDP287.PROD.OUTLOOK.COM 2026-12-12T07:40:13.794Z 08DF57F15F74C50B] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0112.INDP287.PROD.OUTLOOK.COM 2026-12-12T07:40:13.794Z 08DF57F15F74C50B]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-12 15:12:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN3PR01CA0063.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:42:12.005Z 08DF57C4BDDDD1A9] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN3PR01CA0063.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:42:12.005Z 08DF57C4BDDDD1A9]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-12 15:12:20 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4PR01CA0082.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:42:21.277Z 08DF580083F44FB9] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4PR01CA0082.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:42:21.277Z 08DF580083F44FB9]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-12 15:20:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0129.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:50:11.872Z 08DF58228C4FD703] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0129.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:50:11.872Z 08DF58228C4FD703]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-12 15:24:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN3PR01CA0129.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:54:12.607Z 08DF58183C92E0FE] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN3PR01CA0129.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T09:54:12.607Z 08DF58183C92E0FE]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-12 15:54:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 15:56:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 16:09:52 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: NJS-040: connection request timeout. Request exceeded "queueTimeout" of 60000 
+Error: NJS-040: connection request timeout. Request exceeded "queueTimeout" of 60000
+    at Timeout.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\oracledb\lib\pool.js:448:25)
+    at listOnTimeout (node:internal/timers:605:17)
+    at processTimers (node:internal/timers:541:7)
+2026-12-12 16:10:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 16:12:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 16:14:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 17:16:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [MA5PR01CA0251.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T11:46:12.162Z 08DF57CBE3B89951] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [MA5PR01CA0251.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T11:46:12.162Z 08DF57CBE3B89951]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-12 17:44:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN5P287CA0036.INDP287.PROD.OUTLOOK.COM 2026-12-12T12:14:11.994Z 08DF57F229E803E6] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN5P287CA0036.INDP287.PROD.OUTLOOK.COM 2026-12-12T12:14:11.994Z 08DF57F229E803E6]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-12 21:18:43 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-12 21:20:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-13 00:08:15 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0097.INDP287.PROD.OUTLOOK.COM 2026-12-12T18:38:14.808Z 08DF57FFDFCB4550] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0097.INDP287.PROD.OUTLOOK.COM 2026-12-12T18:38:14.808Z 08DF57FFDFCB4550]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 00:48:10 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4PR01CA0078.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:18:10.690Z 08DF57F0853BF6EE] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4PR01CA0078.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:18:10.690Z 08DF57F0853BF6EE]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 00:52:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0233.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:22:11.867Z 08DF5760E97B1AD4] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0233.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:22:11.867Z 08DF5760E97B1AD4]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 01:00:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0063.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:30:11.346Z 08DF57F25ADB4E2D] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0063.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:30:11.346Z 08DF57F25ADB4E2D]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 01:10:10 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0122.INDP287.PROD.OUTLOOK.COM 2026-12-12T19:40:10.611Z 08DF577DCD308EB9] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0122.INDP287.PROD.OUTLOOK.COM 2026-12-12T19:40:10.611Z 08DF577DCD308EB9]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 01:12:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0123.INDP287.PROD.OUTLOOK.COM 2026-12-12T19:42:10.286Z 08DF575FA4533411] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4P287CA0123.INDP287.PROD.OUTLOOK.COM 2026-12-12T19:42:10.286Z 08DF575FA4533411]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 01:18:10 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4PR01CA0044.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:48:10.978Z 08DF5800D653ED47] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN4PR01CA0044.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:48:10.978Z 08DF5800D653ED47]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 01:26:10 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0118.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:56:11.127Z 08DF5802F4E8B4E4] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [PN2PR01CA0118.INDPRD01.PROD.OUTLOOK.COM 2026-12-12T19:56:11.127Z 08DF5802F4E8B4E4]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 03:26:01 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-13 03:28:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-13 07:28:18 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-13 10:56:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0001.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:26:11.307Z 08DF56FED83705B3] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0001.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:26:11.307Z 08DF56FED83705B3]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 11:00:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0023.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:30:09.830Z 08DF58226FE3160A] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0023.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:30:09.830Z 08DF58226FE3160A]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 11:08:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0009.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:38:09.043Z 08DF582247758EC5] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO2P289CA0009.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:38:09.043Z 08DF582247758EC5]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 11:08:17 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0014.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:38:17.107Z 08DF56E6504AA511] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0014.QATP289.PROD.OUTLOOK.COM 2026-12-13T05:38:17.107Z 08DF56E6504AA511]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 11:38:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0105.AREP273.PROD.OUTLOOK.COM 2026-12-13T06:08:09.031Z 08DF5803305C888E] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0105.AREP273.PROD.OUTLOOK.COM 2026-12-13T06:08:09.031Z 08DF5803305C888E]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 11:38:17 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0076.AREP273.PROD.OUTLOOK.COM 2026-12-13T06:08:17.532Z 08DF57BF49118A95] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0076.AREP273.PROD.OUTLOOK.COM 2026-12-13T06:08:17.532Z 08DF57BF49118A95]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 12:36:16 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [AU1P273CA0011.AREP273.PROD.OUTLOOK.COM 2026-12-13T07:06:16.548Z 08DF5645E654A4C8] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [AU1P273CA0011.AREP273.PROD.OUTLOOK.COM 2026-12-13T07:06:16.548Z 08DF5645E654A4C8]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 12:40:07 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [AU1P273CA0028.AREP273.PROD.OUTLOOK.COM 2026-12-13T07:10:07.602Z 08DF586005959CD7] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [AU1P273CA0028.AREP273.PROD.OUTLOOK.COM 2026-12-13T07:10:07.602Z 08DF586005959CD7]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 15:24:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0083.AREP273.PROD.OUTLOOK.COM 2026-12-13T09:54:09.289Z 08DF5804CC567B3C] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0083.AREP273.PROD.OUTLOOK.COM 2026-12-13T09:54:09.289Z 08DF5804CC567B3C]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-13 17:26:08 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0005.QATP289.PROD.OUTLOOK.COM 2026-12-13T11:56:08.760Z 08DF58FE35468AD4] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO0P289CA0005.QATP289.PROD.OUTLOOK.COM 2026-12-13T11:56:08.760Z 08DF58FE35468AD4]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 10:00:24 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 10:02:01 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 11:32:01 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12543: TNS:destination host unreachable 
+Error: ORA-12543: TNS:destination host unreachable
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 12:28:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0032.AREP273.PROD.OUTLOOK.COM 2026-12-14T06:58:09.045Z 08DF580E0AA1AE13] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0032.AREP273.PROD.OUTLOOK.COM 2026-12-14T06:58:09.045Z 08DF580E0AA1AE13]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 12:28:18 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0043.AREP273.PROD.OUTLOOK.COM 2026-12-14T06:58:18.003Z 08DF597620771E1B] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0043.AREP273.PROD.OUTLOOK.COM 2026-12-14T06:58:18.003Z 08DF597620771E1B]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 12:47:08 [[31merror[39m]: uncaughtException: ⨯ Unable to compile TypeScript:
+[96msrc/controllers/PAMS/ems_appraisal_task_dtl_update.ts[0m:[93m80[0m:[93m7[0m - [91merror[0m[90m TS2554: [0mExpected 1-2 arguments, but got 3.
+
+[7m80[0m       { autoCommit: true }
+[7m  [0m [91m      ~~~~~~~~~~~~~~~~~~~~[0m
+
+TSError: ⨯ Unable to compile TypeScript:
+[96msrc/controllers/PAMS/ems_appraisal_task_dtl_update.ts[0m:[93m80[0m:[93m7[0m - [91merror[0m[90m TS2554: [0mExpected 1-2 arguments, but got 3.
+
+[7m80[0m       { autoCommit: true }
+[7m  [0m [91m      ~~~~~~~~~~~~~~~~~~~~[0m
+
+    at createTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:859:12)
+    at reportTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:863:19)
+    at getOutput (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1077:36)
+    at Object.compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1433:41)
+    at Module.m._compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1617:30)
+    at node:internal/modules/cjs/loader:1893:10
+    at Object.require.extensions.<computed> [as .ts] (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1621:12)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at Module._load (node:internal/modules/cjs/loader:1300:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14) 
+TSError: ⨯ Unable to compile TypeScript:
+[96msrc/controllers/PAMS/ems_appraisal_task_dtl_update.ts[0m:[93m80[0m:[93m7[0m - [91merror[0m[90m TS2554: [0mExpected 1-2 arguments, but got 3.
+
+[7m80[0m       { autoCommit: true }
+[7m  [0m [91m      ~~~~~~~~~~~~~~~~~~~~[0m
+
+    at createTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:859:12)
+    at reportTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:863:19)
+    at getOutput (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1077:36)
+    at Object.compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1433:41)
+    at Module.m._compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1617:30)
+    at node:internal/modules/cjs/loader:1893:10
+    at Object.require.extensions.<computed> [as .ts] (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1621:12)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at Module._load (node:internal/modules/cjs/loader:1300:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+2026-12-14 13:00:11 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0033.AREP273.PROD.OUTLOOK.COM 2026-12-14T07:30:11.039Z 08DF59504A7C70D4] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0033.AREP273.PROD.OUTLOOK.COM 2026-12-14T07:30:11.039Z 08DF59504A7C70D4]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 13:00:19 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0040.AREP273.PROD.OUTLOOK.COM 2026-12-14T07:30:18.984Z 08DF58230346C355] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX0P273CA0040.AREP273.PROD.OUTLOOK.COM 2026-12-14T07:30:18.984Z 08DF58230346C355]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 16:04:09 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0007.QATP289.PROD.OUTLOOK.COM 2026-12-14T10:34:09.753Z 08DF5921585B58F2] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DO3P289CA0007.QATP289.PROD.OUTLOOK.COM 2026-12-14T10:34:09.753Z 08DF5921585B58F2]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 16:32:38 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0001.AREP273.PROD.OUTLOOK.COM 2026-12-14T11:02:38.129Z 08DF578C1EA77ED0] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0001.AREP273.PROD.OUTLOOK.COM 2026-12-14T11:02:38.129Z 08DF578C1EA77ED0]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 16:32:46 [[31merror[39m]: [NOTIFY] ❌ Failed to send email for event: TRANSACTION_COMPLETED Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0018.AREP273.PROD.OUTLOOK.COM 2026-12-14T11:02:45.907Z 08DF57BAA9ACACC3] 
+Error: Invalid login: 535 5.7.139 Authentication unsuccessful, the user credentials were incorrect. [DX1P273CA0018.AREP273.PROD.OUTLOOK.COM 2026-12-14T11:02:45.907Z 08DF57BAA9ACACC3]
+    at SMTPConnection._formatError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:807:19)
+    at SMTPConnection._actionAUTHComplete (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1586:34)
+    at SMTPConnection.<anonymous> (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:1540:18)
+    at SMTPConnection._processResponse (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:991:20)
+    at SMTPConnection._onData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:772:14)
+    at TLSSocket.SMTPConnection._onSocketData (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\nodemailer\lib\smtp-connection\index.js:195:44)
+    at TLSSocket.emit (node:events:508:28)
+    at TLSSocket.emit (node:domain:489:12)
+    at addChunk (node:internal/streams/readable:559:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)
+2026-12-14 21:28:50 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 21:30:43 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 21:32:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 21:34:46 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:12:43 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:14:42 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: ORA-12170: TNS:Connect timeout occurred 
+Error: ORA-12170: TNS:Connect timeout occurred
+    at async TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:91:20)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:20:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:22:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:24:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:26:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:28:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:30:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:32:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 22:58:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 23:00:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 23:02:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-14 23:04:00 [[31merror[39m]: [WMSDEV_TENANT] Error in notification scheduler tenant loop: Central pool initialization failed 
+Error: Central pool initialization failed
+    at TenantManager.getCentralConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:86:13)
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async TenantManager.getTenantConfig (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:141:18)
+    at async TenantManager.getConnection (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:209:20)
+    at async TenantManager.executeInTenant (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:313:18)
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\scheduler\notificationEmail.scheduler.ts:113:26
+    at async C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\src\database\TenantManager.ts:398:25
+2026-12-15 11:16:57 [[31merror[39m]: uncaughtException: ⨯ Unable to compile TypeScript:
+[96msrc/services/Security/registrationConnection.service.ts[0m:[93m4[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module 'maxmind' or its corresponding type declarations.
+
+[7m4[0m import {open,Reader,CountryResponse} from 'maxmind';
+[7m [0m [91m                                          ~~~~~~~~~[0m
+[96msrc/services/Security/registrationConnection.service.ts[0m:[93m42[0m:[93m189[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m42[0m   if(!reader)reader=open<CountryResponse>(file,{watchForUpdates:true,watchForUpdatesNonPersistent:true,watchForUpdatesErrorHook:()=>{reader=undefined;retryAfter=Date.now()+60000;}}).catch(error=>{reader=undefined;retryAfter=Date.now()+60000;throw error;});
+[7m  [0m [91m                                                                                                                                                                                            ~~~~~[0m
+
+TSError: ⨯ Unable to compile TypeScript:
+[96msrc/services/Security/registrationConnection.service.ts[0m:[93m4[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module 'maxmind' or its corresponding type declarations.
+
+[7m4[0m import {open,Reader,CountryResponse} from 'maxmind';
+[7m [0m [91m                                          ~~~~~~~~~[0m
+[96msrc/services/Security/registrationConnection.service.ts[0m:[93m42[0m:[93m189[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m42[0m   if(!reader)reader=open<CountryResponse>(file,{watchForUpdates:true,watchForUpdatesNonPersistent:true,watchForUpdatesErrorHook:()=>{reader=undefined;retryAfter=Date.now()+60000;}}).catch(error=>{reader=undefined;retryAfter=Date.now()+60000;throw error;});
+[7m  [0m [91m                                                                                                                                                                                            ~~~~~[0m
+
+    at createTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:859:12)
+    at reportTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:863:19)
+    at getOutput (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1077:36)
+    at Object.compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1433:41)
+    at Module.m._compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1617:30)
+    at node:internal/modules/cjs/loader:1893:10
+    at Object.require.extensions.<computed> [as .ts] (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1621:12)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at Module._load (node:internal/modules/cjs/loader:1300:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14) 
+TSError: ⨯ Unable to compile TypeScript:
+[96msrc/services/Security/registrationConnection.service.ts[0m:[93m4[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module 'maxmind' or its corresponding type declarations.
+
+[7m4[0m import {open,Reader,CountryResponse} from 'maxmind';
+[7m [0m [91m                                          ~~~~~~~~~[0m
+[96msrc/services/Security/registrationConnection.service.ts[0m:[93m42[0m:[93m189[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m42[0m   if(!reader)reader=open<CountryResponse>(file,{watchForUpdates:true,watchForUpdatesNonPersistent:true,watchForUpdatesErrorHook:()=>{reader=undefined;retryAfter=Date.now()+60000;}}).catch(error=>{reader=undefined;retryAfter=Date.now()+60000;throw error;});
+[7m  [0m [91m                                                                                                                                                                                            ~~~~~[0m
+
+    at createTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:859:12)
+    at reportTSError (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:863:19)
+    at getOutput (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1077:36)
+    at Object.compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1433:41)
+    at Module.m._compile (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1617:30)
+    at node:internal/modules/cjs/loader:1893:10
+    at Object.require.extensions.<computed> [as .ts] (C:\Users\Rahul.gole\Documents\GitHub\Bayanat-OCIBackend\node_modules\ts-node\src\index.ts:1621:12)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at Module._load (node:internal/modules/cjs/loader:1300:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
