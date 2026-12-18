@@ -4,6 +4,8 @@ import TenantManager from "../../../src/database/TenantManager";
 import { getCurrentTenantId } from "../../../src/middleware/tenantContext.middleware";
 import { checkFreightSettingsAccess } from "./freightTrackerProcedures";
 
+import { assignedJobFlow, requiredFieldsForTemplate, ensureJobWorkflowTable } from "../../services/Freight/freightWorkflowRuntime";
+
 type Connection = oracledb.Connection;
 
 const DEFAULT_STAGE_TEMPLATES = [
@@ -87,6 +89,11 @@ async function withConn(res: Response, handler: (connection: Connection) => Prom
     connection = await TenantManager.getConnection(tenantId);
     await handler(connection);
   } catch (err: any) {
+    if (connection) {
+      try { await connection.rollback(); } catch (rollbackError:any) {
+        console.warn('Freight transaction rollback could not complete', {code:rollbackError?.code});
+      }
+    }
     console.error("[FreightWorkflowMasters] Error:", err);
     res.status(500).json({
       success: false,
@@ -94,53 +101,22 @@ async function withConn(res: Response, handler: (connection: Connection) => Prom
       details: err?.message || "Unknown error",
     });
   } finally {
-    if (connection) await connection.close();
+    if (connection) {
+      try { await connection.close(); } catch (closeError:any) {
+        console.warn('Freight connection close could not complete', {code:closeError?.code});
+      }
+    }
   }
 }
 
 export async function ensureDynamicWorkflowTables(connection: Connection): Promise<void> {
-  await connection.execute(
-    `BEGIN
-       EXECUTE IMMEDIATE '
-         CREATE TABLE TRK_STAGE_MASTER (
-           COMPANY_CODE  VARCHAR2(20) NOT NULL,
-           STAGE_CODE    VARCHAR2(40) NOT NULL,
-           TITLE         VARCHAR2(120) NOT NULL,
-           SUBTITLE      VARCHAR2(200),
-           ICON          VARCHAR2(40) DEFAULT ''FileText'',
-           FORM_TEMPLATE VARCHAR2(40) DEFAULT ''GENERIC'',
-           SLA_HOURS     NUMBER DEFAULT 24,
-           IS_ACTIVE     VARCHAR2(1) DEFAULT ''Y'',
-           UPDATED_BY    VARCHAR2(60),
-           UPDATED_DT    DATE DEFAULT SYSDATE,
-           CONSTRAINT PK_TRK_STAGE_MASTER PRIMARY KEY (COMPANY_CODE, STAGE_CODE)
-         )';
-     EXCEPTION WHEN OTHERS THEN
-       IF SQLCODE != -955 THEN RAISE; END IF;
-     END;`
-  );
-
-  await connection.execute(
-    `BEGIN
-       EXECUTE IMMEDIATE '
-         CREATE TABLE TRK_FLOW_STAGES (
-           COMPANY_CODE   VARCHAR2(20) NOT NULL,
-           JOB_TYPE       VARCHAR2(20) NOT NULL,
-           TRANSPORT_MODE VARCHAR2(20) NOT NULL,
-           STEP_SEQ       NUMBER NOT NULL,
-           STAGE_CODE     VARCHAR2(40) NOT NULL,
-           ASSIGNED_ROLE  VARCHAR2(100),
-           DOC_CODES      VARCHAR2(500),
-           SLA_HOURS      NUMBER DEFAULT 24,
-           IS_ACTIVE      VARCHAR2(1) DEFAULT ''Y'',
-           UPDATED_BY     VARCHAR2(60),
-           UPDATED_DT     DATE DEFAULT SYSDATE,
-           CONSTRAINT PK_TRK_FLOW_STAGES PRIMARY KEY (COMPANY_CODE, JOB_TYPE, TRANSPORT_MODE, STEP_SEQ)
-         )';
-     EXCEPTION WHEN OTHERS THEN
-       IF SQLCODE != -955 THEN RAISE; END IF;
-     END;`
-  );
+  const q = await connection.execute<any>(`SELECT TABLE_NAME,COLUMN_NAME FROM ALL_TAB_COLUMNS
+    WHERE OWNER=SYS_CONTEXT('USERENV','CURRENT_SCHEMA') AND
+      ((TABLE_NAME='TRK_STAGE_MASTER' AND COLUMN_NAME='FORM_TEMPLATE') OR
+       (TABLE_NAME='TRK_FLOW_STAGES' AND COLUMN_NAME='REQUIRED_FIELDS'))`,{}, {outFormat:oracledb.OUT_FORMAT_OBJECT});
+  if (!q.rows?.some(row=>row.TABLE_NAME==='TRK_STAGE_MASTER') || !q.rows?.some(row=>row.TABLE_NAME==='TRK_FLOW_STAGES')) {
+    throw new Error('Freight workflow schema is missing. Apply 04_DYNAMIC_FREIGHT_WORKFLOW.sql to this tenant before editing workflows.');
+  }
 }
 
 async function seedDefaultStagesIfEmpty(connection: Connection, companyCode: string): Promise<void> {
@@ -184,6 +160,7 @@ export interface DynamicFlowStep {
   form_template: string;
   assigned_role: string | null;
   doc_codes: string[];
+  required_fields?: string[];
   sla_hours: number;
 }
 
@@ -197,7 +174,8 @@ export async function resolveDynamicFlowForJob(
     await seedDefaultStagesIfEmpty(connection, companyCode);
 
     const jt = (jobType || "IMP").toUpperCase().trim();
-    const tm = (transportMode || "S").toUpperCase().trim();
+    const rawMode = (transportMode || "S").toUpperCase().trim();
+    const tm = ["L","LAND","ROAD"].includes(rawMode) ? "R" : rawMode === "AIR" ? "A" : rawMode === "SEA" ? "S" : rawMode;
     const candidates: Array<[string, string]> = [
       [jt, tm],
       [jt, "ALL"],
@@ -207,7 +185,7 @@ export async function resolveDynamicFlowForJob(
 
     for (const [cJt, cTm] of candidates) {
       const q = await connection.execute(
-        `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.SLA_HOURS,
+        `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.REQUIRED_FIELDS, f.SLA_HOURS,
                 NVL(s.TITLE, f.STAGE_CODE) AS TITLE,
                 s.SUBTITLE,
                 NVL(s.ICON, 'FileText') AS ICON,
@@ -234,6 +212,7 @@ export async function resolveDynamicFlowForJob(
           icon: String(r.ICON || "FileText"),
           form_template: String(r.FORM_TEMPLATE || "GENERIC").toUpperCase().trim(),
           assigned_role: r.ASSIGNED_ROLE ? String(r.ASSIGNED_ROLE).trim() : null,
+          required_fields: r.REQUIRED_FIELDS == null ? requiredFieldsForTemplate(r.FORM_TEMPLATE) : JSON.parse(r.REQUIRED_FIELDS),
           doc_codes: String(r.DOC_CODES || "")
             .split(",")
             .map((c) => c.trim().toUpperCase())
@@ -243,7 +222,7 @@ export async function resolveDynamicFlowForJob(
       }
     }
   } catch (e) {
-    console.warn("[resolveDynamicFlowForJob] fallback to MS_APPROVER_LEVELS:", (e as any)?.message || e);
+    throw e;
   }
   return [];
 }
@@ -310,6 +289,11 @@ export const wfRoleSave = async (req: Request, res: Response): Promise<void> => 
       roleId = Number((maxRes.rows as any[])?.[0]?.NEXT_ID || 90071);
     }
 
+    const oldRole = await connection.execute<any>(`SELECT ROLE_DESC FROM SEC_ROLE_MASTER WHERE COMPANY_CODE=:comp AND ROLE_ID=:rid`,{comp:companyCode,rid:roleId},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+    if (oldRole.rows?.[0]?.ROLE_DESC && oldRole.rows[0].ROLE_DESC !== roleDesc && await workflowRoleInUse(connection,companyCode,roleId,oldRole.rows[0].ROLE_DESC)) {
+      res.status(409).json({success:false,message:'This role is assigned to workflows or jobs. Create a new role instead of renaming an assigned role.'}); return;
+    }
+
     await connection.execute(
       `MERGE INTO SEC_ROLE_MASTER dst
        USING (SELECT :comp AS COMPANY_CODE, :rid AS ROLE_ID FROM DUAL) src
@@ -336,6 +320,11 @@ export const wfRoleDelete = async (req: Request, res: Response): Promise<void> =
     if (!roleId) {
       res.status(400).json({ success: false, message: "role_id is required" });
       return;
+    }
+
+    const oldRole = await connection.execute<any>(`SELECT ROLE_DESC FROM SEC_ROLE_MASTER WHERE COMPANY_CODE=:comp AND ROLE_ID=:rid`,{comp:companyCode,rid:roleId},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+    if (oldRole.rows?.[0] && await workflowRoleInUse(connection,companyCode,roleId,oldRole.rows[0].ROLE_DESC)) {
+      res.status(409).json({success:false,message:'This role is assigned to workflows or jobs and cannot be deleted.'}); return;
     }
 
     await connection.execute(
@@ -431,6 +420,11 @@ export const wfUserRolesSave = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    for (const rid of roleIds) {
+      const role = await connection.execute(`SELECT ROLE_ID FROM SEC_ROLE_MASTER WHERE COMPANY_CODE=:comp AND ROLE_ID=:rid`, { comp: companyCode, rid });
+      if (!role.rows?.length) { res.status(400).json({ success: false, message: 'Role does not belong to this company.' }); return; }
+    }
+
     // Remove existing role links (only IDs present in SEC_ROLE_MASTER for this company, leaving screen serials intact)
     await connection.execute(
       `DELETE FROM SEC_ROLE_FUNCTION_ACCESS_USER u
@@ -494,10 +488,12 @@ export const wfStageSave = async (req: Request, res: Response): Promise<void> =>
     const slaHours = Number(req.body.sla_hours ?? req.body.SLA_HOURS ?? 24) || 24;
     const isActive = (val(req.body.is_active ?? req.body.IS_ACTIVE) || "Y").toUpperCase() === "N" ? "N" : "Y";
 
-    if (!stageCode || !title) {
-      res.status(400).json({ success: false, message: "stage_code and title are required" });
+    if (!stageCode || stageCode.length > 30 || !title || title.length > 120 || !["GENERIC","FFD_REVIEW","PRO_PERMITS","CUSTOMS_BAYAN","SHIPPING_LINE_DO","CCRO","TRANSPORT","DC_OFFLOAD"].includes(formTemplate)) {
+      res.status(400).json({ success: false, message: "Use a stage code of at most 30 characters, a title of at most 120 characters and a supported form template." });
       return;
     }
+
+    await freezeCompanyJobFlows(connection, companyCode);
 
     await connection.execute(
       `MERGE INTO TRK_STAGE_MASTER dst
@@ -527,6 +523,8 @@ export const wfStageDelete = async (req: Request, res: Response): Promise<void> 
       res.status(400).json({ success: false, message: "stage_code is required" });
       return;
     }
+
+    await freezeCompanyJobFlows(connection, companyCode);
 
     await connection.execute(
       `DELETE FROM TRK_FLOW_STAGES
@@ -558,7 +556,7 @@ export const wfFlowGet = async (req: Request, res: Response): Promise<void> => {
     await seedDefaultStagesIfEmpty(connection, companyCode);
 
     const q = await connection.execute(
-      `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.SLA_HOURS,
+      `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.REQUIRED_FIELDS, f.SLA_HOURS,
               NVL(s.TITLE, f.STAGE_CODE) AS TITLE, s.SUBTITLE, NVL(s.FORM_TEMPLATE, 'GENERIC') AS FORM_TEMPLATE
          FROM TRK_FLOW_STAGES f
          LEFT JOIN TRK_STAGE_MASTER s
@@ -579,6 +577,7 @@ export const wfFlowGet = async (req: Request, res: Response): Promise<void> => {
       subtitle: String(r.SUBTITLE || ""),
       form_template: String(r.FORM_TEMPLATE || "GENERIC"),
       assigned_role: r.ASSIGNED_ROLE ? String(r.ASSIGNED_ROLE).trim() : "",
+      required_fields: r.REQUIRED_FIELDS == null ? requiredFieldsForTemplate(r.FORM_TEMPLATE) : JSON.parse(r.REQUIRED_FIELDS),
       doc_codes: String(r.DOC_CODES || "")
         .split(",")
         .map((c) => c.trim().toUpperCase())
@@ -609,12 +608,33 @@ export const wfFlowSave = async (req: Request, res: Response): Promise<void> => 
     const transportMode = (val(req.body.transport_mode ?? req.body.TRANSPORT_MODE) || "S").toUpperCase();
     const steps: Array<Record<string, any>> = Array.isArray(req.body.steps) ? req.body.steps : [];
 
-    if (steps.length === 0) {
-      res.status(400).json({ success: false, message: "Add at least 1 stage to the flow (or use Reset to Default)." });
+    if (steps.length === 0 || steps.length > 99) {
+      res.status(400).json({ success: false, message: "Configure between 1 and 99 stages (or use Reset to Default)." });
       return;
     }
 
     await ensureDynamicWorkflowTables(connection);
+
+    const codes = steps.map(step => String(step.stage_code || '').trim().toUpperCase());
+    if (codes.some(code => code.length > 30 || !/^[A-Z0-9_]+$/.test(code)) || new Set(codes).size !== codes.length ||
+        steps.some(step => !val(step.assigned_role) || String(step.assigned_role).length > 50 || !Number.isFinite(Number(step.sla_hours ?? 24)) || Number(step.sla_hours ?? 24) <= 0)) {
+      res.status(400).json({ success: false, message: 'Use unique stage codes, assign a role to every stage and supply a positive SLA.' }); return;
+    }
+    for (const step of steps) {
+      const known = await connection.execute(`SELECT STAGE_CODE, FORM_TEMPLATE FROM TRK_STAGE_MASTER WHERE COMPANY_CODE=:comp AND STAGE_CODE=:stage AND NVL(IS_ACTIVE,'Y')='Y'`,
+        { comp: companyCode, stage: String(step.stage_code).trim().toUpperCase() }, {outFormat:oracledb.OUT_FORMAT_OBJECT});
+      const role = await connection.execute(`SELECT ROLE_ID FROM SEC_ROLE_MASTER WHERE COMPANY_CODE=:comp AND (UPPER(TRIM(ROLE_DESC))=UPPER(TRIM(:role)) OR TO_CHAR(ROLE_ID)=:role)`,
+        { comp: companyCode, role: String(step.assigned_role).trim() });
+      if (!known.rows?.length || !role.rows?.length) { res.status(400).json({ success: false, message: 'Every stage and assigned role must belong to this company and be active.' }); return; }
+      const template = (known.rows?.[0] as any)?.FORM_TEMPLATE || 'GENERIC';
+      const allowedFields = requiredFieldsForTemplate(template);
+      if (step.required_fields !== undefined && (!Array.isArray(step.required_fields) || step.required_fields.some((field:any)=>!allowedFields.includes(field)))) {
+        res.status(400).json({success:false,message:'Required fields must be supported by the selected form template.'}); return;
+      }
+
+    }
+    // Preserve assignments before replacing a master, including broad ALL defaults.
+    await freezeCompanyJobFlows(connection, companyCode);
 
     await connection.execute(
       `DELETE FROM TRK_FLOW_STAGES
@@ -639,8 +659,8 @@ export const wfFlowSave = async (req: Request, res: Response): Promise<void> => 
       if (!stageCode) continue;
 
       await connection.execute(
-        `INSERT INTO TRK_FLOW_STAGES (COMPANY_CODE, JOB_TYPE, TRANSPORT_MODE, STEP_SEQ, STAGE_CODE, ASSIGNED_ROLE, DOC_CODES, SLA_HOURS, IS_ACTIVE, UPDATED_BY, UPDATED_DT)
-         VALUES (:comp, :jt, :tm, :seq, :sc, :role, :docs, :sla, 'Y', :usr, SYSDATE)`,
+        `INSERT INTO TRK_FLOW_STAGES (COMPANY_CODE, JOB_TYPE, TRANSPORT_MODE, STEP_SEQ, STAGE_CODE, ASSIGNED_ROLE, DOC_CODES, REQUIRED_FIELDS, SLA_HOURS, IS_ACTIVE, UPDATED_BY, UPDATED_DT)
+         VALUES (:comp, :jt, :tm, :seq, :sc, :role, :docs, :fields, :sla, 'Y', :usr, SYSDATE)`,
         {
           comp: companyCode,
           jt: jobType,
@@ -649,6 +669,7 @@ export const wfFlowSave = async (req: Request, res: Response): Promise<void> => 
           sc: stageCode,
           role: assignedRole,
           docs: docCodes,
+          fields: s.required_fields === undefined ? null : JSON.stringify(s.required_fields),
           sla: slaHours,
           usr: actor,
         },
@@ -673,82 +694,8 @@ export const wfFlowSave = async (req: Request, res: Response): Promise<void> => 
       ).catch(() => {});
     }
 
-    // Sync MS_APPROVER_LEVELS.LAST_LEVEL + open uncompleted jobs' TRK_SHIPMENT_TASKS so refresh reflects changes immediately
-    const flowCodeMatch = transportMode === "A" ? "AIR" : jobType === "EXP" ? "EXP" : "NORM";
-    await connection.execute(
-      `UPDATE MS_APPROVER_LEVELS
-          SET LAST_LEVEL = :llvl
-        WHERE UPPER(TRIM(COMPANY_CODE)) = UPPER(TRIM(:comp))
-          AND PROCESS IN ('TRACKER', 'FREIGHT_TRACKER')
-          AND (:fcode = FLOW_CODE OR :tm = 'ALL')`,
-      { llvl: Math.min(7, Math.max(1, steps.length)), comp: companyCode, fcode: flowCodeMatch, tm: transportMode },
-      { autoCommit: false }
-    ).catch(() => {});
-
-    try {
-      const openJobsRes = await connection.execute(
-        `SELECT s.PRIN_CODE, s.JOB_NO
-           FROM TRK_SHIPMENT s
-           JOIN TI_JOB j
-             ON j.COMPANY_CODE = s.COMPANY_CODE AND j.PRIN_CODE = s.PRIN_CODE AND j.JOB_NO = s.JOB_NO
-          WHERE UPPER(TRIM(s.COMPANY_CODE)) = UPPER(TRIM(:comp))
-            AND s.CURRENT_STAGE != 'COMPLETED'
-            AND (:jt = 'ALL' OR UPPER(NVL(j.JOB_TYPE, 'IMP')) = :jt)
-            AND (:tm = 'ALL' OR UPPER(NVL(j.TRANSPORT_MODE, 'S')) = :tm)`,
-        { comp: companyCode, jt: jobType, tm: transportMode },
-        { outFormat: oracledb.OUT_FORMAT_OBJECT }
-      );
-      const stepCodes = steps.map((s) => String(s.stage_code || "").toUpperCase().trim()).filter(Boolean);
-      const inSql = stepCodes.map((_, i) => `:sc${i}`).join(", ");
-      for (const oj of (openJobsRes.rows as any[]) || []) {
-        const delBinds: Record<string, any> = { comp: companyCode, prin: oj.PRIN_CODE, job: oj.JOB_NO };
-        stepCodes.forEach((c, i) => { delBinds[`sc${i}`] = c; });
-        await connection.execute(
-          `DELETE FROM TRK_SHIPMENT_TASKS
-            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job
-              AND STATUS != 'COMPLETED'
-              AND UPPER(TRIM(TASK_TYPE)) NOT IN (${inSql})`,
-          delBinds,
-          { autoCommit: false }
-        );
-        for (let i = 0; i < steps.length; i++) {
-          const st = steps[i];
-          const sc = String(st.stage_code || "").toUpperCase().trim();
-          if (!sc) continue;
-          await connection.execute(
-            `MERGE INTO TRK_SHIPMENT_TASKS dst
-             USING (SELECT :comp AS COMPANY_CODE, :prin AS PRIN_CODE, :job AS JOB_NO, :tt AS TASK_TYPE FROM DUAL) src
-                ON (dst.COMPANY_CODE = src.COMPANY_CODE AND dst.PRIN_CODE = src.PRIN_CODE AND dst.JOB_NO = src.JOB_NO AND UPPER(TRIM(dst.TASK_TYPE)) = UPPER(TRIM(src.TASK_TYPE)))
-              WHEN MATCHED THEN
-                UPDATE SET dst.FLOW_LEVEL = :lvl, dst.ASSIGNED_TEAM = NVL(:team, dst.ASSIGNED_TEAM)
-              WHEN NOT MATCHED THEN
-                INSERT (TASK_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, FLOW_LEVEL, TASK_TYPE, ASSIGNED_TEAM, STATUS, DUE_AT, STARTED_AT, CREATED_BY, CREATED_DT)
-                VALUES (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :lvl, :tt, :team, 'PENDING', SYSDATE + (:sla / 24), NULL, :usr, SYSDATE)`,
-            {
-              comp: companyCode,
-              prin: oj.PRIN_CODE,
-              job: oj.JOB_NO,
-              tt: sc,
-              lvl: i + 1,
-              team: val(st.assigned_role) || "ADMIN",
-              sla: Number(st.sla_hours || 24) || 24,
-              usr: actor,
-            },
-            { autoCommit: false }
-          );
-        }
-        await connection.execute(
-          `UPDATE TRK_SHIPMENT SET TOTAL_LEVELS = :tot WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
-          { tot: steps.length, comp: companyCode, prin: oj.PRIN_CODE, job: oj.JOB_NO },
-          { autoCommit: false }
-        );
-      }
-    } catch (syncErr) {
-      console.warn("[wfFlowSave] Open jobs task sync notice:", (syncErr as any)?.message || syncErr);
-    }
-
     await connection.commit();
-    res.json({ success: true, message: `Dynamic flow saved (${steps.length} stages) for ${jobType} / ${transportMode}.` });
+    res.json({ success: true, message: `Dynamic flow saved (${steps.length} stages) for new ${jobType} / ${transportMode} jobs. Existing jobs retain their assigned workflow.` });
   });
 };
 
@@ -759,6 +706,8 @@ export const wfFlowDelete = async (req: Request, res: Response): Promise<void> =
 
     const jobType = (val(req.body.job_type ?? req.body.JOB_TYPE) || "IMP").toUpperCase();
     const transportMode = (val(req.body.transport_mode ?? req.body.TRANSPORT_MODE) || "S").toUpperCase();
+
+    await freezeCompanyJobFlows(connection, companyCode);
 
     await connection.execute(
       `DELETE FROM TRK_FLOW_STAGES
@@ -772,3 +721,29 @@ export const wfFlowDelete = async (req: Request, res: Response): Promise<void> =
     res.json({ success: true, message: `Custom flow cleared for ${jobType} / ${transportMode}.` });
   });
 };
+
+export async function freezeCompanyJobFlows(connection: Connection, companyCode: string): Promise<void> {
+  await ensureJobWorkflowTable(connection);
+  const jobs = await connection.execute<any>(`SELECT s.PRIN_CODE,s.JOB_NO,j.JOB_TYPE,j.TRANSPORT_MODE FROM TRK_SHIPMENT s JOIN TI_JOB j
+    ON j.COMPANY_CODE=s.COMPANY_CODE AND j.PRIN_CODE=s.PRIN_CODE AND j.JOB_NO=s.JOB_NO WHERE s.COMPANY_CODE=:comp
+      AND NOT EXISTS (SELECT 1 FROM TRK_JOB_WORKFLOW w WHERE w.COMPANY_CODE=s.COMPANY_CODE AND w.PRIN_CODE=s.PRIN_CODE AND w.JOB_NO=s.JOB_NO)`, {comp:companyCode}, {outFormat:oracledb.OUT_FORMAT_OBJECT});
+  const configurations = new Map<string,DynamicFlowStep[]>();
+  for (const job of jobs.rows || []) {
+    const key = `${job.JOB_TYPE}|${job.TRANSPORT_MODE}`;
+    let configured = configurations.get(key);
+    if (!configured) {
+      configured = await resolveDynamicFlowForJob(connection, companyCode, job.JOB_TYPE, job.TRANSPORT_MODE);
+      configurations.set(key,configured);
+    }
+    await assignedJobFlow(connection, companyCode, job.PRIN_CODE, job.JOB_NO, configured);
+  }
+}
+
+async function workflowRoleInUse(connection: Connection, company: string, roleId: number, description: string): Promise<boolean> {
+  await ensureDynamicWorkflowTables(connection);
+  const q = await connection.execute<any>(`SELECT (
+    SELECT COUNT(*) FROM TRK_FLOW_STAGES WHERE COMPANY_CODE=:comp AND (UPPER(TRIM(ASSIGNED_ROLE))=UPPER(TRIM(:description)) OR ASSIGNED_ROLE=:rid)
+    ) + (SELECT COUNT(*) FROM TRK_SHIPMENT_TASKS WHERE COMPANY_CODE=:comp AND (UPPER(TRIM(ASSIGNED_TEAM))=UPPER(TRIM(:description)) OR ASSIGNED_TEAM=:rid)) CNT FROM DUAL`,
+    {comp:company,description,rid:String(roleId)},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+  return Number(q.rows?.[0]?.CNT || 0)>0;
+}

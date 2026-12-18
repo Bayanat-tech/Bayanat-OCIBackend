@@ -45,7 +45,7 @@ const DOC_ALIAS_MAP: Record<string, string[]> = {
   "DOC-09": ["DCR", "DN", "DOC-09"],
 };
 
-function getDocAliases(docNr: string): string[] {
+export function getDocAliases(docNr: string): string[] {
   const norm = docNr.trim().toUpperCase();
   return DOC_ALIAS_MAP[norm] || [norm];
 }
@@ -249,7 +249,7 @@ export const frtAccountAttachmentDelete = async (req: Request, res: Response): P
   });
 };
 
-function buildDocMatchClause(docNr: string, docType?: string) {
+export function buildDocMatchClause(docNr: string, docType?: string) {
   const semanticMap: Record<string, string[]> = {
     CI: ["COMMERCIAL INVOICE"],
     "DOC-01": ["COMMERCIAL INVOICE"],

@@ -1,3 +1,6 @@
+import { checkFreightJobCreateAccess } from "./freightTrackerProcedures";
+import { resolveDynamicFlowForJob } from "./freightWorkflowMasterProcedures";
+import { initializeConfiguredTasks, assignedJobFlow } from "../../services/Freight/freightWorkflowRuntime";
 import { Request, Response } from "express";
 import oracledb from "oracledb";
 import TenantManager from "../../../src/database/TenantManager";
@@ -79,6 +82,19 @@ export const frtJobGet = async (req: Request, res: Response): Promise<void> => {
 export const frtJobSave = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
     const job = req.body.job ?? req.body.header ?? req.body;
+    const login = String((req as any).user?.loginid || '');
+    const company = String(job.company_code ?? job.COMPANY_CODE ?? (req as any).user?.company_code ?? '');
+    const principal = value(job.prin_code ?? job.PRIN_CODE);
+    const existingJob = value(job.job_no ?? job.JOB_NO);
+    const existing = existingJob ? await connection.execute<any>(`SELECT COMPLETED,COMPLETE_DATE,JOB_TYPE,TRANSPORT_MODE FROM TI_JOB WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job`,
+      {comp:company,prin:principal,job:existingJob},{outFormat:oracledb.OUT_FORMAT_OBJECT}) : {rows:[]};
+    if (!(await checkFreightJobCreateAccess(connection,company,login,String(job.job_type ?? job.JOB_TYPE ?? existing.rows?.[0]?.JOB_TYPE ?? 'IMP'),String(job.transport_mode ?? job.TRANSPORT_MODE ?? existing.rows?.[0]?.TRANSPORT_MODE ?? 'S')))) {
+      res.status(403).json({success:false,message:'Only an administrator or the initial stage assigned role can save freight job details.'}); return;
+    }
+    if (existing.rows?.length && existingJob && principal) {
+      await assignedJobFlow(connection,company,principal,existingJob,
+        await resolveDynamicFlowForJob(connection,company,existing.rows[0].JOB_TYPE,existing.rows[0].TRANSPORT_MODE));
+    }
     const result = await connection.execute(
       `BEGIN
          PROC_FRT_JOB_SAVE(
@@ -228,8 +244,8 @@ export const frtJobSave = async (req: Request, res: Response): Promise<void> => 
         p_job_flag: value(job.job_flag ?? job.JOB_FLAG),
         p_confirmed: value(job.confirmed ?? job.CONFIRMED),
         p_confirm_date: toDate(job.confirm_date ?? job.CONFIRM_DATE),
-        p_completed: value(job.completed ?? job.COMPLETED),
-        p_complete_date: toDate(job.complete_date ?? job.COMPLETE_DATE),
+        p_completed: existing.rows?.[0]?.COMPLETED || "N",
+        p_complete_date: existing.rows?.[0]?.COMPLETE_DATE || null,
         p_invoiced: value(job.invoiced ?? job.INVOICED),
         p_invoice_date: toDate(job.invoice_date ?? job.INVOICE_DATE),
         p_packdet: value(job.packdet ?? job.PACKDET),
@@ -275,8 +291,11 @@ export const frtJobSave = async (req: Request, res: Response): Promise<void> => 
           },
           { autoCommit: true }
         );
+        const steps = await resolveDynamicFlowForJob(connection, companyCode,
+          String(job.job_type ?? job.JOB_TYPE ?? 'IMP'), String(job.transport_mode ?? job.TRANSPORT_MODE ?? 'S'));
+        await initializeConfiguredTasks(connection, companyCode, prinCode, savedJobNo, userId, steps);
       } catch (trkErr) {
-        console.warn("Tracker auto-init skipped or pending schema deployment for job:", savedJobNo, trkErr);
+        throw trkErr;
       }
     }
 

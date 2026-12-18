@@ -1,4 +1,3 @@
-
 import { Response } from "express";
 import oracledb from "oracledb";
 import TenantManager from "../../database/TenantManager";
@@ -11,11 +10,11 @@ type ReportRow = Record<string, any>;
 interface ReqParams {
   loginid: string;
   company_code: string;
-  period: string;       
-  division: string;     
-  department: string;  
-  designation: string;  
-  employee: string;     
+  period: string;
+  division: string;
+  department: string;
+  designation: string;
+  employee: string;
   period_label: string;
   division_label: string;
   department_label: string;
@@ -23,7 +22,7 @@ interface ReqParams {
   employee_label: string;
 }
 
-const DISPATCH_PARAM = "emp_listing_data";   // WHEN block in PROC_BUILD_DYNAMIC_SQL_PAMS
+const DISPATCH_PARAM = "emp_listing_data";   
 const REPORT_TITLE = "EMPLOYEE APPRAISAL LISTING REPORT";
 const REPORT_NAME = "rep_employee_appraisal_listing";
 
@@ -83,7 +82,7 @@ async function loadData(req: RequestWithUser, p: ReqParams): Promise<ReportRow[]
       out_sql: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32767 },
     };
 
-    // PROC_BUILD_DYNAMIC_SQL_PAMS(P_PARAMETER, P_LOGINID, P_CODE1..6, P_NUMBER1..4, P_DATE1..4, P_RETURN_STRING OUT)
+    
     const result = await conn.execute(
       `BEGIN
          PROC_BUILD_DYNAMIC_SQL_PAMS(
@@ -106,7 +105,7 @@ async function loadData(req: RequestWithUser, p: ReqParams): Promise<ReportRow[]
   }
 }
 
-// ─── HTML body (compact: ~100 employees per A4 portrait page) ──────────────
+
 const EL_EXTRA_CSS = `
   @page { size: A4 portrait; margin: 8mm; }
   .pr-register { width: 100%; font-size: 7.5px; line-height: 1.05; color: #1e293b; }
@@ -123,20 +122,29 @@ const S0 = {
   tdC: "padding:1px 4px;border-bottom:1px solid #e2e8f0;vertical-align:middle;text-align:center;line-height:1.05;font-size:7.5px;height:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0;",
 };
 
-// Inline !important so the shared report CSS (report_common_pr) cannot override widths / wrapping / row height
+
 const imp = (css: string) => css.replace(/\s*(?:!important)?\s*;/g, " !important;");
 const S = Object.fromEntries(Object.entries(S0).map(([k, v]) => [k, imp(v)])) as typeof S0;
 
 function renderBody(rows: ReportRow[], p: ReqParams): string {
-  // Division column only when no single division is selected
+ 
   const showDiv = p.division === "ALL";
 
-  // [SL, Period, Employee, (Division), Department, Designation, Rating]
-  const widths = showDiv ? [5, 9, 24, 16, 14, 25, 7] : [5, 9, 30, 0, 20, 29, 7];
-  const wl = widths.filter((w) => w > 0);
-  const cols = wl.map((w) => `<col style="width:${w}%"/>`).join("");
-  const W = (i: number) => `width:${wl[i]}% !important;`;
-  const colCount = widths.filter((w) => w > 0).length;
+  const singlePeriod = p.period !== "ALL";
+  const periodText = p.period_label || p.period;
+  const hide = singlePeriod ? "display:none !important;" : "";
+
+  let widths: number[];
+  if (singlePeriod) widths = showDiv ? [5, 0, 33, 16, 14, 25, 7] : [5, 0, 39, 0, 20, 29, 7];
+  else widths = showDiv ? [5, 9, 24, 16, 14, 25, 7] : [5, 9, 30, 0, 20, 29, 7];
+
+  const wl = widths.filter((w, i) => w > 0 || i === 1);   
+  const cols = wl
+    .map((w) => (w > 0 ? `<col style="width:${w}%"/>` : `<col style="display:none;width:0"/>`))
+    .join("");
+  const idx = { sl: 0, period: 1, emp: 2, div: 3, dept: showDiv ? 4 : 3, desg: showDiv ? 5 : 4, rating: showDiv ? 6 : 5 };
+  const W = (i: number) => (wl[i] > 0 ? `width:${wl[i]}% !important;` : "");
+  const visibleCount = wl.filter((w) => w > 0).length;
 
   const lines = rows.map((r, i) => {
     const rating = r.final_rating === null || r.final_rating === undefined || r.final_rating === "" ? "-" : text(r.final_rating);
@@ -147,7 +155,7 @@ function renderBody(rows: ReportRow[], p: ReqParams): string {
     return `
       <tr>
         <td class="center" style="${S.tdC}">${i + 1}</td>
-        <td class="center" style="${S.tdC}">${escapeHtml(r.period_number) || "-"}</td>
+        <td class="center" style="${S.tdC}${hide}">${escapeHtml(r.period_number) || "-"}</td>
         <td style="${S.td}" title="${escapeHtml(emp)}">${escapeHtml(emp)}</td>
         ${showDiv ? `<td style="${S.td}" title="${escapeHtml(div)}">${escapeHtml(div)}</td>` : ""}
         <td style="${S.td}" title="${escapeHtml(dept)}">${escapeHtml(dept)}</td>
@@ -158,25 +166,27 @@ function renderBody(rows: ReportRow[], p: ReqParams): string {
 
   return `
   <div class="pr-register">
-    <table class="pr-title-line pr-title-tight"><tbody><tr><td><h1 class="report-title">${escapeHtml(REPORT_TITLE)}</h1></td></tr></tbody></table>${rows.length === 0
+    <table class="pr-title-line pr-title-tight"><tbody><tr><td><h1 class="report-title">${escapeHtml(REPORT_TITLE)}</h1></td></tr></tbody></table>${singlePeriod
+      ? `<div class="el-sub" style="margin:2px 0 4px !important;font-size:9px !important;font-weight:700 !important;color:#0b4ca1 !important;"><b>Period : ${escapeHtml(periodText)}</b></div>`
+      : ""}${rows.length === 0
       ? `<div class="empty">No records found for the selected criteria.</div>`
       : `
     <table class="data-table el-listing${showDiv ? " el-listing-div" : ""}" style="margin-top:4px;border-collapse:collapse !important;width:100% !important;table-layout:fixed !important;">
       <colgroup>${cols}</colgroup>
       <thead>
         <tr>
-          <th class="center" style="${S.thC}${W(0)}">SL</th>
-          <th class="center" style="${S.thC}${W(1)}">Period</th>
-          <th style="${S.th}${W(2)}">Employee</th>
-          ${showDiv ? `<th style="${S.th}${W(3)}">Division</th>` : ""}
-          <th style="${S.th}${W(showDiv ? 4 : 3)}">Department</th>
-          <th style="${S.th}${W(showDiv ? 6 : 5)}">Designation</th>
-          <th class="center" style="${S.thC}${W(showDiv ? 6 : 5)}">Rating</th>
+          <th class="center" style="${S.thC}${W(idx.sl)}">SL</th>
+          <th class="center" style="${S.thC}${W(idx.period)}${hide}">Period</th>
+          <th style="${S.th}${W(idx.emp)}">Employee</th>
+          ${showDiv ? `<th style="${S.th}${W(idx.div)}">Division</th>` : ""}
+          <th style="${S.th}${W(idx.dept)}">Department</th>
+          <th style="${S.th}${W(idx.desg)}">Designation</th>
+          <th class="center" style="${S.thC}${W(idx.rating)}">Rating</th>
         </tr>
       </thead>
       <tbody>${lines}
         <tr class="grand-total-row">
-          <td colspan="${colCount - 1}" style="${S.grand}">Total Employees</td>
+          <td colspan="${visibleCount - 1}" style="${S.grand}">Total Employees</td>
           <td style="${S.grand} text-align:center;">${rows.length}</td>
         </tr>
       </tbody>
@@ -184,7 +194,6 @@ function renderBody(rows: ReportRow[], p: ReqParams): string {
   </div>`;
 }
 
-// ─── route handler ──────────────────────────────────────────────────────────
 export const getEmployeeListingReportHtml = async (req: RequestWithUser, res: Response): Promise<void> => {
   try {
     const params = extractParams(req);
@@ -193,7 +202,7 @@ export const getEmployeeListingReportHtml = async (req: RequestWithUser, res: Re
     const companyCode =
       params.company_code || text(req.user?.company_code) || text(req.query.company_code) || "BSG";
 
-    // Logo + company name/address come from here (same as the PR Register report)
+
     const headerHtml = await reportHeader({ company_code: companyCode, req });
     const footerHtml = reportFooter({
       reportName: REPORT_NAME,

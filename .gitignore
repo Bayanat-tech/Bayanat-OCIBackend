@@ -10,3 +10,9 @@
 .md
 dockerfile
 .dockerignore
+
+# Local verification evidence and tenant schema backups (not release files).
+/artifacts/freight-verification/
+/artifacts/freight-migration/
+/artifacts/freight-live/
+/artifacts/registration-verification/
