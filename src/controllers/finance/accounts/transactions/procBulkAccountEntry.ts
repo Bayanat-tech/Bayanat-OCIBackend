@@ -504,8 +504,8 @@ export const procBulkAccountEntry = async (
                 ? new Date(header.cheque_date)
                 : null,
               CANCELED: oneChar(header.canceled),
-              CREATE_USER: header.create_user || loginid,
-              EDIT_USER: header.edit_user || loginid,
+              CREATE_USER: String(header.create_user || loginid || "").substring(0, 10) || null,
+              EDIT_USER: String(header.edit_user || loginid || "").substring(0, 10) || null,
               CREATE_DATE: header.create_date
                 ? new Date(header.create_date)
                 : null,

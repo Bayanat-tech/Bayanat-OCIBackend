@@ -204,7 +204,7 @@ export const frtJobActivitySave = async (req: Request, res: Response): Promise<v
         p_company_code: req.body.company_code ?? req.body.COMPANY_CODE,
         p_prin_code: req.body.prin_code ?? req.body.PRIN_CODE,
         p_job_no: req.body.job_no ?? req.body.JOB_NO,
-        p_user_id: req.body.user_id ?? req.body.USER_ID,
+        p_user_id: stringValue(req.body.user_id ?? req.body.USER_ID)?.substring(0, 10) || null,
         p_lines: { type: "FRT_JOB_ACTIVITY_TAB", val: lines.map(toActivityObject) },
       },
       { autoCommit: true }
@@ -253,7 +253,7 @@ export const frtJobActivityConfirm = async (req: Request, res: Response): Promis
         p_company_code: req.body.company_code ?? req.body.COMPANY_CODE,
         p_prin_code: req.body.prin_code ?? req.body.PRIN_CODE,
         p_job_no: req.body.job_no ?? req.body.JOB_NO,
-        p_user_id: req.body.user_id ?? req.body.USER_ID,
+        p_user_id: stringValue(req.body.user_id ?? req.body.USER_ID)?.substring(0, 10) || null,
       },
       { autoCommit: true }
     );
