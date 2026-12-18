@@ -34,3 +34,31 @@ export async function seedCompanyAdminAccess(c: oracledb.Connection, owner: stri
  }
  return screens.length;
 }
+
+// A public registrant owns only the applications selected for their company.
+// Keep an explicit role for compatibility with existing Freight admin gates.
+export async function seedRegisteredFreightAdminAccess(
+ c:oracledb.Connection,owner:string,company:string,loginid:string,selectedScreens:any[]
+):Promise<number|null> {
+ if(!/^[A-Z][A-Z0-9_$#]*$/.test(owner))throw new Error('Invalid tenant schema');
+ const selected=selectedScreens.some(screen=>/^(?:workspace\/)?(?:fms\/)?freight\/masters\/workflow\/?$/i.test(String(screen.URL_PATH||'').replace(/^\//,'')));
+ if(!selected)return null;
+ const options={outFormat:oracledb.OUT_FORMAT_OBJECT};
+ const findRole=async()=>(await c.execute<any>(`SELECT ROLE_ID FROM ${owner}.SEC_ROLE_MASTER WHERE COMPANY_CODE=:company AND UPPER(TRIM(ROLE_DESC))='FREIGHT_ADMIN' ORDER BY ROLE_ID`,{company},options)).rows?.[0]?.ROLE_ID;
+ let roleId=await findRole();
+ if(!roleId){
+  await c.execute(`LOCK TABLE ${owner}.SEC_ROLE_MASTER IN EXCLUSIVE MODE WAIT 5`);
+  roleId=await findRole();
+  if(!roleId){
+   roleId=(await c.execute<any>(`SELECT GREATEST(NVL(MAX(ROLE_ID),90000),90000)+1 ROLE_ID FROM ${owner}.SEC_ROLE_MASTER`,{},options)).rows?.[0]?.ROLE_ID;
+   if(!roleId)throw new Error('Freight administrator role could not be allocated');
+   await c.execute(`INSERT INTO ${owner}.SEC_ROLE_MASTER(COMPANY_CODE,ROLE_ID,ROLE_DESC) VALUES(:company,:roleId,'FREIGHT_ADMIN')`,{company,roleId});
+  }
+ }
+ await c.execute(`MERGE INTO ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER u
+  USING(SELECT :company COMPANY_CODE,:loginid LOGINID,:roleId ROLE_ID FROM DUAL)s
+  ON(u.COMPANY_CODE=s.COMPANY_CODE AND UPPER(TRIM(u.LOGINID))=UPPER(TRIM(s.LOGINID)) AND u.SERIAL_NO_OR_ROLE_ID=s.ROLE_ID)
+  WHEN NOT MATCHED THEN INSERT(COMPANY_CODE,LOGINID,SERIAL_NO_OR_ROLE_ID,SSEARCH,SSAVE,SMODIFY,SDELETE,USERID)
+  VALUES(:company,:loginid,:roleId,'Y','Y','Y','Y',:loginid)`,{company,loginid,roleId});
+ return Number(roleId);
+}

@@ -143,10 +143,8 @@ export async function checkFreightSettingsAccess(
              OR LOWER(NVL(m.URL_PATH, '')) LIKE '%freight/settings%'
              OR LOWER(NVL(m.URL_PATH, '')) LIKE '%freight/workflow%'
              OR LOWER(NVL(m.URL_PATH, '')) LIKE '%freight/masters/workflow%'
-             OR LOWER(NVL(m.MODULE_NAME, '')) LIKE '%mail admin%'
-             OR LOWER(NVL(m.MODULE_NAME, '')) LIKE '%workflow%admin%'
               )
-          AND (a.SSEARCH = 'Y' OR a.SSAVE = 'Y' OR a.SMODIFY = 'Y')
+          AND (a.SSAVE = 'Y' OR a.SMODIFY = 'Y')
           AND ROWNUM = 1`,
       { comp: companyCode, loginid: loginId },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
