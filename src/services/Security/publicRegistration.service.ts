@@ -8,7 +8,7 @@ import {countryBaseCurrency,currencyDecimals} from './registrationCurrency';
 import crypto from 'crypto';
 import oracledb from 'oracledb';
 import { PlatformAdminService as Platform, PlatformError } from './platformAdmin.service';
-import { seedCompanyAdminAccess, seedDefaultMasterAccess, isDefaultCompanyMaster } from './defaultMasterAccess.service';
+import { seedCompanyAdminAccess, seedDefaultMasterAccess, seedRegisteredFreightAdminAccess, isDefaultCompanyMaster } from './defaultMasterAccess.service';
 import { registrationSelection, hiddenRegistrationModule, cleanRegistrationLabel, reservedPublicModule, validRegistrationPassword, publicModuleKey } from './registrationPolicy';
 import { billingMailConfigured, sendRegistrationMail } from '../../scheduler/billingEmail';
 import { addDays, billingToday, periodStart } from './billingCalendar';
@@ -196,6 +196,7 @@ export class PublicRegistrationService {
         const operationalAccess=selected.filter(screen=>!isDefaultCompanyMaster(screen)).map(screen=>({company:p.company,loginid:p.loginid,serial:Number(screen.SERIAL_NO)}));
         if(operationalAccess.length)await c.executeMany(`INSERT INTO ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER(COMPANY_CODE,LOGINID,SERIAL_NO_OR_ROLE_ID,${flags.join(',')},USERID)
           VALUES(:company,:loginid,:serial,${flags.map(()=>"'Y'").join(',')},:loginid)`,operationalAccess);
+        await seedRegisteredFreightAdminAccess(c,owner,p.company,p.loginid,selected);
         const start=billingToday();
         await c.execute(`INSERT INTO CUSTOMERS.SEC_COMPANY_SUBSCRIPTION(TENANT_ID,COMPANY_CODE,PLAN_NAME,STATUS,BILLING_CYCLE,CURRENCY,AMOUNT,NEXT_BILL_DATE,BILLING_ENABLED,START_DATE,MODULE_CODES,BILLING_EMAIL,DUE_DAYS,GRACE_DAYS,SUSPENDED,PERIOD_NO,VERSION_NO,UPDATED_BY)
           VALUES(:tenant,:company,'Awaiting billing setup','DRAFT','MONTHLY',:currency,NULL,NULL,'N',TO_DATE(:periodStartDate,'YYYY-MM-DD'),:modules,:email,0,0,'N',0,1,'PUBLIC_REGISTRATION')`,{tenant:p.tenant,company:p.company,currency:p.currency,periodStartDate:start,modules:quote.modules.join(','),email:p.adminEmail});
