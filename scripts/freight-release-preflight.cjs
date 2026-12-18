@@ -1,0 +1,35 @@
+﻿// Read-only Oracle deployment preflight. Does not execute migrations or write business data.
+require('dotenv').config({quiet:true});
+const db = require('oracledb');
+async function main() {
+  try { if(process.env.ORACLE_INSTANT_CLIENT_PATH) db.initOracleClient({libDir:process.env.ORACLE_INSTANT_CLIENT_PATH}); } catch(error) { if(!db.thin) throw error; }
+  const connection = await db.getConnection({user:process.env.ORACLE_USER,password:process.env.ORACLE_PASSWORD,connectString:process.env.ORACLE_CONNECTION_STRING});
+  connection.callTimeout=15000;
+  try {
+    const requested=process.argv[2];
+    const configs=await connection.execute(`SELECT DISTINCT r.TENANT_ID,r.SCHEMA_NAME FROM TENANT_REGISTRY r
+      WHERE r.IS_ACTIVE='Y' AND (:tenant IS NOT NULL AND r.TENANT_ID=:tenant OR :tenant IS NULL AND r.TENANT_ID IN
+        (SELECT TENANT_ID FROM CUSTOMERS.USER_TENANT_MAPPING WHERE LOWER(TRIM(LOGINID)) IN ('2012020136','abdullah') AND IS_DEFAULT='Y'))`,{tenant:requested || null},{outFormat:db.OUT_FORMAT_OBJECT});
+    if(!configs.rows.length) throw new Error('NO_TARGET_TENANT_FOUND');
+    for(const config of configs.rows) {
+      const schema=String(config.SCHEMA_NAME).toUpperCase();
+      if(!/^[A-Z][A-Z0-9_$#]*$/.test(schema)) throw new Error('INVALID_SCHEMA');
+      const columns=await connection.execute(`SELECT TABLE_NAME,COLUMN_NAME FROM ALL_TAB_COLUMNS WHERE OWNER=:owner AND TABLE_NAME IN ('TRK_JOB_WORKFLOW','TRK_SHIPMENT','TRK_FLOW_STAGES')`,{owner:schema},{outFormat:db.OUT_FORMAT_OBJECT});
+      const has=(table,column)=>columns.rows.some(row=>row.TABLE_NAME===table && row.COLUMN_NAME===column);
+      const missing=[['TRK_JOB_WORKFLOW','FLOW_JSON'],['TRK_JOB_WORKFLOW','VERSION_ID'],['TRK_FLOW_STAGES','REQUIRED_FIELDS'],['TRK_SHIPMENT','TOTAL_LEVELS'],['TRK_SHIPMENT','CURRENT_LEVEL'],['TRK_SHIPMENT','BAYAN_DATE']].filter(([table,column])=>!has(table,column)).map(([table,column])=>`${table}.${column}`);
+      const constraints=await connection.execute(`SELECT CONSTRAINT_NAME,STATUS FROM ALL_CONSTRAINTS WHERE OWNER=:owner AND TABLE_NAME='TRK_SHIPMENT' AND CONSTRAINT_NAME='CHK_TRK_STAGE'`,{owner:schema},{outFormat:db.OUT_FORMAT_OBJECT});
+      const procedures=await connection.execute(`SELECT STATUS FROM ALL_OBJECTS WHERE OWNER=:owner AND OBJECT_NAME='PROC_TRK_CHECK_COMPLETION' AND OBJECT_TYPE='PROCEDURE'`,{owner:schema},{outFormat:db.OUT_FORMAT_OBJECT});
+      const source=await connection.execute(`SELECT TEXT FROM ALL_SOURCE WHERE OWNER=:owner AND NAME='PROC_TRK_CHECK_COMPLETION' AND TYPE='PROCEDURE' ORDER BY LINE`,{owner:schema},{outFormat:db.OUT_FORMAT_OBJECT});
+      const body=source.rows.map(row=>row.TEXT).join('');
+      const result={tenant:config.TENANT_ID,schema,missingColumns:missing,fixedStageConstraint:constraints.rows.some(row=>row.STATUS==='ENABLED'),completionProcedureValid:procedures.rows[0]?.STATUS==='VALID',legacyCompletionLimit:/LAST_LEVEL|NORMAL_IMPORT/.test(body),procedureSourceVisible:!!body};
+      const outputs=(await connection.execute(`SELECT OBJECT_NAME,DATA_TYPE FROM ALL_ARGUMENTS WHERE OWNER=:owner AND OBJECT_NAME IN ('PROC_TRK_CHECK_COMPLETION','PROC_TRK_TASK_UPDATE') AND ARGUMENT_NAME='P_IS_COMPLETED' AND IN_OUT='OUT'`,{owner:schema},{outFormat:db.OUT_FORMAT_OBJECT})).rows;
+      result.completionOutputsExact=outputs.length===2&&outputs.every(row=>row.DATA_TYPE==='VARCHAR2');
+      const widths=(await connection.execute(`SELECT TABLE_NAME,CHAR_LENGTH FROM ALL_TAB_COLUMNS WHERE OWNER=:owner AND TABLE_NAME IN ('MS_DEPARTMENT','MS_TRANSPORTER') AND COLUMN_NAME='USER_ID'`,{owner:schema},{outFormat:db.OUT_FORMAT_OBJECT})).rows;
+      result.registrationAuditWidthReady=widths.length===2&&widths.every(row=>Number(row.CHAR_LENGTH)>=50);
+      result.ready=missing.length===0&&!result.fixedStageConstraint&&result.completionProcedureValid&&!result.legacyCompletionLimit&&result.procedureSourceVisible&&result.completionOutputsExact&&result.registrationAuditWidthReady;
+      console.log(JSON.stringify(result));
+      if(!result.ready)process.exitCode=2;
+    }
+  } finally { await connection.close(); }
+}
+main().catch(error=>{console.error(JSON.stringify({preflightFailed:error.code || error.message || error.name}));process.exitCode=1;});

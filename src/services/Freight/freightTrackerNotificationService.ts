@@ -1,3 +1,4 @@
+import { assignedJobFlow } from "./freightWorkflowRuntime";
 import oracledb from "oracledb";
 const nodemailer = require("nodemailer");
 
@@ -15,78 +16,6 @@ interface TrackerNotificationPayload {
   releaseRemark?: string | null;
   actorId?: string | null;
 }
-
-const NEXT_STAGE_CONFIG: Record<
-  string,
-  { nextTask: string; nextRole: string; nextTitle: string; actionDescription: string }
-> = {
-  FFD_REVIEW: {
-    nextTask: "PRO_PERMITS",
-    nextRole: "PRO_TEAM",
-    nextTitle: "PRO Permits & Inspection",
-    actionDescription: "B/L and documents have been approved by FFD. Please submit agricultural/health permits and arrange ministry inspection.",
-  },
-  PRO_PERMITS: {
-    nextTask: "CUSTOMS_BAYAN",
-    nextRole: "BAYAN_TEAM",
-    nextTitle: "Customs Bayan Declaration",
-    actionDescription: "Ministry permits have been approved. Please prepare and submit the Customs Bayan declaration.",
-  },
-  PERMIT: {
-    nextTask: "CUSTOMS_BAYAN",
-    nextRole: "BAYAN_TEAM",
-    nextTitle: "Customs Bayan Declaration",
-    actionDescription: "Ministry permits have been approved. Please prepare and submit the Customs Bayan declaration.",
-  },
-  CUSTOMS_BAYAN: {
-    nextTask: "SHIPPING_LINE_DO",
-    nextRole: "SHIPPING_LINE",
-    nextTitle: "Delivery Order (DO) Collection",
-    actionDescription: "Customs Bayan has been declared. Please collect Delivery Order from the shipping line and verify validity date.",
-  },
-  BAYAN: {
-    nextTask: "SHIPPING_LINE_DO",
-    nextRole: "SHIPPING_LINE",
-    nextTitle: "Delivery Order (DO) Collection",
-    actionDescription: "Customs Bayan has been declared. Please collect Delivery Order from the shipping line and verify validity date.",
-  },
-  SHIPPING_LINE_DO: {
-    nextTask: "CCRO",
-    nextRole: "ROP_TEAM",
-    nextTitle: "CCRO / Port Police Clearance",
-    actionDescription: "Delivery Order validity confirmed. Please coordinate with Port Police for container seal inspection and gate pass stamp.",
-  },
-  DO: {
-    nextTask: "CCRO",
-    nextRole: "ROP_TEAM",
-    nextTitle: "CCRO / Port Police Clearance",
-    actionDescription: "Delivery Order validity confirmed. Please coordinate with Port Police for container seal inspection and gate pass stamp.",
-  },
-  CCRO: {
-    nextTask: "TRANSPORT",
-    nextRole: "TRANSPORT_TEAM",
-    nextTitle: "Transport Dispatch & Trucking",
-    actionDescription: "CCRO clearance and gate pass stamped. Please allocate fleet/truck contractors and dispatch drivers to port.",
-  },
-  TRANSPORT: {
-    nextTask: "DC_OFFLOAD",
-    nextRole: "DC_TEAM",
-    nextTitle: "DC Warehouse Offloading",
-    actionDescription: "Containers have been dispatched from port and are en route to DC. Please prepare the warehouse offload bay.",
-  },
-  DC_OFFLOAD: {
-    nextTask: "COMPLETED",
-    nextRole: "CUSTOMER",
-    nextTitle: "Shipment Delivered & Closed",
-    actionDescription: "All containers have been offloaded in good order at DC. The freight operation is 100% complete and closed.",
-  },
-  DC: {
-    nextTask: "COMPLETED",
-    nextRole: "CUSTOMER",
-    nextTitle: "Shipment Delivered & Closed",
-    actionDescription: "All containers have been offloaded in good order at DC. The freight operation is 100% complete and closed.",
-  },
-};
 
 export async function sendTrackerStageEmail(
   connection: Connection,
@@ -117,24 +46,11 @@ export async function sendTrackerStageEmail(
     const prinName = jobRow.PRIN_NAME || "Valued Principal";
     const prinEmail: string | null = null;
 
-    // 2. Resolve target stage serial number for user lookup
-    const STAGE_SERIAL_MAP: Record<string, number> = {
-      FFD_REVIEW: 539,
-      PRO_PERMITS: 540,
-      PERMIT: 540,
-      CUSTOMS_BAYAN: 541,
-      BAYAN: 541,
-      SHIPPING_LINE_DO: 542,
-      DO: 542,
-      CCRO: 543,
-      TRANSPORT: 544,
-      DC_OFFLOAD: 545,
-      DC: 545,
-    };
-
-    const nextConfig = NEXT_STAGE_CONFIG[payload.taskType];
-    const targetStage = payload.status === "ON_HOLD" ? payload.taskType : (nextConfig?.nextTask || payload.taskType);
-    const targetSerial = STAGE_SERIAL_MAP[targetStage] || 539;
+    const flow = await assignedJobFlow(connection,payload.companyCode,payload.prinCode,payload.jobNo,[]);
+    const current = flow.find(step=>step.stage_code===payload.taskType);
+    const next = current ? flow.find(step=>step.step_seq>current.step_seq) : undefined;
+    const nextConfig = {nextTask:next?.stage_code || 'COMPLETED',nextRole:next?.assigned_role || 'FINANCE',nextTitle:next?.title || 'Finance handover',actionDescription:next?.subtitle || 'All assigned operational stages are complete.'};
+    const targetRole = payload.status === 'COMPLETED' ? next?.assigned_role : current?.assigned_role;
 
     // 3. Query all active users who have access to this stage from SEC_LOGINTEST & SEC_ROLE_FUNCTION_ACCESS_USER
     const userEmails: string[] = [];
@@ -144,11 +60,12 @@ export async function sendTrackerStageEmail(
            FROM CUSTOMERS.SEC_LOGINTEST u
            JOIN SEC_ROLE_FUNCTION_ACCESS_USER a
              ON UPPER(TRIM(a.LOGINID)) = UPPER(TRIM(u.LOGINID)) AND a.COMPANY_CODE = :comp
-          WHERE a.SERIAL_NO_OR_ROLE_ID = :serial_no
-            AND a.SSAVE = 'Y'
+          JOIN SEC_ROLE_MASTER r ON r.COMPANY_CODE=a.COMPANY_CODE AND r.ROLE_ID=a.SERIAL_NO_OR_ROLE_ID
+          WHERE (UPPER(TRIM(r.ROLE_DESC))=UPPER(TRIM(:role)) OR TO_CHAR(r.ROLE_ID)=:role)
+            AND u.COMPANY_CODE=:comp
             AND u.ACTIVE_FLAG = 'Y'
             AND (u.EMAIL_ID IS NOT NULL OR u.CONTACT_EMAIL IS NOT NULL)`,
-        { comp: payload.companyCode, serial_no: targetSerial },
+        { comp: payload.companyCode, role: targetRole || "FINANCE" },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
 
@@ -201,12 +118,6 @@ export async function sendTrackerStageEmail(
       `;
     } else if (payload.status === "COMPLETED") {
       // ── STAGE ADVANCED NOTIFICATION ──
-      const nextConfig = NEXT_STAGE_CONFIG[payload.taskType] || {
-        nextTask: "NEXT_STAGE",
-        nextRole: "NEXT_TEAM",
-        nextTitle: "Next Milestone",
-        actionDescription: "The current milestone has finished. Please proceed with the next operational task.",
-      };
 
       subject = `🚀 [STAGE COMPLETED] Freight Job ${payload.jobNo} ➔ Next: ${nextConfig.nextTitle}`;
       htmlContent = `
@@ -254,8 +165,8 @@ export async function sendTrackerStageEmail(
       const ccRes = await connection.execute(
         `SELECT CC_EMAIL FROM TRK_ALERT_CC_CONFIGS
            WHERE COMPANY_CODE = :comp
-             AND (TEAM_CODE = :team OR TEAM_CODE = 'ALL')`,
-        { comp: payload.companyCode, team: payload.taskType },
+             AND (TEAM_CODE = :team OR TEAM_CODE = :role OR TEAM_CODE = 'ALL')`,
+        { comp: payload.companyCode, team: payload.taskType, role: targetRole || "FINANCE" },
         { outFormat: (oracledb as any).OUT_FORMAT_OBJECT }
       );
       for (const r of (ccRes.rows as any[]) || []) {
@@ -318,34 +229,8 @@ export async function sendTrackerStageEmail(
         console.warn("[TrackerNotification] NOTIFICATION_EMAIL_INFO queue warning:", queueErr?.message || queueErr);
       }
 
-      // 6. Log in-app notification in TRK_NOTIFICATIONS
-      try {
-        const notifCategory = payload.status === "ON_HOLD" ? "HOLD_ALERT" : payload.status === "COMPLETED" ? "STAGE_ADVANCED" : "STAGE_UPDATE";
-        const notifDesc = payload.status === "ON_HOLD"
-          ? `Stage ${payload.taskType} placed on hold (${payload.holdReason || 'Pending clearance'}).`
-          : payload.status === "COMPLETED"
-          ? `Stage ${payload.taskType} completed by ${payload.actorId || 'User'}.`
-          : `Stage ${payload.taskType} resumed by ${payload.actorId || 'User'}.`;
+      // The controller records the in-app notification in the stage transaction.
 
-        await connection.execute(
-          `INSERT INTO TRK_NOTIFICATIONS (
-             NOTIFICATION_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, RECIPIENT_ID, CHANNEL, CATEGORY, TITLE, MESSAGE, IS_READ, CREATED_DT
-           ) VALUES (
-             RAWTOHEX(SYS_GUID()), :comp, :prin, :job, 'ALL', 'IN_APP', :cat, :title, :msg, 'N', SYSDATE
-           )`,
-          {
-            comp: payload.companyCode,
-            prin: payload.prinCode,
-            job: payload.jobNo,
-            cat: notifCategory,
-            title: subject,
-            msg: notifDesc,
-          },
-          { autoCommit: true }
-        );
-      } catch (notifErr: any) {
-        console.warn("[TrackerNotification] TRK_NOTIFICATIONS insert notice:", notifErr?.message || notifErr);
-      }
     }
   } catch (emailErr: any) {
     console.warn(`[TrackerNotification] Failed to process notification for Job ${payload.jobNo}:`, emailErr?.message || emailErr);

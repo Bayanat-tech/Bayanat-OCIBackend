@@ -186,12 +186,16 @@ export class PublicRegistrationService {
         await seedCompanyAdminAccess(c,owner,p.tenant,p.company,p.loginid,catalog);
         const flags=['SNEW','SMODIFY','SDELETE','SSAVE','SSEARCH','SSAVEAS','SUPLOAD','SUNDO','SPRINT','SPRINTSETUP','SHELP'];
         // Only selected modules are enabled. Internal users cannot delegate beyond this ceiling.
-        for(const screen of catalog){
-          const enabled=isDefaultCompanyMaster(screen)||selected.some(s=>Number(s.SERIAL_NO)===Number(screen.SERIAL_NO))||/^security\/masters\/gm\/(sec_login|access_assign_user|company)\/?$/i.test(String(screen.URL_PATH||'').replace(/^\//,''));
-          await c.execute('INSERT INTO CUSTOMERS.SEC_COMPANY_SCREEN_ACCESS(TENANT_ID,COMPANY_CODE,SERIAL_NO,IS_ENABLED,UPDATED_BY) VALUES(:tenant,:company,:serial,:enabled,\'PUBLIC_REGISTRATION\')',{tenant:p.tenant,company:p.company,serial:Number(screen.SERIAL_NO),enabled:enabled?'Y':'N'});
-        }
+        const screenAccess=catalog.map(screen=>({
+          tenant:p.tenant,company:p.company,serial:Number(screen.SERIAL_NO),
+          enabled:isDefaultCompanyMaster(screen)||selected.some(s=>Number(s.SERIAL_NO)===Number(screen.SERIAL_NO))||/^security\/masters\/gm\/(sec_login|access_assign_user|company)\/?$/i.test(String(screen.URL_PATH||'').replace(/^\//,''))?'Y':'N',
+        }));
+        if(screenAccess.length)await c.executeMany(`INSERT INTO CUSTOMERS.SEC_COMPANY_SCREEN_ACCESS(TENANT_ID,COMPANY_CODE,SERIAL_NO,IS_ENABLED,UPDATED_BY)
+          VALUES(:tenant,:company,:serial,:enabled,'PUBLIC_REGISTRATION')`,screenAccess);
         await seedDefaultMasterAccess(c,owner,p.tenant,p.company,p.loginid,catalog);
-        for(const screen of selected.filter(s=>!isDefaultCompanyMaster(s)))await c.execute(`INSERT INTO ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER(COMPANY_CODE,LOGINID,SERIAL_NO_OR_ROLE_ID,${flags.join(',')},USERID) VALUES(:company,:loginid,:serial,${flags.map(()=>"'Y'").join(',')},:loginid)`,{company:p.company,loginid:p.loginid,serial:Number(screen.SERIAL_NO)});
+        const operationalAccess=selected.filter(screen=>!isDefaultCompanyMaster(screen)).map(screen=>({company:p.company,loginid:p.loginid,serial:Number(screen.SERIAL_NO)}));
+        if(operationalAccess.length)await c.executeMany(`INSERT INTO ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER(COMPANY_CODE,LOGINID,SERIAL_NO_OR_ROLE_ID,${flags.join(',')},USERID)
+          VALUES(:company,:loginid,:serial,${flags.map(()=>"'Y'").join(',')},:loginid)`,operationalAccess);
         const start=billingToday();
         await c.execute(`INSERT INTO CUSTOMERS.SEC_COMPANY_SUBSCRIPTION(TENANT_ID,COMPANY_CODE,PLAN_NAME,STATUS,BILLING_CYCLE,CURRENCY,AMOUNT,NEXT_BILL_DATE,BILLING_ENABLED,START_DATE,MODULE_CODES,BILLING_EMAIL,DUE_DAYS,GRACE_DAYS,SUSPENDED,PERIOD_NO,VERSION_NO,UPDATED_BY)
           VALUES(:tenant,:company,'Awaiting billing setup','DRAFT','MONTHLY',:currency,NULL,NULL,'N',TO_DATE(:periodStartDate,'YYYY-MM-DD'),:modules,:email,0,0,'N',0,1,'PUBLIC_REGISTRATION')`,{tenant:p.tenant,company:p.company,currency:p.currency,periodStartDate:start,modules:quote.modules.join(','),email:p.adminEmail});
