@@ -7,6 +7,7 @@ import { supplierSchema } from "../../validation/wms/gm.validation";
 import { createLog, notifyUser } from "../../helpers/functions";
 import { SupplierService } from "../../services/WMS/suppliermaster.service";
 import WmsCsvHeaders from "../../utils/exportCsv/WmsCsvHeaders";
+import { ensureGlAccount } from "../../services/finance/autoAccountTree.service";
  
 // Create a new supplier
 export const createSupplier = async (req: RequestWithUser, res: Response) => {
@@ -32,8 +33,17 @@ export const createSupplier = async (req: RequestWithUser, res: Response) => {
       });
     }
  
+    const resolvedSuppAcref = await ensureGlAccount({
+      companyCode: company_code,
+      role: "SUPPLIER",
+      name: req.body.supp_name || supp_code || "Supplier",
+      preferredAcCode: req.body.supp_acref,
+      actor: requestUser.loginid,
+    });
+
     const newSupplier = await SupplierService.createSupplier({
       ...req.body,
+      supp_acref: resolvedSuppAcref || req.body.supp_acref,
       created_by: requestUser.loginid,
       updated_by: requestUser.loginid,
     });

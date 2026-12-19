@@ -1,3 +1,4 @@
+import {stageNotificationContext} from "./freightStageNotification";
 import { assignedJobFlow } from "./freightWorkflowRuntime";
 import oracledb from "oracledb";
 const nodemailer = require("nodemailer");
@@ -36,8 +37,8 @@ export async function sendTrackerStageEmail(
          FROM TI_JOB j
          LEFT JOIN MS_PRINCIPAL p
            ON p.COMPANY_CODE = j.COMPANY_CODE AND p.PRIN_CODE = j.PRIN_CODE
-        WHERE j.COMPANY_CODE = :comp AND j.JOB_NO = :job`,
-      { comp: payload.companyCode, job: payload.jobNo },
+        WHERE j.COMPANY_CODE = :comp AND j.PRIN_CODE=:prin AND j.JOB_NO = :job`,
+      { comp: payload.companyCode, prin:payload.prinCode, job: payload.jobNo },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
@@ -47,10 +48,10 @@ export async function sendTrackerStageEmail(
     const prinEmail: string | null = null;
 
     const flow = await assignedJobFlow(connection,payload.companyCode,payload.prinCode,payload.jobNo,[]);
-    const current = flow.find(step=>step.stage_code===payload.taskType);
-    const next = current ? flow.find(step=>step.step_seq>current.step_seq) : undefined;
-    const nextConfig = {nextTask:next?.stage_code || 'COMPLETED',nextRole:next?.assigned_role || 'FINANCE',nextTitle:next?.title || 'Finance handover',actionDescription:next?.subtitle || 'All assigned operational stages are complete.'};
-    const targetRole = payload.status === 'COMPLETED' ? next?.assigned_role : current?.assigned_role;
+    const {current,next,title:stageTitle,total}=stageNotificationContext(flow,payload.taskType);
+    const finalStage=payload.status==='COMPLETED' && !!current && !next;
+    const nextConfig = {nextRole:next?.assigned_role || '',nextTitle:next?.title || 'Workflow complete',actionDescription:next?.subtitle || `All ${total} assigned stages are complete.`};
+    const targetRole = payload.status === 'COMPLETED' ? next?.assigned_role || current?.assigned_role : current?.assigned_role;
 
     // 3. Query all active users who have access to this stage from SEC_LOGINTEST & SEC_ROLE_FUNCTION_ACCESS_USER
     const userEmails: string[] = [];
@@ -65,7 +66,7 @@ export async function sendTrackerStageEmail(
             AND u.COMPANY_CODE=:comp
             AND u.ACTIVE_FLAG = 'Y'
             AND (u.EMAIL_ID IS NOT NULL OR u.CONTACT_EMAIL IS NOT NULL)`,
-        { comp: payload.companyCode, role: targetRole || "FINANCE" },
+        { comp: payload.companyCode, role: targetRole || "" },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
 
@@ -95,7 +96,7 @@ export async function sendTrackerStageEmail(
 
     if (payload.status === "ON_HOLD") {
       // ── HOLD ALERT ──
-      subject = `⚠️ [HOLD ALERT] Freight Job ${payload.jobNo} On Hold at Stage: ${payload.taskType}`;
+      subject = `[HOLD ALERT] Freight Job ${payload.jobNo} - Stage: ${stageTitle}`;
       htmlContent = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #fed7aa; border-radius: 12px; overflow: hidden;">
           <div style="background-color: #f97316; padding: 18px 24px; color: white;">
@@ -106,7 +107,7 @@ export async function sendTrackerStageEmail(
             <p><strong>Job Number:</strong> ${payload.jobNo}</p>
             <p><strong>B/L / Document Reference:</strong> ${docRef}</p>
             <p><strong>Principal / Customer:</strong> ${prinName}</p>
-            <p><strong>Held Stage:</strong> <span style="color: #c2410c; font-weight: bold;">${payload.taskType}</span></p>
+            <p><strong>Held Stage:</strong> <span style="color: #c2410c; font-weight: bold;">${stageTitle}</span></p>
             <p><strong>Held By External Entity:</strong> ${payload.holdEntity || "Operational Review"}</p>
             <p><strong>Hold Reason:</strong> ${payload.holdReason || "Pending clearance"}</p>
             <div style="background-color: #ffedd5; padding: 12px 16px; border-left: 4px solid #f97316; border-radius: 4px; margin: 16px 0;">
@@ -119,20 +120,20 @@ export async function sendTrackerStageEmail(
     } else if (payload.status === "COMPLETED") {
       // ── STAGE ADVANCED NOTIFICATION ──
 
-      subject = `🚀 [STAGE COMPLETED] Freight Job ${payload.jobNo} ➔ Next: ${nextConfig.nextTitle}`;
+      subject = finalStage ? `[WORKFLOW COMPLETED] Freight Job ${payload.jobNo} (${stageTitle})` : `[STAGE COMPLETED] Freight Job ${payload.jobNo} - Next: ${nextConfig.nextTitle}`;
       htmlContent = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; overflow: hidden;">
           <div style="background-color: #00378C; padding: 18px 24px; color: white;">
-            <h2 style="margin: 0; font-size: 20px;">Freight Milestone Completed</h2>
+            <h2 style="margin: 0; font-size: 20px;">${finalStage ? "Freight Workflow Completed" : "Freight Milestone Completed"}</h2>
             <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.9;">Job: ${payload.jobNo} &bull; Ref: ${docRef}</p>
           </div>
           <div style="padding: 24px; background-color: #ffffff; color: #334155; line-height: 1.6;">
-            <p><strong>Completed Stage:</strong> <span style="color: #15803d; font-weight: bold;">✓ ${payload.taskType}</span></p>
+            <p><strong>Completed Stage:</strong> <span style="color: #15803d; font-weight: bold;">✓ ${stageTitle}</span></p>
             <p><strong>Completed By:</strong> ${payload.actorId}</p>
             <p><strong>Principal:</strong> ${prinName}</p>
             
             <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 16px; margin: 18px 0;">
-              <h4 style="margin: 0 0 6px; color: #1e40af; font-size: 15px;">Next Assigned Step: ${nextConfig.nextTitle} (${nextConfig.nextRole})</h4>
+              <h4 style="margin: 0 0 6px; color: #1e40af; font-size: 15px;">${finalStage ? "Workflow status" : "Next assigned step"}: ${nextConfig.nextTitle}${nextConfig.nextRole ? ` (${nextConfig.nextRole})` : ""}</h4>
               <p style="margin: 0; font-size: 13px; color: #1e3a8a;">${nextConfig.actionDescription}</p>
             </div>
 
@@ -142,7 +143,7 @@ export async function sendTrackerStageEmail(
       `;
     } else if (payload.releaseRemark) {
       // ── HOLD RELEASED NOTIFICATION ──
-      subject = `🔓 [HOLD RELEASED] Freight Job ${payload.jobNo} Resumed at Stage: ${payload.taskType}`;
+      subject = `[HOLD RELEASED] Freight Job ${payload.jobNo} - Stage: ${stageTitle}`;
       htmlContent = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #bbf7d0; border-radius: 12px; overflow: hidden;">
           <div style="background-color: #16a34a; padding: 18px 24px; color: white;">
@@ -150,7 +151,7 @@ export async function sendTrackerStageEmail(
             <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.9;">Job: ${payload.jobNo}</p>
           </div>
           <div style="padding: 24px; background-color: #f0fdf4; color: #334155; line-height: 1.6;">
-            <p><strong>Stage:</strong> ${payload.taskType}</p>
+            <p><strong>Stage:</strong> ${stageTitle}</p>
             <p><strong>Resolution:</strong> <em>"${payload.releaseRemark}"</em></p>
             <p><strong>Released By:</strong> ${payload.actorId}</p>
             <p style="font-size: 12px; color: #64748b; margin-top: 20px;">The operational hold has been resolved and this stage is now actively in progress.</p>
@@ -166,7 +167,7 @@ export async function sendTrackerStageEmail(
         `SELECT CC_EMAIL FROM TRK_ALERT_CC_CONFIGS
            WHERE COMPANY_CODE = :comp
              AND (TEAM_CODE = :team OR TEAM_CODE = :role OR TEAM_CODE = 'ALL')`,
-        { comp: payload.companyCode, team: payload.taskType, role: targetRole || "FINANCE" },
+        { comp: payload.companyCode, team: payload.taskType, role: targetRole || "" },
         { outFormat: (oracledb as any).OUT_FORMAT_OBJECT }
       );
       for (const r of (ccRes.rows as any[]) || []) {

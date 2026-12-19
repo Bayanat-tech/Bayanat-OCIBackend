@@ -13,6 +13,7 @@ import { registrationSelection, hiddenRegistrationModule, cleanRegistrationLabel
 import { billingMailConfigured, sendRegistrationMail } from '../../scheduler/billingEmail';
 import { addDays, billingToday, periodStart } from './billingCalendar';
 import {registrationAppUrl, registrationStorageAvailable} from './registrationRuntime.service';
+import { seedDefaultLevel4AndAccounts } from '../finance/autoAccountTree.service';
 import type {RegistrationConnection,RegistrationSecurity} from './registrationConnection.service';
 
 const options = {outFormat:oracledb.OUT_FORMAT_OBJECT, fetchInfo:{CONFIG_JSON:{type:oracledb.STRING},PAYLOAD:{type:oracledb.STRING}}};
@@ -233,6 +234,7 @@ export class PublicRegistrationService {
         // The template procedure handles three-decimal Gulf currencies; use ISO
         // minor units here as well for zero-decimal and other country defaults.
         await c.execute(`UPDATE ${owner}.MS_AC_SETUP SET BASE_CURR_CODE=:currency,AMOUNT_DECIMAL_NOS=:decimals,LCUR_DECIMAL_NOS=:decimals,PRICE_DECIMAL_NOS=:decimals WHERE COMPANY_CODE=:company`,{company:p.company,currency:baseCurrency,decimals:currencyDecimals(baseCurrency)});
+        await seedDefaultLevel4AndAccounts(c, p.company, p.loginid || 'ADMIN', owner);
       }
       const start=billingToday(),next=periodStart(start,'MONTHLY',1),due=addDays(start,7);
       // Delayed setup must not consume the customer's trial or invoice period.

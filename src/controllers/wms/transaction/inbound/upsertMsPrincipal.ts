@@ -3,6 +3,7 @@ import oracledb from "oracledb";
 
 import TenantManager from "../../../../database/TenantManager";
 import { getCurrentTenantId } from "../../../../middleware/tenantContext.middleware";
+import { ensureGlAccount } from "../../../../services/finance/autoAccountTree.service";
 
 const toNumber = (val: any): number | null => {
   if (val === undefined || val === null || val === "") return null;
@@ -55,6 +56,18 @@ export const upsertMsPrincipal = async (
 
     connection = await TenantManager.getConnection(tenantId);
 
+    const resolvedPrinAcref = await ensureGlAccount({
+      companyCode: data.company_code,
+      role: "PRINCIPAL",
+      name: data.prin_name || data.prin_code || "Principal",
+      preferredAcCode: data.prin_acref,
+      actor: (req as any).user?.loginid || data.user_id || data.updated_by || "SYSTEM",
+      connection,
+    });
+    if (resolvedPrinAcref) {
+      await connection.commit();
+    }
+
     const PrincipalObjClass = await connection.getDbObjectClass(
       "TR_MS_PRINCIPAL_OBJ"
     );
@@ -86,7 +99,7 @@ export const upsertMsPrincipal = async (
       PRIN_STATUS: data.prin_status,
       ACC_EMAIL: data.acc_email,
       PRIN_DEPT_CODE: data.prin_dept_code,
-      PRIN_ACREF: data.prin_acref,
+      PRIN_ACREF: resolvedPrinAcref || data.prin_acref,
       TRN_NO: data.trn_no,
 
       TRN_EXP_DATE: toDate(data.trn_exp_date),

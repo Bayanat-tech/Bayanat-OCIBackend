@@ -1,6 +1,6 @@
 import { checkFreightJobCreateAccess } from "./freightTrackerProcedures";
 import { resolveDynamicFlowForJob } from "./freightWorkflowMasterProcedures";
-import { initializeConfiguredTasks, assignedJobFlow } from "../../services/Freight/freightWorkflowRuntime";
+import { initializeJobTracking, assignedJobFlow } from "../../services/Freight/freightWorkflowRuntime";
 import { Request, Response } from "express";
 import oracledb from "oracledb";
 import TenantManager from "../../../src/database/TenantManager";
@@ -274,26 +274,10 @@ export const frtJobSave = async (req: Request, res: Response): Promise<void> => 
     // Auto-initialize tracking for the saved freight job
     if (savedJobNo && companyCode && prinCode) {
       try {
-        await connection.execute(
-          `BEGIN
-             PROC_TRK_SHIPMENT_INIT(
-               :p_company_code,
-               :p_prin_code,
-               :p_job_no,
-               :p_user_id
-             );
-           END;`,
-          {
-            p_company_code: companyCode,
-            p_prin_code: prinCode,
-            p_job_no: savedJobNo,
-            p_user_id: userId,
-          },
-          { autoCommit: true }
-        );
         const steps = await resolveDynamicFlowForJob(connection, companyCode,
-          String(job.job_type ?? job.JOB_TYPE ?? 'IMP'), String(job.transport_mode ?? job.TRANSPORT_MODE ?? 'S'));
-        await initializeConfiguredTasks(connection, companyCode, prinCode, savedJobNo, userId, steps);
+          String(job.job_type ?? job.JOB_TYPE ?? existing.rows?.[0]?.JOB_TYPE ?? 'IMP'), String(job.transport_mode ?? job.TRANSPORT_MODE ?? existing.rows?.[0]?.TRANSPORT_MODE ?? 'S'));
+        await initializeJobTracking(connection, companyCode, prinCode, savedJobNo, userId, steps);
+        await connection.commit();
       } catch (trkErr) {
         throw trkErr;
       }

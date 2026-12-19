@@ -38,7 +38,7 @@ export async function ensureJobWorkflowTable(connection: oracledb.Connection): P
   if (!q.rows?.length) throw new Error('Freight workflow schema is missing. Apply 04_DYNAMIC_FREIGHT_WORKFLOW.sql to this tenant before using freight workflows.');
 }
 export async function assignedJobFlow(connection: oracledb.Connection, company: string, principal: string, job: string,
-  configured: DynamicFlowStep[]): Promise<DynamicFlowStep[]> {
+  configured: DynamicFlowStep[], autoCommit = true): Promise<DynamicFlowStep[]> {
   await ensureJobWorkflowTable(connection);
   const binds = { comp: company, prin: principal, job };
   const existing = await connection.execute<any>(`SELECT FLOW_JSON FROM TRK_JOB_WORKFLOW WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job`, binds,
@@ -62,10 +62,10 @@ export async function assignedJobFlow(connection: oracledb.Connection, company: 
   const json = JSON.stringify(steps);
   try {
     await connection.execute(`INSERT INTO TRK_JOB_WORKFLOW (COMPANY_CODE, PRIN_CODE, JOB_NO, VERSION_ID, FLOW_JSON)
-      VALUES (:comp,:prin,:job,:version,:json)`, { ...binds, version: createHash('sha256').update(json).digest('hex'), json }, { autoCommit: true });
+      VALUES (:comp,:prin,:job,:version,:json)`, { ...binds, version: createHash('sha256').update(json).digest('hex'), json }, { autoCommit });
   } catch (error: any) {
     if (error.errorNum !== 1) throw error;
-    return assignedJobFlow(connection, company, principal, job, configured);
+    return assignedJobFlow(connection, company, principal, job, configured,autoCommit);
   }
   return steps;
 }
@@ -101,5 +101,30 @@ export async function initializeConfiguredTasks(connection: oracledb.Connection,
       {...binds,lvl:step.step_seq,task:step.stage_code,team:step.assigned_role,status:'IN_PROGRESS',sla:step.sla_hours,actor});
     await refreshJobCompletion(connection,company,principal,job,actor);
   }
-  await assignedJobFlow(connection,company,principal,job,steps);
+  await assignedJobFlow(connection,company,principal,job,steps,false);
+}
+
+// Header, configured tasks, containers and assignment are persisted by the caller in one transaction.
+export async function initializeJobTracking(connection:oracledb.Connection,company:string,principal:string,job:string,actor:string,steps:DynamicFlowStep[]):Promise<void>{
+ const binds={comp:company,prin:principal,job};
+ const source=await connection.execute<any>(`SELECT DOC_REF,DOC_REF2,ETA,JOB_TYPE,JOB_FLAG,TRANSPORT_MODE FROM TI_JOB WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job FOR UPDATE`,binds,{outFormat:oracledb.OUT_FORMAT_OBJECT});
+ const header=source.rows?.[0];if(!header)throw new Error('Freight job was not found.');
+ if(!steps.length){
+  await connection.execute(`BEGIN PROC_TRK_SHIPMENT_INIT(:comp,:prin,:job,:actor);END;`,{...binds,actor});
+  await initializeConfiguredTasks(connection,company,principal,job,actor,steps);return;
+ }
+ const existing=await connection.execute(`SELECT VERSION_ID FROM TRK_JOB_WORKFLOW WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job`,binds);
+ await connection.execute(`MERGE INTO TRK_SHIPMENT t USING(SELECT :comp COMPANY_CODE,:prin PRIN_CODE,:job JOB_NO FROM DUAL)s
+ ON(t.COMPANY_CODE=s.COMPANY_CODE AND t.PRIN_CODE=s.PRIN_CODE AND t.JOB_NO=s.JOB_NO)
+ WHEN MATCHED THEN UPDATE SET BL_NUMBER=NVL(:bl,BL_NUMBER),INVOICE_NUMBER=NVL(:invoice,INVOICE_NUMBER),ETA_AT_PORT=NVL(:eta,ETA_AT_PORT),UPDATED_BY=:actor,UPDATED_DT=SYSDATE
+ WHEN NOT MATCHED THEN INSERT(COMPANY_CODE,PRIN_CODE,JOB_NO,BL_NUMBER,INVOICE_NUMBER,SHIPMENT_TYPE,CURRENT_STAGE,ETA_AT_PORT,CREATED_BY,CREATED_DT,UPDATED_BY,UPDATED_DT)
+ VALUES(:comp,:prin,:job,:bl,:invoice,:type,:stage,:eta,:actor,SYSDATE,:actor,SYSDATE)`,{...binds,bl:header.DOC_REF,invoice:header.DOC_REF2,eta:header.ETA,type:header.JOB_TYPE==='EXP'?'EXPORT':'IMPORT',stage:steps[0].stage_code,actor});
+ await initializeConfiguredTasks(connection,company,principal,job,actor,steps);
+ await connection.execute(`MERGE INTO TRK_CONTAINERS t USING(SELECT COMPANY_CODE,PRIN_CODE,JOB_NO,CONTAINER_NO,MAX(SEAL_NO) SEAL_NO FROM TF_CONTAINER_DET
+ WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job AND CONTAINER_NO IS NOT NULL GROUP BY COMPANY_CODE,PRIN_CODE,JOB_NO,CONTAINER_NO)s
+ ON(t.COMPANY_CODE=s.COMPANY_CODE AND t.PRIN_CODE=s.PRIN_CODE AND t.JOB_NO=s.JOB_NO AND t.CONTAINER_NUMBER=s.CONTAINER_NO)
+ WHEN NOT MATCHED THEN INSERT(CONTAINER_ID,COMPANY_CODE,PRIN_CODE,JOB_NO,CONTAINER_NUMBER,SEAL_NO,STATUS,CREATED_DT,UPDATED_DT)
+ VALUES(RAWTOHEX(SYS_GUID()),s.COMPANY_CODE,s.PRIN_CODE,s.JOB_NO,s.CONTAINER_NO,s.SEAL_NO,'PENDING',SYSDATE,SYSDATE)`,binds);
+ if(!existing.rows?.length)await connection.execute(`INSERT INTO TRK_SHIPMENT_EVENTS(EVENT_ID,COMPANY_CODE,PRIN_CODE,JOB_NO,EVENT_TYPE,STAGE_TO,ACTOR_ID,REMARK,CREATED_DT)
+ VALUES(RAWTOHEX(SYS_GUID()),:comp,:prin,:job,'SHIPMENT_INIT',:stage,:actor,:remark,SYSDATE)`,{...binds,stage:steps[0].stage_code,actor,remark:`Assigned ${steps.length} company workflow stages.`});
 }
