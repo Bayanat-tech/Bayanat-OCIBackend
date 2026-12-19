@@ -104,7 +104,7 @@ export class PartnerService {
       }
     }
     if (brokerData.created_by || brokerData.user_id) {
-      sanitized.user_id = brokerData.created_by || brokerData.user_id;
+      sanitized.user_id = String(brokerData.created_by || brokerData.user_id).trim().substring(0, 10);
     }
     sanitized.date_time = new Date();
 
@@ -147,7 +147,7 @@ export class PartnerService {
       }
     }
     if (updateData.updated_by || updateData.user_id) {
-      sanitized.user_id = updateData.updated_by || updateData.user_id;
+      sanitized.user_id = String(updateData.updated_by || updateData.user_id).trim().substring(0, 10);
     }
     sanitized.date_time = new Date();
 
