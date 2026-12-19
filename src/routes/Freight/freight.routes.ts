@@ -1,3 +1,4 @@
+import {enforceFreightTabPermissions} from "../../middleware/freightTabAccess.middleware";
 import multer from "multer";
 import * as express from "express";
 import passport from "passport";
@@ -177,6 +178,7 @@ const smartDocUpload = multer({ storage: multer.memoryStorage() });
 router.use(tenantMiddleware);
 router.use(tenantContextMiddleware);
 router.use(enforceFreightRequestIdentity);
+router.use(enforceFreightTabPermissions);
 
 
 router.post(
@@ -272,10 +274,10 @@ router.post("/tracker/masters/stages/delete", wfStageDelete);
 router.post("/tracker/masters/flow/get", wfFlowGet);
 router.post("/tracker/masters/flow/save", wfFlowSave);
 router.post("/tracker/masters/flow/delete", wfFlowDelete);
-router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartDocumentParse);
-router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), tenantContextMiddleware, trkSmartJobCreate);
-router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), tenantContextMiddleware, trkAiDetectPdfSplits);
-router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), tenantContextMiddleware, trkPdfBundleSplit);
+router.post("/tracker/smart-doc/parse", smartDocUpload.single("file"), enforceFreightRequestIdentity, enforceFreightTabPermissions, tenantContextMiddleware, trkSmartDocumentParse);
+router.post("/tracker/smart-doc/create-job", smartDocUpload.single("file"), enforceFreightRequestIdentity, enforceFreightTabPermissions, tenantContextMiddleware, trkSmartJobCreate);
+router.post("/tracker/docs/ai-detect-splits", smartDocUpload.single("file"), enforceFreightRequestIdentity, enforceFreightTabPermissions, tenantContextMiddleware, trkAiDetectPdfSplits);
+router.post("/tracker/docs/split-upload", smartDocUpload.single("file"), enforceFreightRequestIdentity, enforceFreightTabPermissions, tenantContextMiddleware, trkPdfBundleSplit);
 router.post("/tax/categories", frtTaxCategoryList);
 router.post("/tax/components", frtTaxComponentList);
 

@@ -110,6 +110,10 @@ router.post("/accessassignrole/delete", deleteSecRollAppAccess);
 router.put("/accessassignrole", updateSecRollAppAccess);
 
 //AccessUserto
+router.post('/accessassignuser/freight-tabs',async(req:any,res)=>{
+ const {CompanySecurityService}=await import('../../services/Security/companySecurity.service');const {PlatformError}=await import('../../services/Security/platformAdmin.service');
+ try{res.json({success:true,data:await CompanySecurityService.freightTabSelection(req.user,req.body)});}catch(e){res.status(e instanceof PlatformError?e.status:500).json({success:false,message:e instanceof PlatformError?e.message:'Unable to load Freight tab access'});}
+});
 router.post('/accessassignuser/selection',async(req:any,res)=>{
   const {CompanySecurityService}=await import('../../services/Security/companySecurity.service');
   const {PlatformError}=await import('../../services/Security/platformAdmin.service');

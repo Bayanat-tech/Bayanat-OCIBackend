@@ -1,3 +1,4 @@
+import {queueFreightEmail} from "./freightEmailQueue";
 import {stageNotificationContext} from "./freightStageNotification";
 import { assignedJobFlow } from "./freightWorkflowRuntime";
 import oracledb from "oracledb";
@@ -25,10 +26,6 @@ export async function sendTrackerStageEmail(
   const emailUser = process.env.EMAIL_USER;
   const emailPass = process.env.EMAIL_PASS;
 
-  if (!emailUser || !emailPass) {
-    console.log("[TrackerNotification] Email credentials not configured, skipping email dispatch.");
-    return;
-  }
 
   try {
     // 1. Fetch Job & Principal details for contextual email
@@ -91,8 +88,8 @@ export async function sendTrackerStageEmail(
 
     let subject = "";
     let htmlContent = "";
-    const recipients = userEmails.length > 0 ? userEmails : [prinEmail || emailUser];
-    const targetEmail = recipients.join(", ");
+    const recipients = userEmails.length > 0 ? userEmails : [prinEmail || emailUser].filter(Boolean);
+    let targetEmail = recipients.join(", ");
 
     if (payload.status === "ON_HOLD") {
       // ── HOLD ALERT ──
@@ -166,7 +163,7 @@ export async function sendTrackerStageEmail(
       const ccRes = await connection.execute(
         `SELECT CC_EMAIL FROM TRK_ALERT_CC_CONFIGS
            WHERE COMPANY_CODE = :comp
-             AND (TEAM_CODE = :team OR TEAM_CODE = :role OR TEAM_CODE = 'ALL')`,
+             AND (TEAM_CODE = :team OR UPPER(TRIM(TEAM_CODE))=UPPER(TRIM(:role)) OR UPPER(TRIM(TEAM_CODE)) IN(SELECT UPPER(TRIM(ROLE_DESC)) FROM SEC_ROLE_MASTER WHERE COMPANY_CODE=:comp AND TO_CHAR(ROLE_ID)=:role) OR TEAM_CODE = 'ALL')`,
         { comp: payload.companyCode, team: payload.taskType, role: targetRole || "" },
         { outFormat: (oracledb as any).OUT_FORMAT_OBJECT }
       );
@@ -180,6 +177,8 @@ export async function sendTrackerStageEmail(
       console.warn("[TrackerNotification] Alert CC lookup notice:", ccErr);
     }
 
+    if(!targetEmail && ccEmails.length)targetEmail=ccEmails.shift()!;
+    if(!targetEmail)return;
     let directSent = false;
     if (subject && htmlContent && emailUser && emailPass) {
       try {
@@ -200,31 +199,8 @@ export async function sendTrackerStageEmail(
     // 5. Queue into Bayanat ERP NOTIFICATION_EMAIL_INFO for scheduler audit & delivery
     if (subject && htmlContent) {
       try {
-        const ccStr = ccEmails.length > 0 ? ccEmails.join(", ") : null;
-        await connection.execute(
-          `INSERT INTO NOTIFICATION_EMAIL_INFO (
-             COMPANY_CODE, TXN_NO, EMAIL_FROM, EMAIL_TO, EMAIL_CC, MAIL_BODY, SUBJECT, EMAIL_SENT
-           ) VALUES (
-             :comp,
-             NVL((SELECT NVL(MAX(TXN_NO), 0) + 1 FROM NOTIFICATION_EMAIL_INFO WHERE COMPANY_CODE = :comp), 1),
-             :efrom,
-             :eto,
-             :ecc,
-             :body,
-             :subj,
-             :sent
-           )`,
-          {
-            comp: payload.companyCode,
-            efrom: emailUser || "freight-tracker@bayanat.om",
-            eto: targetEmail,
-            ecc: ccStr,
-            body: htmlContent,
-            subj: subject,
-            sent: directSent ? "Y" : "N",
-          },
-          { autoCommit: true }
-        );
+        await queueFreightEmail(connection,{company:payload.companyCode,to:targetEmail,cc:ccEmails.join(', '),body:htmlContent,subject,sent:directSent});
+        await connection.commit();
         console.log(`[TrackerNotification] Queued into NOTIFICATION_EMAIL_INFO for Job ${payload.jobNo} (sent=${directSent ? 'Y' : 'N'})`);
       } catch (queueErr: any) {
         console.warn("[TrackerNotification] NOTIFICATION_EMAIL_INFO queue warning:", queueErr?.message || queueErr);

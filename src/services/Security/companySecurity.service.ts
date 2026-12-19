@@ -1,3 +1,4 @@
+import {freightTabColumns,isFreightMovementScreen} from "../Freight/freightTabAccess";
 import { PlatformAdminService, PlatformError } from "./platformAdmin.service";
 import bcrypt from "bcrypt";
 import oracledb from "oracledb";
@@ -11,6 +12,18 @@ export type CompanyActor = { loginid: string; tenantId: string; company_code: st
 // A tenant administrator may delegate only permissions they currently hold.
 // Resolve from the database on every request, never from a browser-supplied list.
 export class CompanySecurityService {
+  static async freightTabSelection(actor:CompanyActor,input:any){
+    await this.targetUser(actor,input.loginid);
+    const policy=await this.capability(actor,['access_assign_user'],'SSEARCH');
+    const serials=Array.isArray(input.serials)?[...new Set<number>(input.serials.map(Number))]:[];
+    if(!serials.length||serials.length>5000||serials.some(n=>!Number.isSafeInteger(n)||!policy.screens.some(s=>Number(s.SERIAL_NO)===n)))throw new PlatformError('Select screens within your assigned modules',403);
+    const applicable=serials.filter(serial=>isFreightMovementScreen(policy.screens.find(s=>Number(s.SERIAL_NO)===serial)));
+    return PlatformAdminService.scope(actor.tenantId,async(c,owner)=>{
+      const tabs:any={job:'Y',packlist:'Y',activities:'Y',tracking:'Y'};
+      if(applicable.length){const rows=await c.execute<any>(`SELECT ${Object.values(freightTabColumns).join(',')} FROM ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:login)) AND SERIAL_NO_OR_ROLE_ID IN (${applicable.map((_,i)=>':s'+i).join(',')})`,{company:actor.company_code,login:input.loginid,...Object.fromEntries(applicable.map((serial,i)=>['s'+i,serial]))},{outFormat:oracledb.OUT_FORMAT_OBJECT});for(const [tab,column] of Object.entries(freightTabColumns))tabs[tab]=(rows.rows||[]).every(row=>row[column]!=='N')?'Y':'N';}
+      return {applicable:applicable.length>0,tabs};
+    });
+  }
   static async operationSelection(actor:CompanyActor,input:any) {
     if(!Array.isArray(input.serials)||!input.serials.length||input.serials.length>5000)throw new PlatformError('Select between 1 and 5000 screens');
     const serials=[...new Set<number>(input.serials.map(Number))];
@@ -53,6 +66,15 @@ export class CompanySecurityService {
           else await c.execute(`MERGE INTO ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER t USING(SELECT :company COMPANY_CODE,:loginid LOGINID,:serial SERIAL_NO_OR_ROLE_ID FROM DUAL)s ON(t.COMPANY_CODE=s.COMPANY_CODE AND UPPER(TRIM(t.LOGINID))=UPPER(TRIM(s.LOGINID)) AND t.SERIAL_NO_OR_ROLE_ID=s.SERIAL_NO_OR_ROLE_ID)
             WHEN MATCHED THEN UPDATE SET ${flags.map(f=>`t.${f}=:${f.toLowerCase()}`).join(',')},USERID=:actor,USER_DT=SYSTIMESTAMP
             WHEN NOT MATCHED THEN INSERT(COMPANY_CODE,LOGINID,SERIAL_NO_OR_ROLE_ID,${flags.join(',')},USERID) VALUES(:company,:loginid,:serial,${flags.map(f=>':'+f.toLowerCase()).join(',')},:actor)`,{...binds,...values});
+        }
+        if(!remove && input.freight_tabs!==undefined){
+          if(!input.freight_tabs || typeof input.freight_tabs!=='object' || Object.keys(input.freight_tabs).some(key=>!(key in freightTabColumns)) || Object.keys(freightTabColumns).some(key=>!['Y','N'].includes(input.freight_tabs[key])))throw new PlatformError('Choose Yes or No for all four Freight tabs');
+          for(const serial of serials){
+            const screen=policy.screens.find(s=>Number(s.SERIAL_NO)===serial);if(!isFreightMovementScreen(screen))continue;
+            const own=await c.execute<any>(`SELECT ${Object.values(freightTabColumns).join(',')} FROM ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:login)) AND SERIAL_NO_OR_ROLE_ID=:serial`,{company:actor.company_code,login:actor.loginid,serial},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+            for(const [tab,column] of Object.entries(freightTabColumns))if(input.freight_tabs[tab]==='Y'&&(own.rows||[]).some(row=>row[column]==='N'))throw new PlatformError('You cannot grant a Freight tab you do not have',403);
+            await c.execute(`UPDATE ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER SET ${Object.entries(freightTabColumns).map(([tab,column])=>column+'=:'+tab).join(',')} WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:login)) AND SERIAL_NO_OR_ROLE_ID=:serial`,{company:actor.company_code,login:input.loginid,serial,...input.freight_tabs});
+          }
         }
         await PlatformAdminService.audit(actor.loginid,actor.tenantId,actor.company_code,remove?'DELETE':'UPDATE','BULK_USER_ACCESS',{loginid:input.loginid,serials},c);
         await c.commit();return {changed:serials.length};

@@ -1,3 +1,5 @@
+import {queueFreightDailyReport, validFreightEmail} from "../../services/Freight/freightDailyReport";
+import {readFreightTabs,freightScreenOperations} from "../../services/Freight/freightTabAccess";
 import {stageNotification} from "../../services/Freight/freightStageNotification";
 import {dashboardScope} from "../../services/Freight/freightDashboardScope";
 import { companyDocuments, validateCompanyDocuments, jobDocumentAllowed } from "../../services/Freight/freightDocumentMaster";
@@ -157,15 +159,15 @@ export async function checkFreightSettingsAccess(
   }
 }
 
-export async function checkFreightJobCreateAccess(connection: Connection, company: string, login: string, jobType: string, transportMode: string): Promise<boolean> {
+export async function checkFreightJobCreateAccess(connection: Connection, company: string, login: string, jobType: string, transportMode: string, operation: "create" | "update" = "create"): Promise<boolean> {
   if (!login) return false;
   if (await checkFreightSettingsAccess(connection,company,login)) return true;
   const mode=['A','AIR'].includes(String(transportMode).toUpperCase())?'air':['R','L','ROAD','LAND'].includes(String(transportMode).toUpperCase())?'road':'sea';
   const direction=String(jobType).toUpperCase()==='EXP'?'export':String(jobType).toUpperCase()==='IRE'?'import%reexport':'import';
-  const screen=await connection.execute<any>(`SELECT a.SNEW,a.SSAVE FROM SEC_ROLE_FUNCTION_ACCESS_USER a JOIN SEC_MODULE_DATA m ON m.SERIAL_NO=a.SERIAL_NO_OR_ROLE_ID
+  const screen=await connection.execute<any>(`SELECT a.SNEW,a.SSAVE,a.SMODIFY FROM SEC_ROLE_FUNCTION_ACCESS_USER a JOIN SEC_MODULE_DATA m ON m.SERIAL_NO=a.SERIAL_NO_OR_ROLE_ID
     WHERE a.COMPANY_CODE=:comp AND UPPER(TRIM(a.LOGINID))=UPPER(TRIM(:login))
     AND LOWER(RTRIM(REPLACE(TRIM(m.URL_PATH),' ',''),'/')) LIKE :path`,{comp:company,login,path:`%/freight_${mode}/${direction}`},{outFormat:oracledb.OUT_FORMAT_OBJECT});
-  if(screen.rows?.length)return screen.rows.some(row=>row.SNEW==='Y' && row.SSAVE==='Y');
+  if(screen.rows?.length)return screen.rows.some(row=>row[operation==='update'?'SMODIFY':'SNEW']==='Y' && row.SSAVE==='Y');
   const flow = await resolveDynamicFlowForJob(connection,company,jobType,transportMode);
   const roles = await connection.execute<any>(`SELECT r.ROLE_DESC,TO_CHAR(r.ROLE_ID) ROLE_ID FROM SEC_ROLE_MASTER r JOIN SEC_ROLE_FUNCTION_ACCESS_USER u
     ON u.COMPANY_CODE=r.COMPANY_CODE AND u.SERIAL_NO_OR_ROLE_ID=r.ROLE_ID
@@ -513,7 +515,12 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       if (principal) dynamicSteps = await assignedJobFlow(connection, companyCode, principal, jobNo, dynamicSteps);
     }
     if (!isAdmin && !customerScope.isCustomer) {
-      const assigned = dynamicSteps.find(step=>hasAssignedRole(step.assigned_role,userRolesList));
+      let roleStages:Array<{assigned_role:string|null;form_template:string}>=dynamicSteps;
+      if(!jobNo && !req.body.transport_mode && !req.body.job_type){
+        const all=await connection.execute<any>(`SELECT f.ASSIGNED_ROLE,s.FORM_TEMPLATE FROM TRK_FLOW_STAGES f JOIN TRK_STAGE_MASTER s ON s.COMPANY_CODE=f.COMPANY_CODE AND s.STAGE_CODE=f.STAGE_CODE WHERE f.COMPANY_CODE=:comp AND NVL(f.IS_ACTIVE,'Y')='Y' ORDER BY f.STEP_SEQ`,{comp:companyCode},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+        roleStages=(all.rows||[]).map(row=>({assigned_role:row.ASSIGNED_ROLE,form_template:row.FORM_TEMPLATE}));
+      }
+      const assigned = roleStages.find(step=>hasAssignedRole(step.assigned_role,userRolesList));
       if(assigned) userTeam = ({FFD_REVIEW:'FFD',PRO_PERMITS:'PRO',CUSTOMS_BAYAN:'BAYAN',SHIPPING_LINE_DO:'LINE',CCRO:'CCRO',TRANSPORT:'TRANSPORT',DC_OFFLOAD:'DC'} as Record<string,string>)[formTemplate(assigned.form_template)] || 'OPERATOR';
       else if(dynamicSteps.length){
         const financial=userPermsMap.get(591)||userPermsMap.get(499);
@@ -815,6 +822,16 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     if (dynamicSteps.length && canCreateJob) {
       readOnlyWorkspaceTabs = readOnlyWorkspaceTabs.filter(tab=>!['job','packlist'].includes(tab));
     }
+    const tabAccess=await readFreightTabs(connection,companyCode,String(loginId||''),(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:jobType,(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:transportMode);
+    const movementOps=await freightScreenOperations(connection,companyCode,String(loginId||''),(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:jobType,(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:transportMode);
+    if(!customerScope.isCustomer && movementOps.read){allowedWorkspaceTabs=['job','packlist','activities','tracking'];if(!movementOps.write)readOnlyWorkspaceTabs=['job','packlist','activities'];}
+    if(!isAdmin && !customerScope.isCustomer && userTeam==='VIEWER' && !movementOps.read){res.status(403).json({success:false,message:'No Freight screen or workflow role is assigned to this user.'});return;}
+    allowedWorkspaceTabs=allowedWorkspaceTabs.filter(tab=>tab==='documents'?tabAccess.tracking:!(tab in tabAccess)||tabAccess[tab as keyof typeof tabAccess]);
+    if(!allowedWorkspaceTabs.includes(defaultWorkspaceTab))defaultWorkspaceTab=allowedWorkspaceTabs[0]||'';
+    if(!tabAccess.tracking)allowedDashboardTabs=allowedDashboardTabs.filter(tab=>!['tracker','pro-queue','dc-station','customer-portal'].includes(tab));
+    if(!tabAccess.activities)allowedDashboardTabs=allowedDashboardTabs.filter(tab=>tab!=='commercial');
+    if(!allowedDashboardTabs.includes(defaultDashboardTab))defaultDashboardTab=allowedDashboardTabs[0]||'';
+    canAccessControlCenter=canAccessControlCenter && tabAccess.job;
     res.json({
       success: true,
       data: {
@@ -841,7 +858,8 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         default_dashboard_tab: defaultDashboardTab,
         can_access_control_center: canAccessControlCenter,
         can_manage_settings: canManageSettings,
-        can_create_job: canCreateJob,
+        can_create_job: canCreateJob && tabAccess.job,
+        tab_access:tabAccess,
         activeTabs,
         hiddenTabs,
       },
@@ -2227,6 +2245,9 @@ export const trkAdminCcList = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    if (!(await checkFreightSettingsAccess(connection,String(companyCode),String((req as any).user?.loginid || "")))) {
+      res.status(403).json({success:false,message:"Only company workflow administrators can view mail settings."});return;
+    }
     const result = await connection.execute(
       `SELECT CONFIG_ID, COMPANY_CODE, TEAM_CODE, CC_EMAIL, CREATED_BY, CREATED_DT
          FROM TRK_ALERT_CC_CONFIGS
@@ -2257,11 +2278,16 @@ export const trkAdminCcSave = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    if (!ccEmail.includes("@")) {
+    if (!validFreightEmail(ccEmail)) {
       res.status(400).json({ success: false, message: "Please provide a valid email address" });
       return;
     }
 
+    const knownTeam=await connection.execute(`SELECT 1 FROM DUAL WHERE :team='ALL' OR EXISTS(SELECT 1 FROM SEC_ROLE_MASTER WHERE COMPANY_CODE=:comp AND UPPER(TRIM(ROLE_DESC))=UPPER(TRIM(:team))) OR EXISTS(SELECT 1 FROM TRK_STAGE_MASTER WHERE COMPANY_CODE=:comp AND STAGE_CODE=:team) OR EXISTS(SELECT 1 FROM TRK_SHIPMENT_TASKS WHERE COMPANY_CODE=:comp AND (TASK_TYPE=:team OR ASSIGNED_TEAM=:team))`,{team:teamCode,comp:companyCode});
+    if(!knownTeam.rows?.length){res.status(400).json({success:false,message:"Select a role or stage belonging to this company."});return;}
+    await connection.execute('LOCK TABLE TRK_ALERT_CC_CONFIGS IN EXCLUSIVE MODE WAIT 5');
+    const duplicate=await connection.execute(`SELECT 1 FROM TRK_ALERT_CC_CONFIGS WHERE COMPANY_CODE=:comp AND UPPER(TRIM(TEAM_CODE))=UPPER(TRIM(:team)) AND LOWER(TRIM(CC_EMAIL))=LOWER(TRIM(:email))`,{comp:companyCode,team:teamCode,email:ccEmail});
+    if(duplicate.rows?.length){await connection.rollback();res.status(409).json({success:false,message:"This email is already configured for the selected role or stage."});return;}
     await connection.execute(
       `INSERT INTO TRK_ALERT_CC_CONFIGS (CONFIG_ID, COMPANY_CODE, TEAM_CODE, CC_EMAIL, CREATED_BY, CREATED_DT)
         VALUES (RAWTOHEX(SYS_GUID()), :comp, :team, :email, :usr, SYSDATE)`,
@@ -2287,12 +2313,13 @@ export const trkAdminCcDelete = async (req: Request, res: Response): Promise<voi
       return;
     }
 
-    await connection.execute(
-      `DELETE FROM TRK_ALERT_CC_CONFIGS WHERE CONFIG_ID = :cid`,
-      { cid: configId },
+    const removed=await connection.execute(
+      `DELETE FROM TRK_ALERT_CC_CONFIGS WHERE CONFIG_ID = :cid AND COMPANY_CODE = :comp`,
+      { cid: configId, comp: companyCode },
       { autoCommit: true }
     );
 
+    if(!removed.rowsAffected){res.status(404).json({success:false,message:"CC setting not found for this company."});return;}
     res.json({ success: true, message: "Alert CC config removed successfully" });
   });
 };
@@ -2305,6 +2332,9 @@ export const trkAdminDailyReportGet = async (req: Request, res: Response): Promi
       return;
     }
 
+    if (!(await checkFreightSettingsAccess(connection,String(companyCode),String((req as any).user?.loginid || "")))) {
+      res.status(403).json({success:false,message:"Only company workflow administrators can view mail settings."});return;
+    }
     const result = await connection.execute(
       `SELECT CONFIG_ID, COMPANY_CODE, SEND_TIME, RECIPIENT_EMAILS, LAST_SENT_DATE, UPDATED_BY, UPDATED_DT
          FROM TRK_DAILY_REPORT_CONFIGS
@@ -2316,7 +2346,7 @@ export const trkAdminDailyReportGet = async (req: Request, res: Response): Promi
 
     const cfg = (result.rows as any[])?.[0] || {
       SEND_TIME: "17:30",
-      RECIPIENT_EMAILS: "operations@bayanat.om",
+      RECIPIENT_EMAILS: "",
     };
 
     res.json({ success: true, data: cfg });
@@ -2340,6 +2370,10 @@ export const trkAdminDailyReportSave = async (req: Request, res: Response): Prom
       return;
     }
 
+    const addresses=String(recipientEmails || '').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(sendTime)) || addresses.some(address=>!validFreightEmail(address)) || Buffer.byteLength(addresses.join(','),'utf8')>1000){
+      res.status(400).json({success:false,message:"Use a valid 24-hour send time and valid recipient email addresses."});return;
+    }
     await connection.execute(
       `MERGE INTO TRK_DAILY_REPORT_CONFIGS dst
         USING (SELECT :comp AS COMPANY_CODE, :stime AS SEND_TIME, :recips AS RECIPIENT_EMAILS, :usr AS UPDATED_BY FROM DUAL) src
@@ -2369,22 +2403,9 @@ export const trkAdminDailyReportTrigger = async (req: Request, res: Response): P
       return;
     }
 
-    // Insert an audit event indicating manual report dispatch
-    await connection.execute(
-      `INSERT INTO TRK_SHIPMENT_EVENTS (EVENT_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, EVENT_TYPE, ACTOR_ID, REMARK, CREATED_DT)
-        VALUES (RAWTOHEX(SYS_GUID()), :comp, 'SYSTEM', 'REPORT', 'DAILY_REPORT_TRIGGERED', :usr, 'Manual Daily Operational Digest triggered by admin', SYSDATE)`,
-      { comp: companyCode, usr: userId },
-      { autoCommit: true }
-    );
-
-    // Update last sent date
-    await connection.execute(
-      `UPDATE TRK_DAILY_REPORT_CONFIGS SET LAST_SENT_DATE = SYSDATE WHERE COMPANY_CODE = :comp`,
-      { comp: companyCode },
-      { autoCommit: true }
-    );
-
-    res.json({ success: true, message: "Daily Operational Report queued and dispatched successfully to configured recipients." });
+    const queued=await queueFreightDailyReport(connection,String(companyCode),false);
+    await connection.commit();
+    res.json({success:true,message:queued?"Daily report queued for configured recipients.":"No report queued: recipients are empty or today's report is already queued."});
   });
 };
 
