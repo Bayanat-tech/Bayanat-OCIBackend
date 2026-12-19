@@ -1,3 +1,5 @@
+import {queueFreightEmail} from "../services/Freight/freightEmailQueue";
+import {queueFreightDailyReport} from "../services/Freight/freightDailyReport";
 import cron from "node-cron";
 import oracledb from "oracledb";
 import TenantManager from "../database/TenantManager";
@@ -16,20 +18,22 @@ export function startFreightTrackerScheduler(): void {
 
   // 1. SLA Task Deadline & HOLD > 24h Watchdog (Runs every 5 minutes)
   cron.schedule("*/5 * * * *", async () => {
-    await runTaskDeadlineCheck();
-    await runHoldSlaCheck();
+    await eachFreightTenant(runTaskDeadlineCheck);
+    await eachFreightTenant(runHoldSlaCheck);
   });
 
-  // 2. DO Expiry Radar (Runs daily at 08:30 AM Muscat time = 04:30 UTC)
-  cron.schedule("30 4 * * *", async () => {
-    await runDoExpiryCheck();
-  });
+  // 2. DO Expiry Radar (08:30 in Muscat, independent of the host timezone)
+  cron.schedule("30 8 * * *", async () => {
+    await eachFreightTenant(runDoExpiryCheck);
+  },{timezone:"Asia/Muscat"});
+
+  cron.schedule("* * * * *",()=>{void eachFreightTenant(runDailyReports);},{timezone:"Asia/Muscat"});
 
   // Run initial lightweight check on startup (after 10s delay)
   setTimeout(() => {
-    void runTaskDeadlineCheck();
-    void runHoldSlaCheck();
-    void runDoExpiryCheck();
+    void eachFreightTenant(runTaskDeadlineCheck);
+    void eachFreightTenant(runHoldSlaCheck);
+    void eachFreightTenant(runDoExpiryCheck);
   }, 10000);
 }
 
@@ -38,19 +42,20 @@ async function sendEscalationEmailAndQueue(
   params: {
     companyCode: string;
     teamCode: string;
+    roleCode?: string;
     subject: string;
     htmlBody: string;
   }
 ): Promise<void> {
-  const { companyCode, teamCode, subject, htmlBody } = params;
+  const { companyCode, teamCode, roleCode, subject, htmlBody } = params;
   const recipients: string[] = [];
 
   try {
     const ccRes = await connection.execute(
       `SELECT CC_EMAIL FROM TRK_ALERT_CC_CONFIGS
          WHERE COMPANY_CODE = :comp
-           AND (TEAM_CODE = :team OR TEAM_CODE = 'ALL')`,
-      { comp: companyCode, team: teamCode },
+           AND (TEAM_CODE = :team OR UPPER(TRIM(TEAM_CODE))=UPPER(TRIM(:role)) OR TEAM_CODE = 'ALL')`,
+      { comp: companyCode, team: teamCode, role:roleCode||teamCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
     for (const row of (ccRes.rows as any[]) || []) {
@@ -89,39 +94,16 @@ async function sendEscalationEmailAndQueue(
   }
 
   try {
-    await connection.execute(
-      `INSERT INTO NOTIFICATION_EMAIL_INFO (
-         COMPANY_CODE, TXN_NO, EMAIL_FROM, EMAIL_TO, EMAIL_CC, MAIL_BODY, SUBJECT, EMAIL_SENT
-       ) VALUES (
-         :comp,
-         NVL((SELECT NVL(MAX(TXN_NO), 0) + 1 FROM NOTIFICATION_EMAIL_INFO WHERE COMPANY_CODE = :comp), 1),
-         :efrom,
-         :eto,
-         :ecc,
-         :body,
-         :subj,
-         :sent
-       )`,
-      {
-        comp: companyCode,
-        efrom: emailUser || "freight-tracker@bayanat.om",
-        eto: recipients[0],
-        ecc: recipients.length > 1 ? recipients.slice(1).join(", ") : null,
-        body: htmlBody,
-        subj: subject,
-        sent: sentFlag,
-      },
-      { autoCommit: true }
-    );
+    await queueFreightEmail(connection,{company:companyCode,to:recipients[0],cc:recipients.slice(1).join(', '),body:htmlBody,subject,sent:sentFlag==='Y'});
+    await connection.commit();
   } catch {
     // Non-blocking audit insert
   }
 }
 
-async function runDoExpiryCheck(): Promise<void> {
+async function runDoExpiryCheck(tenantId:string): Promise<void> {
   let connection: oracledb.Connection | undefined;
   try {
-    const tenantId = "WMSTST_TENANT";
     connection = await TenantManager.getConnection(tenantId);
 
     // Find jobs where DO expires within 48 hours (<= 2 days)
@@ -177,25 +159,25 @@ async function runDoExpiryCheck(): Promise<void> {
       }
     }
   } catch (err: any) {
+    if(err?.errorNum===942)return;
     logger.warn(`[FreightTrackerScheduler] DO Expiry check error: ${err?.message || err}`);
   } finally {
     if (connection) await connection.close();
   }
 }
 
-async function runTaskDeadlineCheck(): Promise<void> {
+async function runTaskDeadlineCheck(tenantId:string): Promise<void> {
   let connection: oracledb.Connection | undefined;
   try {
-    const tenantId = "WMSTST_TENANT";
     connection = await TenantManager.getConnection(tenantId);
 
     // Find in-progress tasks approaching due date within 1 hour or overdue
     const tasksRes = await connection.execute(
-      `SELECT t.COMPANY_CODE, t.PRIN_CODE, t.JOB_NO, t.TASK_TYPE, t.DUE_AT,
+      `SELECT t.COMPANY_CODE, t.PRIN_CODE, t.JOB_NO, t.TASK_TYPE, t.ASSIGNED_TEAM, t.DUE_AT,
               ROUND((t.DUE_AT - SYSDATE) * 24, 1) AS HOURS_LEFT
          FROM TRK_SHIPMENT_TASKS t
          JOIN TRK_SHIPMENT s ON s.COMPANY_CODE = t.COMPANY_CODE AND s.PRIN_CODE = t.PRIN_CODE AND s.JOB_NO = t.JOB_NO
-        WHERE t.STATUS = 'IN_PROGRESS'
+        WHERE t.STATUS = 'IN_PROGRESS' AND t.FLOW_LEVEL=s.CURRENT_LEVEL
           AND s.CURRENT_STAGE != 'COMPLETED'
           AND t.DUE_AT IS NOT NULL
           AND t.DUE_AT <= SYSDATE + (1 / 24)`,
@@ -242,6 +224,7 @@ async function runTaskDeadlineCheck(): Promise<void> {
           await sendEscalationEmailAndQueue(connection, {
             companyCode: r.COMPANY_CODE,
             teamCode: String(r.TASK_TYPE || "ALL"),
+            roleCode:r.ASSIGNED_TEAM,
             subject: title,
             htmlBody: `<div style="font-family:sans-serif;padding:16px"><h3>${title}</h3><p>${msg}</p></div>`,
           });
@@ -250,27 +233,27 @@ async function runTaskDeadlineCheck(): Promise<void> {
       }
     }
   } catch (err: any) {
+    if(err?.errorNum===942)return;
     logger.warn(`[FreightTrackerScheduler] Task deadline check notice: ${err?.message || err}`);
   } finally {
     if (connection) await connection.close();
   }
 }
 
-async function runHoldSlaCheck(): Promise<void> {
+async function runHoldSlaCheck(tenantId:string): Promise<void> {
   let connection: oracledb.Connection | undefined;
   try {
-    const tenantId = "WMSTST_TENANT";
     connection = await TenantManager.getConnection(tenantId);
 
     // Find stages on HOLD / ON_HOLD for more than 24 hours
     const holdRes = await connection.execute(
-      `SELECT t.COMPANY_CODE, t.PRIN_CODE, t.JOB_NO, t.TASK_TYPE, t.HOLD_REASON,
-              ROUND((SYSDATE - NVL(t.UPDATED_AT, t.CREATED_DT)) * 24, 1) AS HOURS_ON_HOLD
+      `SELECT t.COMPANY_CODE, t.PRIN_CODE, t.JOB_NO, t.TASK_TYPE, t.ASSIGNED_TEAM, t.HOLD_REASON,
+              ROUND((SYSDATE - NVL((SELECT MAX(e.CREATED_DT) FROM TRK_SHIPMENT_EVENTS e WHERE e.COMPANY_CODE=t.COMPANY_CODE AND e.PRIN_CODE=t.PRIN_CODE AND e.JOB_NO=t.JOB_NO AND e.EVENT_TYPE='HOLD_APPLIED' AND INSTR(e.REMARK,t.TASK_TYPE||': ON_HOLD')=1),t.CREATED_DT)) * 24, 1) AS HOURS_ON_HOLD
          FROM TRK_SHIPMENT_TASKS t
          JOIN TRK_SHIPMENT s ON s.COMPANY_CODE = t.COMPANY_CODE AND s.PRIN_CODE = t.PRIN_CODE AND s.JOB_NO = t.JOB_NO
         WHERE UPPER(t.STATUS) IN ('HOLD', 'ON_HOLD')
           AND s.CURRENT_STAGE != 'COMPLETED'
-          AND NVL(t.UPDATED_AT, t.CREATED_DT) <= SYSDATE - 1`,
+          AND NVL((SELECT MAX(e.CREATED_DT) FROM TRK_SHIPMENT_EVENTS e WHERE e.COMPANY_CODE=t.COMPANY_CODE AND e.PRIN_CODE=t.PRIN_CODE AND e.JOB_NO=t.JOB_NO AND e.EVENT_TYPE='HOLD_APPLIED' AND INSTR(e.REMARK,t.TASK_TYPE||': ON_HOLD')=1),t.CREATED_DT) <= SYSDATE - 1`,
       {},
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
@@ -307,6 +290,7 @@ async function runHoldSlaCheck(): Promise<void> {
         await sendEscalationEmailAndQueue(connection, {
           companyCode: r.COMPANY_CODE,
           teamCode: String(r.TASK_TYPE || "ALL"),
+            roleCode:r.ASSIGNED_TEAM,
           subject: title,
           htmlBody: `<div style="font-family:sans-serif;padding:16px"><h3>${title}</h3><p>${msg}</p></div>`,
         });
@@ -314,9 +298,25 @@ async function runHoldSlaCheck(): Promise<void> {
       }
     }
   } catch (err: any) {
+    if(err?.errorNum===942)return;
     logger.warn(`[FreightTrackerScheduler] Hold SLA check notice: ${err?.message || err}`);
   } finally {
     if (connection) await connection.close();
   }
 }
 
+
+const runningFreightTasks=new Set<string>();
+async function eachFreightTenant(task:(tenant:string)=>Promise<void>){
+ if(runningFreightTasks.has(task.name))return;runningFreightTasks.add(task.name);
+ try{const configured=(process.env.FREIGHT_SCHEDULER_TENANTS||process.env.NOTIFICATION_SCHEDULER_TENANTS||'').split(',').map(value=>value.trim()).filter(Boolean);
+ for(const tenant of configured.length?configured:await TenantManager.listActiveTenants()){try{await task(tenant);}catch(error:any){if(error.errorNum===942)continue;logger.warn(`[FreightTrackerScheduler] ${tenant}: ${error.message}`);}}}
+ catch(error:any){logger.warn(`[FreightTrackerScheduler] Tenant discovery failed: ${error.message}`);}
+ finally{runningFreightTasks.delete(task.name);}
+}
+async function runDailyReports(tenant:string){
+ const c=await TenantManager.getConnection(tenant);
+ try{const configs=await c.execute<any>("SELECT DISTINCT COMPANY_CODE FROM TRK_DAILY_REPORT_CONFIGS WHERE RECIPIENT_EMAILS IS NOT NULL",{},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+ for(const row of configs.rows||[]){try{await queueFreightDailyReport(c,row.COMPANY_CODE,true);await c.commit();}catch(error){await c.rollback();throw error;}}}
+ finally{await c.close();}
+}

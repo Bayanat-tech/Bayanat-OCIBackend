@@ -88,7 +88,7 @@ export const frtJobSave = async (req: Request, res: Response): Promise<void> => 
     const existingJob = value(job.job_no ?? job.JOB_NO);
     const existing = existingJob ? await connection.execute<any>(`SELECT COMPLETED,COMPLETE_DATE,JOB_TYPE,TRANSPORT_MODE FROM TI_JOB WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job`,
       {comp:company,prin:principal,job:existingJob},{outFormat:oracledb.OUT_FORMAT_OBJECT}) : {rows:[]};
-    if (!(await checkFreightJobCreateAccess(connection,company,login,String(job.job_type ?? job.JOB_TYPE ?? existing.rows?.[0]?.JOB_TYPE ?? 'IMP'),String(job.transport_mode ?? job.TRANSPORT_MODE ?? existing.rows?.[0]?.TRANSPORT_MODE ?? 'S')))) {
+    if (!(await checkFreightJobCreateAccess(connection,company,login,String(job.job_type ?? job.JOB_TYPE ?? existing.rows?.[0]?.JOB_TYPE ?? 'IMP'),String(job.transport_mode ?? job.TRANSPORT_MODE ?? existing.rows?.[0]?.TRANSPORT_MODE ?? 'S'),existing.rows?.length?'update':'create'))) {
       res.status(403).json({success:false,message:'Only an administrator or the initial stage assigned role can save freight job details.'}); return;
     }
     if (existing.rows?.length && existingJob && principal) {
