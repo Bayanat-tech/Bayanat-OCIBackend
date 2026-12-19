@@ -5,6 +5,7 @@ import { IUser } from "../../interfaces/user.interface";
 import { partnerSchema } from "../../validation/wms/gm.validation";
 import { PartnerService } from "../../services/WMS/partner.service";
 import { createLog, notifyUser } from "../../helpers/functions";
+import { ensureGlAccount } from "../../services/finance/autoAccountTree.service";
 
 // Create a new Partner/Broker
 export const createPartner = async (req: RequestWithUser, res: Response) => {
@@ -30,9 +31,18 @@ export const createPartner = async (req: RequestWithUser, res: Response) => {
       });
     }
 
+    const resolvedBrokerAcref = await ensureGlAccount({
+      companyCode: company_code,
+      role: "SUPPLIER",
+      name: broker_name || broker_code || "Broker",
+      preferredAcCode: req.body.broker_acref,
+      actor: requestUser.loginid,
+    });
+
     // Create broker
     const newPartner = await PartnerService.createBroker({
       ...req.body,
+      broker_acref: resolvedBrokerAcref || req.body.broker_acref,
       company_code,
       created_by: requestUser.loginid,
       updated_by: requestUser.loginid,
