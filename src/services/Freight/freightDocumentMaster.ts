@@ -4,7 +4,7 @@ import oracledb from "oracledb";
 export async function companyDocuments(c: oracledb.Connection, company: string, activeOnly = false): Promise<any[]> {
   try { await c.execute(`INSERT INTO MS_DOCUMENTS (COMPANY_CODE,DOC_NR,DOC_DESC,JOB_TYPE,TRANSPORT_MODE,MANDATORY,IS_ACTIVE,USER_DT)
     SELECT :comp,m.DOC_NR,m.DOC_DESC,m.JOB_TYPE,m.TRANSPORT_MODE,m.MANDATORY,'Y',SYSDATE FROM MS_DOCUMENTS m
-    WHERE m.COMPANY_CODE='*' AND NOT EXISTS (SELECT 1 FROM MS_DOCUMENTS d WHERE d.COMPANY_CODE=:comp)`, {comp:company}); } catch(error:any) { if(error.errorNum!==1)throw error; }
+    WHERE m.COMPANY_CODE='*' AND m.IS_STARTER='Y' AND m.IS_ACTIVE='Y' AND NOT EXISTS (SELECT 1 FROM MS_DOCUMENTS d WHERE d.COMPANY_CODE=:comp)`, {comp:company}); } catch(error:any) { if(error.errorNum!==1)throw error; }
   const result = await c.execute<any>(`SELECT DOC_NR,DOC_DESC,JOB_TYPE,TRANSPORT_MODE,IS_ACTIVE FROM MS_DOCUMENTS
     WHERE COMPANY_CODE=:comp ${activeOnly ? "AND IS_ACTIVE='Y'" : ""} ORDER BY DOC_NR`, {comp:company}, {outFormat:oracledb.OUT_FORMAT_OBJECT});
   return result.rows || [];

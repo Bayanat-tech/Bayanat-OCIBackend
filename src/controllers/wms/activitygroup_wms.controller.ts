@@ -4,6 +4,7 @@ import { RequestWithUser } from "../../interfaces/common.interface";
 import { IUser } from "../../interfaces/user.interface";
 import { activitygroupSchema } from "../../validation/wms/gm.validation";
 import { ActivityGroupService } from "../../services/WMS/activitygroup.service";
+import { ensureGlAccount } from "../../services/finance/autoAccountTree.service";
 
 // Create a new Activity Group
 export const createActivityGroup = async (req: RequestWithUser, res: Response) => {
@@ -33,8 +34,25 @@ export const createActivityGroup = async (req: RequestWithUser, res: Response) =
       });
     }
 
+    const resolvedIncomeCode = await ensureGlAccount({
+      companyCode: company_code,
+      role: "INCOME",
+      name: act_group_name || activity_group_code || "Freight Income",
+      preferredAcCode: req.body.account_code,
+      actor: requestUser.loginid,
+    });
+    const resolvedExpenseCode = await ensureGlAccount({
+      companyCode: company_code,
+      role: "EXPENSE",
+      name: `${act_group_name || activity_group_code || "Freight"} Cost`,
+      preferredAcCode: req.body.exp_account_code,
+      actor: requestUser.loginid,
+    });
+
     const newActivityGroup = await ActivityGroupService.createActivityGroup({
       ...req.body,
+      account_code: resolvedIncomeCode || req.body.account_code,
+      exp_account_code: resolvedExpenseCode || req.body.exp_account_code,
       company_code,
       created_by: requestUser.loginid,
       updated_by: requestUser.loginid,

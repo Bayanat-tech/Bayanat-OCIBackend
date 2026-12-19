@@ -1,3 +1,5 @@
+import {stageNotification} from "../../services/Freight/freightStageNotification";
+import {dashboardScope} from "../../services/Freight/freightDashboardScope";
 import { companyDocuments, validateCompanyDocuments, jobDocumentAllowed } from "../../services/Freight/freightDocumentMaster";
 import { Request, Response } from "express";
 import oracledb from "oracledb";
@@ -8,7 +10,7 @@ import { parseShippingDocumentPdf } from "../../services/Freight/freightDocument
 import { uploadPdfBufferToOci } from "../../services/ociUpload.service";
 import { syncAttachmentToJobDocuments } from "./freightAttachmentProcedures";
 import { resolveDynamicFlowForJob, freezeCompanyJobFlows } from "./freightWorkflowMasterProcedures";
-import { assignedJobFlow, hasAssignedRole, formTemplate, requiredDocuments, containerValidation, refreshJobCompletion, requiredFieldsForTemplate, initializeConfiguredTasks } from "../../services/Freight/freightWorkflowRuntime";
+import { assignedJobFlow, hasAssignedRole, formTemplate, requiredDocuments, containerValidation, refreshJobCompletion, requiredFieldsForTemplate, initializeJobTracking } from "../../services/Freight/freightWorkflowRuntime";
 import { buildDocMatchClause, getDocAliases } from "./freightAttachmentProcedures";
 import { PDFDocument } from "pdf-lib";
 
@@ -107,7 +109,6 @@ export async function checkFreightSettingsAccess(
 ): Promise<boolean> {
   const normLogin = String(loginId || "").toLowerCase().trim();
   if (!normLogin) return false;
-  if (["admin", "prodadmin", "qaadmin"].includes(normLogin)) return true;
 
   try {
     const roleRes = await connection.execute(
@@ -159,6 +160,12 @@ export async function checkFreightSettingsAccess(
 export async function checkFreightJobCreateAccess(connection: Connection, company: string, login: string, jobType: string, transportMode: string): Promise<boolean> {
   if (!login) return false;
   if (await checkFreightSettingsAccess(connection,company,login)) return true;
+  const mode=['A','AIR'].includes(String(transportMode).toUpperCase())?'air':['R','L','ROAD','LAND'].includes(String(transportMode).toUpperCase())?'road':'sea';
+  const direction=String(jobType).toUpperCase()==='EXP'?'export':String(jobType).toUpperCase()==='IRE'?'import%reexport':'import';
+  const screen=await connection.execute<any>(`SELECT a.SNEW,a.SSAVE FROM SEC_ROLE_FUNCTION_ACCESS_USER a JOIN SEC_MODULE_DATA m ON m.SERIAL_NO=a.SERIAL_NO_OR_ROLE_ID
+    WHERE a.COMPANY_CODE=:comp AND UPPER(TRIM(a.LOGINID))=UPPER(TRIM(:login))
+    AND LOWER(RTRIM(REPLACE(TRIM(m.URL_PATH),' ',''),'/')) LIKE :path`,{comp:company,login,path:`%/freight_${mode}/${direction}`},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+  if(screen.rows?.length)return screen.rows.some(row=>row.SNEW==='Y' && row.SSAVE==='Y');
   const flow = await resolveDynamicFlowForJob(connection,company,jobType,transportMode);
   const roles = await connection.execute<any>(`SELECT r.ROLE_DESC,TO_CHAR(r.ROLE_ID) ROLE_ID FROM SEC_ROLE_MASTER r JOIN SEC_ROLE_FUNCTION_ACCESS_USER u
     ON u.COMPANY_CODE=r.COMPANY_CODE AND u.SERIAL_NO_OR_ROLE_ID=r.ROLE_ID
@@ -330,14 +337,18 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
 
     // Step A: Determine flow code & job type/mode if job_no provided
     let effectiveFlowCode = (flowCode === "CFS" || flowCode === "CFS_TRANSFER") ? "CFS" : "NORM";
-    let jobType = "IMP";
-    let transportMode = "S";
+    let jobType = String(req.body.job_type ?? req.body.JOB_TYPE ?? "IMP").trim().toUpperCase();
+    const rawMode = String(req.body.transport_mode ?? req.body.TRANSPORT_MODE ?? "S").trim().toUpperCase();
+    let transportMode = ['L','LAND','ROAD'].includes(rawMode)?'R':rawMode==='AIR'?'A':rawMode==='SEA'?'S':rawMode;
+    if(!['IMP','EXP','IRE'].includes(jobType)||!['S','A','R'].includes(transportMode)){res.status(400).json({success:false,message:'Select a valid job type and transport mode.'});return;}
     if (jobNo) {
+      const navPrincipal=await resolvePrinCode(connection,companyCode,jobNo,req.body.prin_code ?? req.body.PRIN_CODE);
+      if(!navPrincipal){res.status(404).json({success:false,message:'Freight job was not found in this company.'});return;}
       const jobCheck = await connection.execute(
         `SELECT NVL(JOB_FLAG, 'M') AS JOB_FLAG, NVL(JOB_TYPE, 'IMP') AS JOB_TYPE, NVL(TRANSPORT_MODE, 'S') AS TRANSPORT_MODE
            FROM TI_JOB
-          WHERE COMPANY_CODE = :company_code AND JOB_NO = :job_no`,
-        { company_code: companyCode, job_no: jobNo },
+          WHERE COMPANY_CODE = :company_code AND PRIN_CODE=:principal AND JOB_NO = :job_no`,
+        { company_code: companyCode, principal:navPrincipal, job_no: jobNo },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
       const jobRow: any = (jobCheck.rows as any[])?.[0];
@@ -496,6 +507,24 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       }
     }
 
+    let dynamicSteps = await resolveDynamicFlowForJob(connection, companyCode, jobType, transportMode);
+    if (jobNo) {
+      const principal = await resolvePrinCode(connection, companyCode, jobNo, req.body.prin_code ?? req.body.PRIN_CODE);
+      if (principal) dynamicSteps = await assignedJobFlow(connection, companyCode, principal, jobNo, dynamicSteps);
+    }
+    if (!isAdmin && !customerScope.isCustomer) {
+      const assigned = dynamicSteps.find(step=>hasAssignedRole(step.assigned_role,userRolesList));
+      if(assigned) userTeam = ({FFD_REVIEW:'FFD',PRO_PERMITS:'PRO',CUSTOMS_BAYAN:'BAYAN',SHIPPING_LINE_DO:'LINE',CCRO:'CCRO',TRANSPORT:'TRANSPORT',DC_OFFLOAD:'DC'} as Record<string,string>)[formTemplate(assigned.form_template)] || 'OPERATOR';
+      else if(dynamicSteps.length){
+        const financial=userPermsMap.get(591)||userPermsMap.get(499);
+        userTeam=financial?.SSEARCH==='Y'?'FINANCE':'VIEWER';
+      }else{
+        const defaults=['FFD_TEAM','PRO_TEAM','BAYAN_TEAM','SHIPPING_LINE','ROP_PORT_POLICE','TRANSPORT_FLEET','DC_WAREHOUSE'];
+        const assignedIndex=defaults.findIndex((role,index)=>hasAssignedRole(approverConfig?.[`LEVEL${index+1}_ROLE`]||role,userRolesList));
+        if(assignedIndex>=0)userTeam=['FFD','PRO','BAYAN','LINE','CCRO','TRANSPORT','DC'][assignedIndex];
+      }
+    }
+
     // Step C.3: Workspace Tabs, Dashboard Tabs & Stage Scoping
     // Modern Smart Freight core tabs: Job, Packlist, Documents, Activities, Tracking
     let allowedWorkspaceTabs: string[] = ["job", "packlist", "documents", "activities", "tracking"];
@@ -634,11 +663,6 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     // Step D: Filter tabs based on Dynamic Flow Master (TRK_FLOW_STAGES) or fallback to MS_APPROVER_LEVELS
     const activeTabs: any[] = [];
     const hiddenTabs: any[] = [];
-    let dynamicSteps = await resolveDynamicFlowForJob(connection, companyCode, jobType, transportMode);
-    if (jobNo) {
-      const principal = await resolvePrinCode(connection, companyCode, jobNo, req.body.prin_code ?? req.body.PRIN_CODE);
-      if (principal) dynamicSteps = await assignedJobFlow(connection, companyCode, principal, jobNo, dynamicSteps);
-    }
 
     if (dynamicSteps.length > 0) {
       lastLevel = dynamicSteps.length;
@@ -1086,95 +1110,12 @@ export const trkShipmentInit = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const existingTasks = await connection.execute<any>(
-      `SELECT TASK_TYPE FROM TRK_SHIPMENT_TASKS WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job`,
-      { comp: companyCode, prin: prinCode, job: jobNo }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-    if (existingTasks.rows?.length) {
-      res.json({ success: true, message: "Tracking already initialized", data: { job_no: jobNo } });
-      return;
-    }
-
-    await connection.execute(
-      `BEGIN
-         PROC_TRK_SHIPMENT_INIT(
-           :p_company_code,
-           :p_prin_code,
-           :p_job_no,
-           :p_user_id
-         );
-       END;`,
-      {
-        p_company_code: companyCode,
-        p_prin_code: prinCode,
-        p_job_no: jobNo,
-        p_user_id: userId,
-      },
-      { autoCommit: true }
-    );
-
-    // Apply Dynamic Flow Stages (TRK_FLOW_STAGES) if configured for this company's (JOB_TYPE, TRANSPORT_MODE)
-    try {
-      const jmRes = await connection.execute(
-        `SELECT NVL(JOB_TYPE, 'IMP') AS JOB_TYPE, NVL(TRANSPORT_MODE, 'S') AS TRANSPORT_MODE
-           FROM TI_JOB WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND ROWNUM = 1`,
-        { comp: companyCode, prin: prinCode, job: jobNo },
-        { outFormat: oracledb.OUT_FORMAT_OBJECT }
-      );
-      const jm = (jmRes.rows as any[])?.[0];
-      const dynamicSteps = await resolveDynamicFlowForJob(
-        connection,
-        companyCode,
-        String(jm?.JOB_TYPE || "IMP"),
-        String(jm?.TRANSPORT_MODE || "S")
-      );
-      if (dynamicSteps.length > 0) {
-        const doneCheck = await connection.execute(
-          `SELECT COUNT(*) AS CNT FROM TRK_SHIPMENT_TASKS
-            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND STATUS = 'COMPLETED'`,
-          { comp: companyCode, prin: prinCode, job: jobNo },
-          { outFormat: oracledb.OUT_FORMAT_OBJECT }
-        );
-        const anyCompleted = Number((doneCheck.rows as any[])?.[0]?.CNT || 0) > 0;
-        if (!anyCompleted) {
-          await connection.execute(
-            `DELETE FROM TRK_SHIPMENT_TASKS WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
-            { comp: companyCode, prin: prinCode, job: jobNo },
-            { autoCommit: false }
-          );
-          for (const st of dynamicSteps) {
-            await connection.execute(
-              `INSERT INTO TRK_SHIPMENT_TASKS
-                 (TASK_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, FLOW_LEVEL, TASK_TYPE, ASSIGNED_TEAM, STATUS, DUE_AT, CREATED_BY, CREATED_DT)
-               VALUES
-                 (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :lvl, :tt, :team, :status, SYSDATE + (:sla / 24), :usr, SYSDATE)`,
-              {
-                comp: companyCode,
-                prin: prinCode,
-                job: jobNo,
-                lvl: st.step_seq,
-                tt: st.stage_code,
-                team: st.assigned_role || "ADMIN",
-                status: "IN_PROGRESS",
-                sla: st.sla_hours || 24,
-                usr: userId,
-              },
-              { autoCommit: false }
-            );
-          }
-          await connection.execute(
-            `UPDATE TRK_SHIPMENT
-                SET TOTAL_LEVELS = :tot, CURRENT_LEVEL = 1, CURRENT_STAGE = :stg
-              WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
-            { tot: dynamicSteps.length, stg: dynamicSteps[0].stage_code, comp: companyCode, prin: prinCode, job: jobNo },
-            { autoCommit: false }
-          );
-          await connection.commit();
-        }
-      }
-      await assignedJobFlow(connection, companyCode, prinCode, jobNo, dynamicSteps);
-    } catch (dynErr) {
-      throw dynErr;
-    }
+    const metadata=await connection.execute<any>(`SELECT JOB_TYPE,TRANSPORT_MODE FROM TI_JOB WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job`,{comp:companyCode,prin:prinCode,job:jobNo},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+    const job=metadata.rows?.[0];if(!job){res.status(404).json({success:false,message:'Freight job was not found.'});return;}
+    const actor=String((req as any).user?.loginid || '');
+    if(!(await checkFreightJobCreateAccess(connection,companyCode,actor,job.JOB_TYPE,job.TRANSPORT_MODE))){res.status(403).json({success:false,message:'Only a user with job creation permission or the initial stage role can initialize tracking.'});return;}
+    await initializeJobTracking(connection,companyCode,prinCode,jobNo,actor,await resolveDynamicFlowForJob(connection,companyCode,job.JOB_TYPE,job.TRANSPORT_MODE));
+    await connection.commit();
 
     res.json({
       success: true,
@@ -1260,9 +1201,7 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
     // Stage-level RBAC enforcement: allow Admins OR any user whose SEC_ROLE_MASTER role matches this stage (supports multiple members per role)
     const actorLogin = String((req as any).user?.loginid || "").toLowerCase().trim();
     if (!actorLogin) { res.status(401).json({success:false,message:'Authentication required.'}); return; }
-    const isAdminActor =
-      ["admin", "prodadmin", "qaadmin"].includes(actorLogin) ||
-      (await checkFreightSettingsAccess(connection, companyCode, actorLogin));
+    const isAdminActor = await checkFreightSettingsAccess(connection, companyCode, actorLogin);
     if (!isAdminActor && actorLogin) {
       let authorizedByRole = false;
       let assignedTeam = "";
@@ -1363,7 +1302,7 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
     await connection.execute(`INSERT INTO TRK_SHIPMENT_EVENTS
       (EVENT_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, EVENT_TYPE, ACTOR_ID, REMARK, CREATED_DT)
       VALUES (RAWTOHEX(SYS_GUID()),:comp,:prin,:job,:event,:actor,:remark,SYSDATE)`,
-      { comp: companyCode, prin: prinCode, job: jobNo, event: status === 'COMPLETED' ? 'TASK_COMPLETED' : status === 'ON_HOLD' ? 'HOLD_APPLIED' : 'HOLD_RELEASED', actor: userId, remark: `${resolvedTaskType}: ${status} ${releaseRemark || holdRemark || ''}` });
+      { comp: companyCode, prin: prinCode, job: jobNo, event: status === 'COMPLETED' ? 'TASK_COMPLETED' : status === 'ON_HOLD' ? 'HOLD_APPLIED' : lockedTask.rows?.[0]?.STATUS==='ON_HOLD' ? 'HOLD_RELEASED' : 'TASK_UPDATED', actor: userId, remark: `${resolvedTaskType}: ${status} ${releaseRemark || holdRemark || ''}` });
 
     await persistStageMetadata(connection, companyCode, prinCode, jobNo, templateType, req.body, userId || actorLogin);
 
@@ -1373,30 +1312,8 @@ export const trkTaskUpdate = async (req: Request, res: Response): Promise<void> 
     
     // Insert Meaningful, Role-Clear In-App Notification (non-blocking)
     try {
-      const nextStage = assignedFlow.find(step => step.step_seq > stage.step_seq);
-      const meta = { label: stage.title, next: nextStage ? `${nextStage.title} (${nextStage.assigned_role || 'assigned team'})` : 'Finance team' };
-
-      let notifTitle = `Milestone Update: Job ${jobNo} (${meta.label})`;
-      let notifMsg = `${meta.label} updated to ${status} by ${userId}.`;
-      let notifCat = 'STAGE_ADVANCED';
-
-      if (status === 'ON_HOLD') {
-        notifTitle = `⚠️ ${meta.label} On Hold: Job ${jobNo}`;
-        notifMsg = `Hold placed by ${userId} (${holdEntity || 'Operations'}): ${holdReason || holdRemark || 'Pending resolution'}. Action required before proceeding.`;
-        notifCat = 'HOLD_APPLIED';
-      } else if (isCompleted && status === 'COMPLETED') {
-        notifTitle = `✅ Delivery Completed: Job ${jobNo} (${meta.label})`;
-        notifMsg = `Completed by ${userId}. All operational milestones finished — Job ${jobNo} is ready for Finance billing & invoicing.`;
-        notifCat = 'STAGE_ADVANCED';
-      } else if (status === 'COMPLETED') {
-        notifTitle = `✓ ${meta.label} Completed: Job ${jobNo}`;
-        notifMsg = `Completed by ${userId}. Handed over to ${meta.next}.`;
-        notifCat = 'STAGE_ADVANCED';
-      } else if (releaseRemark) {
-        notifTitle = `🔓 ${meta.label} Hold Released: Job ${jobNo}`;
-        notifMsg = `Hold resolved by ${userId}: "${releaseRemark}". ${meta.label} is now active again.`;
-        notifCat = 'HOLD_RELEASED';
-      }
+      const notification=stageNotification(assignedFlow,resolvedTaskType,status,jobNo,userId||actorLogin,isCompleted,{holdEntity,holdReason,holdRemark,releaseRemark});
+      const notifTitle=notification.title,notifMsg=notification.message,notifCat=notification.category;
 
       await connection.execute(
         `INSERT INTO TRK_NOTIFICATIONS (NOTIFICATION_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, RECIPIENT_ID, CHANNEL, CATEGORY, TITLE, MESSAGE, IS_READ, CREATED_DT)
@@ -1731,8 +1648,14 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
+    const loginId = String((req as any).user?.loginid ?? req.body.loginid ?? req.body.user_id ?? "");
+    if(!loginId){res.status(401).json({success:false,message:"Authentication required."});return;}
+    const custScope = await resolveCustomerScope(connection,String(companyCode),loginId);
+    const scope = dashboardScope(String(companyCode),loginId,await checkFreightSettingsAccess(connection,String(companyCode),loginId),custScope);
+    const dashboardExecute: typeof connection.execute = ((sql:string,_binds:any,options:any)=>connection.execute(scope.sql+sql.replace(/\b(TRK_SHIPMENT_TASKS|TRK_SHIPMENT_EVENTS|TRK_SHIPMENT|TRK_CONTAINERS)\b/g,name=>({TRK_SHIPMENT_TASKS:'dash_tasks',TRK_SHIPMENT_EVENTS:'dash_events',TRK_SHIPMENT:'dash_shipments',TRK_CONTAINERS:'dash_containers'}[name]!)),scope.binds,options)) as any;
+
     // 1. High-level Summary Counts
-    const summaryRes = await connection.execute(
+    const summaryRes = await dashboardExecute(
       `SELECT 
          (SELECT COUNT(*) FROM TRK_SHIPMENT WHERE COMPANY_CODE = :comp AND CURRENT_STAGE != 'COMPLETED') AS ACTIVE_SHIPMENTS,
          (SELECT COUNT(*) FROM TRK_SHIPMENT WHERE COMPANY_CODE = :comp AND CURRENT_STAGE = 'COMPLETED') AS COMPLETED_SHIPMENTS,
@@ -1747,16 +1670,7 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     const summaryRow: any = (summaryRes.rows as any[])?.[0] || {};
 
     // 2. Counts By Stage & Dynamic Workflow Level
-    const approverCfgRes = await connection.execute(
-      `SELECT LAST_LEVEL FROM MS_APPROVER_LEVELS
-        WHERE COMPANY_CODE = :comp AND PROCESS IN ('TRACKER', 'FREIGHT_TRACKER') AND FLOW_CODE = 'NORM'
-        FETCH FIRST 1 ROWS ONLY`,
-      { comp: companyCode },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
-    );
-    const configuredLastLevel = Number((approverCfgRes.rows as any[])?.[0]?.LAST_LEVEL || 7);
-
-    const stageRes = await connection.execute(
+    const stageRes = await dashboardExecute(
       `SELECT CURRENT_STAGE, COUNT(*) AS CNT
          FROM TRK_SHIPMENT
         WHERE COMPANY_CODE = :comp
@@ -1776,7 +1690,7 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       if (r.CURRENT_STAGE) stageCounts[r.CURRENT_STAGE] = Number(r.CNT || 0);
     }
 
-    const activeLevelsRes = await connection.execute(
+    const activeLevelsRes = await dashboardExecute(
       `SELECT NVL(MIN(t.FLOW_LEVEL), 1) AS CURRENT_LEVEL
          FROM TRK_SHIPMENT s
          LEFT JOIN TRK_SHIPMENT_TASKS t
@@ -1790,14 +1704,14 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       { comp: companyCode },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
-    const levelCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+    const levelCounts: Record<number, number> = {};
     for (const r of (activeLevelsRes.rows as any[]) || []) {
       const lvl = Number(r.CURRENT_LEVEL || 1);
-      if (lvl >= 1 && lvl <= 7) levelCounts[lvl] = (levelCounts[lvl] || 0) + 1;
+      if (lvl >= 1) levelCounts[lvl] = (levelCounts[lvl] || 0) + 1;
     }
 
     // 3. In-Progress Task Breakdown (supports both modern and legacy task type names)
-    const taskBreakdownRes = await connection.execute(
+    const taskBreakdownRes = await dashboardExecute(
       `SELECT t.TASK_TYPE, t.STATUS, COUNT(*) AS CNT
          FROM TRK_SHIPMENT_TASKS t
          JOIN TRK_SHIPMENT s ON s.COMPANY_CODE = t.COMPANY_CODE AND s.PRIN_CODE = t.PRIN_CODE AND s.JOB_NO = t.JOB_NO
@@ -1825,8 +1739,8 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     }
 
     // 4. Active Holds Radar
-    const holdsRes = await connection.execute(
-      `SELECT t.JOB_NO, s.PRIN_CODE, s.BL_NUMBER, j.CUST_CODE, c.CUST_NAME,
+    const holdsRes = await dashboardExecute(
+      `SELECT t.JOB_NO, s.PRIN_CODE, s.BL_NUMBER, j.JOB_TYPE, j.TRANSPORT_MODE, j.CUST_CODE, c.CUST_NAME,
               t.TASK_TYPE, t.HOLD_ENTITY, t.HOLD_REASON, t.HOLD_REMARK,
               NVL(t.CREATED_DT, SYSDATE) AS HELD_AT,
               ROUND((SYSDATE - NVL(t.CREATED_DT, SYSDATE)) * 24, 1) AS HELD_HOURS
@@ -1841,7 +1755,7 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     );
 
     // 5. Container Status Pipeline
-    const cntrRes = await connection.execute(
+    const cntrRes = await dashboardExecute(
       `SELECT STATUS, COUNT(*) AS CNT
          FROM TRK_CONTAINERS
         WHERE COMPANY_CODE = :comp
@@ -1863,10 +1777,10 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     }
 
     // 6. DO Expiry Radar List (Sea shipments)
-    const doRes = await connection.execute(
+    const doRes = await dashboardExecute(
       `SELECT s.JOB_NO, s.PRIN_CODE, s.BL_NUMBER, s.DO_VALIDITY_DATE,
               ROUND(TRUNC(s.DO_VALIDITY_DATE) - TRUNC(SYSDATE)) AS DAYS_REMAINING,
-              j.VESSEL_NAME, j.PORT_CODE, j.DESTINATION_PORT, j.CUST_CODE, c.CUST_NAME
+              j.VESSEL_NAME, j.PORT_CODE, j.DESTINATION_PORT, j.JOB_TYPE, j.TRANSPORT_MODE, j.CUST_CODE, c.CUST_NAME
          FROM TRK_SHIPMENT s
          JOIN TI_JOB j ON j.COMPANY_CODE = s.COMPANY_CODE AND j.PRIN_CODE = s.PRIN_CODE AND j.JOB_NO = s.JOB_NO
          LEFT JOIN MS_CUSTOMER c ON c.COMPANY_CODE = j.COMPANY_CODE AND c.PRIN_CODE = j.PRIN_CODE AND c.CUST_CODE = j.CUST_CODE
@@ -1879,8 +1793,8 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     );
 
     // 7. Recent Live Event Stream
-    const eventsRes = await connection.execute(
-      `SELECT e.EVENT_ID, e.JOB_NO, e.EVENT_TYPE, e.STAGE_FROM, e.STAGE_TO, e.ACTOR_ID, e.REMARK, e.CREATED_DT, j.CUST_CODE
+    const eventsRes = await dashboardExecute(
+      `SELECT e.EVENT_ID, e.PRIN_CODE, e.JOB_NO, j.JOB_TYPE, j.TRANSPORT_MODE, e.EVENT_TYPE, e.STAGE_FROM, e.STAGE_TO, e.ACTOR_ID, e.REMARK, e.CREATED_DT, j.CUST_CODE
          FROM TRK_SHIPMENT_EVENTS e
          LEFT JOIN TI_JOB j ON j.COMPANY_CODE = e.COMPANY_CODE AND j.PRIN_CODE = e.PRIN_CODE AND j.JOB_NO = e.JOB_NO
         WHERE e.COMPANY_CODE = :comp
@@ -1890,8 +1804,6 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
-    const loginId = String((req as any).user?.loginid ?? req.body.loginid ?? req.body.user_id ?? "");
-    const custScope = loginId ? await resolveCustomerScope(connection, String(companyCode), loginId) : { isCustomer: false, prinCode: null, custCode: null, custName: null };
     const filterByCust = <T extends { CUST_CODE?: string | null; PRIN_CODE?: string | null }>(list: T[]) => {
       if (!custScope.isCustomer) return list;
       return custScope.custCode
@@ -1907,13 +1819,16 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
     const filteredDoRadar = filterByCust((doRes.rows as any[]) || []);
     const filteredEvents = filterByCust((eventsRes.rows as any[]) || []);
 
-    const catalog = await connection.execute<any>(`SELECT t.TASK_TYPE, MIN(t.FLOW_LEVEL) FLOW_LEVEL,
-      MAX(m.TITLE) TITLE, MAX(m.SUBTITLE) SUBTITLE,
+    const catalog = await dashboardExecute<any>(`SELECT t.TASK_TYPE, MIN(t.FLOW_LEVEL) FLOW_LEVEL,
+      CASE WHEN COUNT(DISTINCT COALESCE(snapshot.TITLE,m.TITLE,t.TASK_TYPE))=1 THEN MAX(COALESCE(snapshot.TITLE,m.TITLE,t.TASK_TYPE)) ELSE t.TASK_TYPE END TITLE,
+      MAX(COALESCE(snapshot.SUBTITLE,m.SUBTITLE)) SUBTITLE,MAX(t.FLOW_LEVEL) MAX_LEVEL,
       SUM(CASE WHEN t.STATUS!='COMPLETED' AND NOT EXISTS (SELECT 1 FROM TRK_SHIPMENT_TASKS p
         WHERE p.COMPANY_CODE=t.COMPANY_CODE AND p.PRIN_CODE=t.PRIN_CODE AND p.JOB_NO=t.JOB_NO AND p.FLOW_LEVEL<t.FLOW_LEVEL AND p.STATUS!='COMPLETED') THEN 1 ELSE 0 END) ACTIVE_COUNT
       FROM TRK_SHIPMENT_TASKS t LEFT JOIN TRK_STAGE_MASTER m ON m.COMPANY_CODE=t.COMPANY_CODE AND m.STAGE_CODE=t.TASK_TYPE
+      LEFT JOIN TRK_JOB_WORKFLOW assigned ON assigned.COMPANY_CODE=t.COMPANY_CODE AND assigned.PRIN_CODE=t.PRIN_CODE AND assigned.JOB_NO=t.JOB_NO
+      LEFT JOIN JSON_TABLE(assigned.FLOW_JSON,'$[*]' COLUMNS(STAGE_CODE VARCHAR2(40) PATH '$.stage_code',TITLE VARCHAR2(120) PATH '$.title',SUBTITLE VARCHAR2(500) PATH '$.subtitle')) snapshot ON snapshot.STAGE_CODE=t.TASK_TYPE
       WHERE t.COMPANY_CODE=:comp GROUP BY t.TASK_TYPE ORDER BY MIN(t.FLOW_LEVEL),t.TASK_TYPE`, {comp:companyCode},{outFormat:oracledb.OUT_FORMAT_OBJECT});
-    const workflowStages = (catalog.rows || []).map((row:any)=>({taskType:row.TASK_TYPE,level:Number(row.FLOW_LEVEL),label:row.TITLE || row.TASK_TYPE,subtitle:row.SUBTITLE || '',activeCount:Number(row.ACTIVE_COUNT)}));
+    const workflowStages = (catalog.rows || []).map((row:any)=>({taskType:row.TASK_TYPE,level:Number(row.FLOW_LEVEL),maxLevel:Number(row.MAX_LEVEL),label:row.TITLE || row.TASK_TYPE,subtitle:row.SUBTITLE || '',activeCount:Number(row.ACTIVE_COUNT)}));
 
     res.json({
       success: true,
@@ -1929,7 +1844,7 @@ export const trkDashboard = async (req: Request, res: Response): Promise<void> =
             : Number(summaryRow.DO_EXPIRING_COUNT || 0),
         },
         workflowStages,
-        lastLevel: workflowStages.length,
+        lastLevel: Math.max(0,...workflowStages.map(stage=>stage.maxLevel)),
         levelCounts,
         stageCounts,
         taskPipeline,
@@ -2875,27 +2790,9 @@ export const trkSmartJobCreate = async (req: Request, res: Response): Promise<vo
       }
     }
 
-    // Step 4: Kickstart Dynamic Operational Tracking via PROC_TRK_SHIPMENT_INIT
-    await connection.execute(
-      `BEGIN
-         PROC_TRK_SHIPMENT_INIT(
-           :p_company_code,
-           :p_prin_code,
-           :p_job_no,
-           :p_user_id
-         );
-       END;`,
-      {
-        p_company_code: companyCode,
-        p_prin_code: prinCode,
-        p_job_no: generatedJobNo,
-        p_user_id: userId,
-      },
-      { autoCommit: true }
-    );
-
     const assignedSteps = jobFlag === 'C' ? [] : await resolveDynamicFlowForJob(connection,companyCode,jobType,transportMode);
-    await initializeConfiguredTasks(connection,companyCode,prinCode,generatedJobNo,userId || "SYSTEM",assignedSteps);
+    await initializeJobTracking(connection,companyCode,prinCode,generatedJobNo,userId || "SYSTEM",assignedSteps);
+    await connection.commit();
 
     res.json({
       success: true,
@@ -3581,14 +3478,9 @@ export const trkCustomerCreateShipment = async (req: Request, res: Response): Pr
       );
     }
 
-    await connection.execute(
-      `BEGIN PROC_TRK_SHIPMENT_INIT(:p_company_code, :p_prin_code, :p_job_no, :p_user_id); END;`,
-      { p_company_code: companyCode, p_prin_code: prinCode, p_job_no: generatedJobNo, p_user_id: loginId },
-      { autoCommit: true }
-    );
-
-    await initializeConfiguredTasks(connection,companyCode,prinCode,generatedJobNo,loginId,
+    await initializeJobTracking(connection,companyCode,prinCode,generatedJobNo,loginId,
       await resolveDynamicFlowForJob(connection,companyCode,jobType,transportMode));
+    await connection.commit();
 
     if (isReefer === "Y" || pullOutDate) {
       await connection.execute(

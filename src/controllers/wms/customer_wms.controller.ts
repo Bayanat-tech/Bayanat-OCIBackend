@@ -4,6 +4,7 @@ import { IUser } from "../../interfaces/user.interface";
 import constants from "../../helpers/constants";
 import { CustomerService } from "../../services/WMS/customer.service";
 import { customerSchemaWms } from "../../validation/wms/gm.validation";
+import { ensureGlAccount } from "../../services/finance/autoAccountTree.service";
 
 export class CustomerMasterController {
   
@@ -25,8 +26,17 @@ export class CustomerMasterController {
         return;
       }
 
+      const resolvedCustAcref = await ensureGlAccount({
+        companyCode: req.body.company_code,
+        role: "CUSTOMER",
+        name: req.body.cust_name || req.body.cust_code || "Customer",
+        preferredAcCode: req.body.cust_acref,
+        actor: user?.loginid,
+      });
+
       const result = await CustomerService.createCustomer({
         ...req.body,
+        cust_acref: resolvedCustAcref || req.body.cust_acref,
       });
 
       res.status(constants.STATUS_CODES.OK).json({
