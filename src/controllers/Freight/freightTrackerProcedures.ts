@@ -1,3 +1,4 @@
+import { companyDocuments, validateCompanyDocuments, jobDocumentAllowed } from "../../services/Freight/freightDocumentMaster";
 import { Request, Response } from "express";
 import oracledb from "oracledb";
 import TenantManager from "../../../src/database/TenantManager";
@@ -798,6 +799,9 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         job_type: jobType,
         transport_mode: transportMode,
         stage_docs_config: stageDocsConfig,
+        document_catalog: await companyDocuments(connection,companyCode),
+        document_names: Object.assign({},...dynamicSteps.map(step=>step.document_names||{})),
+        exact_documents: dynamicSteps.length>0 && dynamicSteps.every(step=>step.exact_documents),
         last_level: lastLevel,
         totalConfiguredLevels: activeTabs.length,
         isCfs: effectiveFlowCode === "CFS_TRANSFER",
@@ -806,8 +810,8 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         user_assigned_stage: userAssignedStage,
         customer_code: customerScope.custCode,
         customer_name: customerScope.custName,
-        allowed_workspace_tabs: allowedWorkspaceTabs,
-        read_only_workspace_tabs: readOnlyWorkspaceTabs,
+        allowed_workspace_tabs: allowedWorkspaceTabs.filter(tab=>tab!=="documents"),
+        read_only_workspace_tabs: readOnlyWorkspaceTabs.filter(tab=>tab!=="documents"),
         default_workspace_tab: defaultWorkspaceTab,
         allowed_dashboard_tabs: allowedDashboardTabs,
         default_dashboard_tab: defaultDashboardTab,
@@ -2828,7 +2832,7 @@ export const trkSmartJobCreate = async (req: Request, res: Response): Promise<vo
     if (file && file.buffer) {
       try {
         const originalName = file.originalname || "Smart_Document.pdf";
-        const fileLocn = `uploads/freight_smart_docs/${generatedJobNo}_${Date.now()}_${originalName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const fileLocn = await uploadPdfBufferToOci(file.buffer,generatedJobNo,originalName);
 
         // Save into ACCOUNTS_FILES
         await connection.execute(
@@ -2865,31 +2869,7 @@ export const trkSmartJobCreate = async (req: Request, res: Response): Promise<vo
           { autoCommit: true }
         );
 
-        // Synchronize into TF_JOB_DOCUMENTS
-        await connection.execute(
-          `MERGE INTO TF_JOB_DOCUMENTS dst
-           USING (
-             SELECT :comp AS COMPANY_CODE, :prin AS PRIN_CODE, :job AS JOB_NO, 'DOC01' AS DOC_NR FROM DUAL
-           ) src
-           ON (dst.COMPANY_CODE = src.COMPANY_CODE AND dst.PRIN_CODE = src.PRIN_CODE AND dst.JOB_NO = src.JOB_NO)
-           WHEN MATCHED THEN
-             UPDATE SET dst.COLLECTED = 'Y',
-                        dst.DOC_PATH = :locn,
-                        dst.DOC_RECEIVED_DT = SYSDATE,
-                        dst.DOC_RECEIVED_BY = :usr,
-                        dst.USER_DT = SYSDATE
-           WHEN NOT MATCHED THEN
-             INSERT (COMPANY_CODE, PRIN_CODE, JOB_NO, DOC_NR, DOCUMENT_TYPE, COLLECTED, DOC_PATH, DOC_RECEIVED_DT, DOC_RECEIVED_BY, MANDATORY, USER_ID, USER_DT)
-             VALUES (:comp, :prin, :job, 'DOC01', 'Source Document', 'Y', :locn, SYSDATE, :usr, 'Y', :usr, SYSDATE)`,
-          {
-            comp: companyCode,
-            prin: prinCode,
-            job: generatedJobNo,
-            locn: fileLocn,
-            usr: userId,
-          },
-          { autoCommit: true }
-        );
+        // Source bundles stay under JOB attachments; they do not satisfy a typed stage document.
       } catch (docErr) {
         console.warn("Could not attach source document automatically:", docErr);
       }
@@ -3094,6 +3074,11 @@ export const trkPdfBundleSplit = async (req: Request, res: Response): Promise<vo
       return;
     }
 
+    for(const item of splits){
+      const code=String(item.doc_nr||'').trim().toUpperCase();
+      if(!(await jobDocumentAllowed(connection,companyCode,prinCode,jobNo,code))){res.status(400).json({success:false,message:'Every split must use a document from this company or the assigned job workflow.'});return;}
+      item.doc_nr=code;
+    }
     const sourcePdf = await PDFDocument.load(file.buffer, { ignoreEncryption: true });
     const totalPages = sourcePdf.getPageCount();
     const createdDocs: any[] = [];
@@ -3258,13 +3243,14 @@ async function validateStageCompletion(connection: Connection, company: string, 
   const template = formTemplate(stage.form_template);
   const dry = (body.is_dry ?? header.IS_DRY ?? 'Y') === 'Y';
   const exempt = (body.permit_not_required ?? header.PERMIT_NOT_REQUIRED) === 'Y';
-  const docs = requiredDocuments(stage.doc_codes, dry, exempt, containers.length);
+  const docs = stage.exact_documents ? stage.doc_codes : requiredDocuments(stage.doc_codes, dry, exempt, containers.length);
   for (const code of docs) {
-    const aliases = getDocAliases(code);
+    const aliases = stage.exact_documents ? [code] : getDocAliases(code);
     const aliasesBinds = Object.fromEntries(aliases.map((alias, i) => [`a${i}`, alias]));
     const attachment = await connection.execute<any>(`SELECT COUNT(*) CNT FROM FRT_ATTACHMENTS
       WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job AND NVL(ACTIVE_FLAG,'Y')='Y' AND UPPER(TRIM(DOC_NR)) IN (${aliases.map((_, i) => `:a${i}`).join(',')})`, { ...binds, ...aliasesBinds }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
     if (Number(attachment.rows?.[0]?.CNT || 0) > 0) continue;
+    if(stage.exact_documents) return `Required document missing: ${stage.document_names?.[code] || code}.`;
     const { whereClause, extraBinds } = buildDocMatchClause(code);
     const checklist = await connection.execute<any>(`SELECT COUNT(*) CNT FROM TF_JOB_DOCUMENTS WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job AND COLLECTED='Y' AND ${whereClause}`, { ...binds, ...extraBinds }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
     if (!Number(checklist.rows?.[0]?.CNT || 0)) return `Required document missing: ${code}.`;
@@ -3687,6 +3673,9 @@ export const trkStageDocsConfigSave = async (req: Request, res: Response): Promi
       return;
     }
 
+    for(const codes of Object.values(rules)){
+      if(!(await validateCompanyDocuments(connection,companyCode,codes))){res.status(400).json({success:false,message:"Select active company document numbers."});return;}
+    }
     await ensureStageDocConfigTable(connection);
 
     await freezeCompanyJobFlows(connection, companyCode);
@@ -3698,7 +3687,7 @@ export const trkStageDocsConfigSave = async (req: Request, res: Response): Promi
         ? rawCodes.map((c) => String(c || "").toUpperCase().trim()).filter(Boolean)
         : [];
       const docCodesStr = codes.join(",");
-      await connection.execute(`UPDATE TRK_FLOW_STAGES SET DOC_CODES=:docs WHERE COMPANY_CODE=:comp AND JOB_TYPE=:jt AND TRANSPORT_MODE=:tm AND STAGE_CODE=:task`,
+      await connection.execute(`UPDATE TRK_FLOW_STAGES SET DOC_CODES=:docs,DOC_MATCH_MODE='EXACT' WHERE COMPANY_CODE=:comp AND JOB_TYPE=:jt AND TRANSPORT_MODE=:tm AND STAGE_CODE=:task`,
         { docs: docCodesStr, comp: companyCode, jt: jobType, tm: transportMode, task: taskType });
 
 

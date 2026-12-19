@@ -99,6 +99,8 @@ import {
   trkCustomerJobInvoices,
 } from "../../controllers/Freight/freightTrackerProcedures";
 import {
+  wfDocumentsList,
+  wfDocumentSave,
   wfRolesList,
   wfRoleSave,
   wfRoleDelete,
@@ -262,6 +264,8 @@ router.post("/tracker/masters/roles/save", wfRoleSave);
 router.post("/tracker/masters/roles/delete", wfRoleDelete);
 router.post("/tracker/masters/user-roles/list", wfUserRolesList);
 router.post("/tracker/masters/user-roles/save", wfUserRolesSave);
+router.post("/tracker/masters/documents/list", wfDocumentsList);
+router.post("/tracker/masters/documents/save", wfDocumentSave);
 router.post("/tracker/masters/stages/list", wfStagesList);
 router.post("/tracker/masters/stages/save", wfStageSave);
 router.post("/tracker/masters/stages/delete", wfStageDelete);

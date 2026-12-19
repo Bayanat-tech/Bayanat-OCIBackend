@@ -16,3 +16,4 @@ dockerfile
 /artifacts/freight-migration/
 /artifacts/freight-live/
 /artifacts/registration-verification/
+src/database/sql/09_FREIGHT_COMPLETE_INSTALL.sql

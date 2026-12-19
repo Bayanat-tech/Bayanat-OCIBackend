@@ -53,37 +53,14 @@ export const frtJobDocSave = async (req: Request, res: Response): Promise<void> 
       { autoCommit: true }
     );
 
-    // Persist DOC_DESC / DOCUMENT_TYPE and auto-upsert custom documents into MS_DOCUMENTS
-    // so Init from Master on future jobs includes newly added documents + descriptions
+    // Job-level metadata never edits the company document master.
     const comp = bodyValue(req, "company_code");
     const prin = bodyValue(req, "prin_code");
     const job = bodyValue(req, "job_no");
-    const userId = bodyValue(req, "user_id") || "SYSTEM";
-    let jobType = "IMP";
-    let transportMode = "S";
-    if (comp && prin && job) {
-      try {
-        const jobMeta = await connection.execute(
-          `SELECT NVL(JOB_TYPE, 'IMP') AS JOB_TYPE, NVL(TRANSPORT_MODE, 'S') AS TRANSPORT_MODE
-             FROM TI_JOB
-            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job AND ROWNUM = 1`,
-          { comp, prin, job },
-          { outFormat: oracledb.OUT_FORMAT_OBJECT }
-        );
-        const jm = (jobMeta.rows as any[])?.[0];
-        if (jm) {
-          jobType = String(jm.JOB_TYPE || "IMP").trim();
-          transportMode = String(jm.TRANSPORT_MODE || "S").trim();
-        }
-      } catch {
-        // Non-blocking fallback
-      }
-    }
 
     for (const d of docs) {
       const dNr = stringValue(d.doc_nr ?? d.DOC_NR)?.slice(0, 5);
       const dDesc = stringValue(d.doc_desc ?? d.DOC_DESC ?? d.document_type ?? d.DOCUMENT_TYPE)?.slice(0, 100);
-      const dMand = stringValue(d.mandatory ?? d.MANDATORY) === "Y" ? "Y" : "N";
       if (comp && prin && job && dNr && dDesc) {
         await connection.execute(
           `UPDATE TF_JOB_DOCUMENTS
@@ -93,27 +70,7 @@ export const frtJobDocSave = async (req: Request, res: Response): Promise<void> 
           { autoCommit: true }
         ).catch(() => {});
 
-        await connection.execute(
-          `MERGE INTO MS_DOCUMENTS m
-           USING (SELECT TRIM(:dnr) AS DOC_NR FROM DUAL) src
-              ON (TRIM(UPPER(m.DOC_NR)) = TRIM(UPPER(src.DOC_NR)))
-            WHEN MATCHED THEN
-              UPDATE SET m.DOC_DESC = NVL(:doc_desc, m.DOC_DESC)
-            WHEN NOT MATCHED THEN
-              INSERT (DOC_NR, DOC_DESC, JOB_TYPE, TRANSPORT_MODE, MANDATORY, USER_DT, USER_ID)
-              VALUES (TRIM(:dnr), :doc_desc, :job_type, :t_mode, :mand, SYSDATE, :usr)`,
-          {
-            dnr: dNr,
-            doc_desc: dDesc,
-            job_type: jobType,
-            t_mode: transportMode,
-            mand: dMand,
-            usr: userId,
-          },
-          { autoCommit: true }
-        ).catch((err) => {
-          console.warn("[frtJobDocSave] MS_DOCUMENTS merge warning:", err?.message || err);
-        });
+
       }
     }
 
