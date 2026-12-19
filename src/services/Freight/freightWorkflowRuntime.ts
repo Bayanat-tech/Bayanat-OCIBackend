@@ -56,6 +56,7 @@ export async function assignedJobFlow(connection: oracledb.Connection, company: 
     const match = configured.find(step => formTemplate(step.stage_code) === formTemplate(task.TASK_TYPE));
     return { step_seq: index + 1, stage_code: task.TASK_TYPE, title: match?.title || task.TASK_TYPE,
       subtitle: match?.subtitle || '', icon: match?.icon || 'FileText', form_template: match?.form_template || formTemplate(task.TASK_TYPE),
+      document_names: match?.document_names, exact_documents: match?.exact_documents,
       assigned_role: task.ASSIGNED_TEAM, required_fields: match?.required_fields ?? requiredFieldsForTemplate(match?.form_template || task.TASK_TYPE), doc_codes: match?.doc_codes || defaultDocuments(task.TASK_TYPE), sla_hours: match?.sla_hours || 24 };
   });
   const json = JSON.stringify(steps);

@@ -1,3 +1,4 @@
+import {jobDocumentAllowed} from "../../services/Freight/freightDocumentMaster";
 import { Request, Response } from "express";
 import oracledb from "oracledb";
 import TenantManager from "../../../src/database/TenantManager";
@@ -50,6 +51,20 @@ export function getDocAliases(docNr: string): string[] {
   return DOC_ALIAS_MAP[norm] || [norm];
 }
 
+async function assignedDocumentFlow(c:Connection,comp:string,prin:string,job:string):Promise<any[]>{
+ const result=await c.execute<any>(`SELECT FLOW_JSON FROM TRK_JOB_WORKFLOW WHERE COMPANY_CODE=:comp AND PRIN_CODE=:prin AND JOB_NO=:job`,{comp,prin,job},{outFormat:oracledb.OUT_FORMAT_OBJECT,fetchInfo:{FLOW_JSON:{type:oracledb.STRING}}});
+ return result.rows?.[0] ? JSON.parse(result.rows[0].FLOW_JSON) : [];
+}
+async function exactJobDocuments(c:Connection,comp:string,prin:string,job:string):Promise<boolean>{
+ const steps=await assignedDocumentFlow(c,comp,prin,job);
+ if(steps.length)return steps.every(step=>step.exact_documents);
+ // Before initialization, use the same company/movement precedence as the flow resolver.
+ const configured=await c.execute<any>(`SELECT f.DOC_MATCH_MODE FROM TRK_FLOW_STAGES f JOIN TI_JOB j ON j.COMPANY_CODE=f.COMPANY_CODE
+  WHERE j.COMPANY_CODE=:comp AND j.PRIN_CODE=:prin AND j.JOB_NO=:job AND NVL(f.IS_ACTIVE,'Y')='Y'
+  AND f.JOB_TYPE IN(j.JOB_TYPE,'ALL') AND f.TRANSPORT_MODE IN(CASE WHEN j.TRANSPORT_MODE='L' THEN 'R' ELSE j.TRANSPORT_MODE END,'ALL')
+  ORDER BY CASE WHEN f.JOB_TYPE=j.JOB_TYPE THEN 0 ELSE 2 END + CASE WHEN f.TRANSPORT_MODE='ALL' THEN 1 ELSE 0 END,f.STEP_SEQ FETCH FIRST 1 ROWS ONLY`,{comp,prin,job},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+ return configured.rows?.[0]?.DOC_MATCH_MODE==='EXACT';
+}
 export const frtAttachmentList = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
     const companyCode = bodyValue(req, "company_code");
@@ -81,7 +96,7 @@ export const frtAttachmentList = async (req: Request, res: Response): Promise<vo
 
     // Document-scoped list across aliases (e.g. 'PL' <-> '00001' / '00017')
     if (String(context || "").toUpperCase() === "DOC" && docNr) {
-      const aliases = getDocAliases(String(docNr));
+      const aliases = await exactJobDocuments(connection,String(companyCode),String(prinCode),String(jobNo)) ? [String(docNr).trim().toUpperCase()] : getDocAliases(String(docNr));
       const inSql = aliases.map((_, idx) => `:a${idx}`).join(", ");
       const binds: Record<string, any> = { comp: companyCode, prin: prinCode, job: jobNo };
       aliases.forEach((a, idx) => { binds[`a${idx}`] = a; });
@@ -249,7 +264,8 @@ export const frtAccountAttachmentDelete = async (req: Request, res: Response): P
   });
 };
 
-export function buildDocMatchClause(docNr: string, docType?: string) {
+export function buildDocMatchClause(docNr: string, docType?: string, exact=false) {
+  if(exact)return {whereClause:"UPPER(TRIM(DOC_NR))=:exactDoc",extraBinds:{exactDoc:docNr.trim().toUpperCase()}};
   const semanticMap: Record<string, string[]> = {
     CI: ["COMMERCIAL INVOICE"],
     "DOC-01": ["COMMERCIAL INVOICE"],
@@ -305,7 +321,7 @@ export function buildDocMatchClause(docNr: string, docType?: string) {
     OR ${typeLikeSql}
     OR EXISTS (
       SELECT 1 FROM MS_DOCUMENTS m
-       WHERE TRIM(UPPER(m.DOC_NR)) = TRIM(UPPER(TF_JOB_DOCUMENTS.DOC_NR))
+       WHERE m.COMPANY_CODE=TF_JOB_DOCUMENTS.COMPANY_CODE AND TRIM(UPPER(m.DOC_NR)) = TRIM(UPPER(TF_JOB_DOCUMENTS.DOC_NR))
          AND (${masterLikeSql})
     )
   )`;
@@ -329,7 +345,14 @@ export async function syncAttachmentToJobDocuments(
   const { companyCode, prinCode, jobNo, docNr, docType, fileUrl, userId, mode = "UPLOAD" } = params;
   if (!companyCode || !prinCode || !jobNo || !fileUrl || !docNr) return;
 
-  const { whereClause, extraBinds } = buildDocMatchClause(docNr, docType);
+  const exact=await exactJobDocuments(connection,companyCode,prinCode,jobNo);
+  if(exact){
+    await connection.execute(`MERGE INTO TF_JOB_DOCUMENTS d USING(SELECT :comp COMPANY_CODE,:prin PRIN_CODE,:job JOB_NO,:code DOC_NR FROM DUAL)s
+    ON(d.COMPANY_CODE=s.COMPANY_CODE AND d.PRIN_CODE=s.PRIN_CODE AND d.JOB_NO=s.JOB_NO AND d.DOC_NR=s.DOC_NR)
+    WHEN NOT MATCHED THEN INSERT(COMPANY_CODE,PRIN_CODE,JOB_NO,DOC_NR,COLLECTED,DOCUMENT_TYPE)
+    VALUES(:comp,:prin,:job,:code,'N',SUBSTR(:description,1,50))`,{comp:companyCode,prin:prinCode,job:jobNo,code:docNr,description:docType||docNr});
+  }
+  const { whereClause, extraBinds } = buildDocMatchClause(docNr, docType,exact);
 
   await connection.execute(
     `UPDATE TF_JOB_DOCUMENTS
@@ -360,6 +383,13 @@ export async function syncAttachmentToJobDocuments(
 export const frtAttachmentSave = async (req: Request, res: Response): Promise<void> => {
   await withConnection(res, async (connection) => {
     const file = req.body.file ?? req.body;
+    if(String(file.context ?? file.CONTEXT ?? req.body.context).toUpperCase()==='DOC'){
+      const comp=String(file.company_code ?? file.COMPANY_CODE ?? req.body.company_code ?? '');
+      const prin=String(file.prin_code ?? file.PRIN_CODE ?? req.body.prin_code ?? '');
+      const job=String(file.job_no ?? file.JOB_NO ?? req.body.job_no ?? '');
+      const code=String(file.doc_nr ?? file.DOC_NR ?? req.body.doc_nr ?? '').trim().toUpperCase();
+      if(!(await jobDocumentAllowed(connection,comp,prin,job,code))){res.status(400).json({success:false,message:'Select an active company document or a document assigned to this job.'});return;}
+    }
     const result = await connection.execute(
       `BEGIN
          PROC_FRT_ATTACHMENT_SAVE(
@@ -502,13 +532,14 @@ async function assertAttachmentOwnerOrAdmin(
       CCRO: ["CCRO"], "DOC-08": ["CCRO"],
       DCR: ["DC_OFFLOAD", "DC"], DN: ["DC_OFFLOAD", "DC"], "DOC-09": ["DC_OFFLOAD", "DC"],
     };
-    const targetStages = docStageMap[docNrUpper] || [];
+    const snapshot=await assignedDocumentFlow(connection,comp,String(params.prinCode||""),String(params.jobNo||""));
+    const targetStages = snapshot.length ? snapshot.filter(step=>(step.doc_codes||[]).includes(docNrUpper)).map(step=>step.stage_code) : docStageMap[docNrUpper] || [];
     const matchedTask = ((tasksRes.rows as any[]) || []).find((t) =>
-      targetStages.includes(String(t.TASK_TYPE || "").toUpperCase().trim())
+      targetStages.includes(String(t.TASK_TYPE || "").toUpperCase().trim()) && actorRoles.includes(String(t.ASSIGNED_TEAM || "").trim().toUpperCase())
     );
     const assignedTeam = String(matchedTask?.ASSIGNED_TEAM || "").toUpperCase().trim();
     const sharesStageRole = Boolean(
-      assignedTeam && actorRoles.some((ar) => ar === assignedTeam || ar.includes(assignedTeam) || assignedTeam.includes(ar))
+      assignedTeam && actorRoles.some((ar) => ar === assignedTeam)
     );
 
     if (!sharesStageRole) {
@@ -519,7 +550,7 @@ async function assertAttachmentOwnerOrAdmin(
       return false;
     }
   } catch {
-    // Non-blocking fallback
+    res.status(503).json({success:false,message:"Could not verify attachment permissions. Try again."});return false;
   }
   return true;
 }
@@ -605,7 +636,7 @@ export const frtAttachmentDelete = async (req: Request, res: Response): Promise<
     // If no attachments remain across any alias of this document code, reset TF_JOB_DOCUMENTS.COLLECTED = 'N'
     if (companyCode && prinCode && jobNo && docNr) {
       try {
-        const aliases = getDocAliases(String(docNr));
+        const aliases = await exactJobDocuments(connection,String(companyCode),String(prinCode),String(jobNo)) ? [String(docNr).trim().toUpperCase()] : getDocAliases(String(docNr));
         const inSql = aliases.map((_, idx) => `:a${idx}`).join(", ");
         const remBinds: Record<string, any> = { comp: companyCode, prin: prinCode, job: jobNo };
         aliases.forEach((a, idx) => { remBinds[`a${idx}`] = a; });
@@ -623,7 +654,7 @@ export const frtAttachmentDelete = async (req: Request, res: Response): Promise<
         );
         const cnt = Number((remRes.rows as any[])?.[0]?.CNT ?? 0);
         if (cnt === 0) {
-          const { whereClause, extraBinds } = buildDocMatchClause(String(docNr));
+          const { whereClause, extraBinds } = buildDocMatchClause(String(docNr),undefined,await exactJobDocuments(connection,String(companyCode),String(prinCode),String(jobNo)));
           await connection.execute(
             `UPDATE TF_JOB_DOCUMENTS
                 SET COLLECTED = 'N',

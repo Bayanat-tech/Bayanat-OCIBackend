@@ -1,3 +1,4 @@
+import { companyDocuments, validateCompanyDocuments } from "../../services/Freight/freightDocumentMaster";
 import { Request, Response } from "express";
 import oracledb from "oracledb";
 import TenantManager from "../../../src/database/TenantManager";
@@ -160,6 +161,8 @@ export interface DynamicFlowStep {
   form_template: string;
   assigned_role: string | null;
   doc_codes: string[];
+  document_names?: Record<string,string>;
+  exact_documents?: boolean;
   required_fields?: string[];
   sla_hours: number;
 }
@@ -185,7 +188,7 @@ export async function resolveDynamicFlowForJob(
 
     for (const [cJt, cTm] of candidates) {
       const q = await connection.execute(
-        `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.REQUIRED_FIELDS, f.SLA_HOURS,
+        `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.DOC_MATCH_MODE, f.REQUIRED_FIELDS, f.SLA_HOURS,
                 NVL(s.TITLE, f.STAGE_CODE) AS TITLE,
                 s.SUBTITLE,
                 NVL(s.ICON, 'FileText') AS ICON,
@@ -204,7 +207,10 @@ export async function resolveDynamicFlowForJob(
       );
       const rows = (q.rows as any[]) || [];
       if (rows.length > 0) {
+        const documents = await companyDocuments(connection, companyCode);
+        const documentNames = Object.fromEntries(documents.map(d=>[d.DOC_NR,d.DOC_DESC]));
         return rows.map((r) => ({
+          document_names: documentNames, exact_documents: r.DOC_MATCH_MODE === "EXACT",
           step_seq: Number(r.STEP_SEQ),
           stage_code: String(r.STAGE_CODE || "").toUpperCase().trim(),
           title: String(r.TITLE || r.STAGE_CODE || ""),
@@ -556,7 +562,7 @@ export const wfFlowGet = async (req: Request, res: Response): Promise<void> => {
     await seedDefaultStagesIfEmpty(connection, companyCode);
 
     const q = await connection.execute(
-      `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.REQUIRED_FIELDS, f.SLA_HOURS,
+      `SELECT f.STEP_SEQ, f.STAGE_CODE, f.ASSIGNED_ROLE, f.DOC_CODES, f.DOC_MATCH_MODE, f.REQUIRED_FIELDS, f.SLA_HOURS,
               NVL(s.TITLE, f.STAGE_CODE) AS TITLE, s.SUBTITLE, NVL(s.FORM_TEMPLATE, 'GENERIC') AS FORM_TEMPLATE
          FROM TRK_FLOW_STAGES f
          LEFT JOIN TRK_STAGE_MASTER s
@@ -621,6 +627,9 @@ export const wfFlowSave = async (req: Request, res: Response): Promise<void> => 
       res.status(400).json({ success: false, message: 'Use unique stage codes, assign a role to every stage and supply a positive SLA.' }); return;
     }
     for (const step of steps) {
+      if (!(await validateCompanyDocuments(connection,companyCode,step.doc_codes || []))) {
+        res.status(400).json({success:false,message:'Select unique active documents belonging to this company (document numbers up to 5 characters).'}); return;
+      }
       const known = await connection.execute(`SELECT STAGE_CODE, FORM_TEMPLATE FROM TRK_STAGE_MASTER WHERE COMPANY_CODE=:comp AND STAGE_CODE=:stage AND NVL(IS_ACTIVE,'Y')='Y'`,
         { comp: companyCode, stage: String(step.stage_code).trim().toUpperCase() }, {outFormat:oracledb.OUT_FORMAT_OBJECT});
       const role = await connection.execute(`SELECT ROLE_ID FROM SEC_ROLE_MASTER WHERE COMPANY_CODE=:comp AND (UPPER(TRIM(ROLE_DESC))=UPPER(TRIM(:role)) OR TO_CHAR(ROLE_ID)=:role)`,
@@ -659,8 +668,8 @@ export const wfFlowSave = async (req: Request, res: Response): Promise<void> => 
       if (!stageCode) continue;
 
       await connection.execute(
-        `INSERT INTO TRK_FLOW_STAGES (COMPANY_CODE, JOB_TYPE, TRANSPORT_MODE, STEP_SEQ, STAGE_CODE, ASSIGNED_ROLE, DOC_CODES, REQUIRED_FIELDS, SLA_HOURS, IS_ACTIVE, UPDATED_BY, UPDATED_DT)
-         VALUES (:comp, :jt, :tm, :seq, :sc, :role, :docs, :fields, :sla, 'Y', :usr, SYSDATE)`,
+        `INSERT INTO TRK_FLOW_STAGES (COMPANY_CODE, JOB_TYPE, TRANSPORT_MODE, STEP_SEQ, STAGE_CODE, ASSIGNED_ROLE, DOC_CODES, REQUIRED_FIELDS, DOC_MATCH_MODE, SLA_HOURS, IS_ACTIVE, UPDATED_BY, UPDATED_DT)
+         VALUES (:comp, :jt, :tm, :seq, :sc, :role, :docs, :fields, 'EXACT', :sla, 'Y', :usr, SYSDATE)`,
         {
           comp: companyCode,
           jt: jobType,
@@ -747,3 +756,44 @@ async function workflowRoleInUse(connection: Connection, company: string, roleId
     {comp:company,description,rid:String(roleId)},{outFormat:oracledb.OUT_FORMAT_OBJECT});
   return Number(q.rows?.[0]?.CNT || 0)>0;
 }
+
+// Company document master uses the same administration boundary as stages/roles.
+export const wfDocumentsList = async(req:Request,res:Response):Promise<void> => {
+ await withConn(res,async c=>{
+  const company=val(req.body.company_code ?? (req as any).user?.company_code)||'';
+  if(!company || !(await requireSettingsAdmin(req,res,c,company)))return;
+  const documents=await companyDocuments(c,company);await c.commit();
+  res.json({success:true,data:documents});
+ });
+};
+export const wfDocumentSave = async(req:Request,res:Response):Promise<void> => {
+ await withConn(res,async c=>{
+  const company=val(req.body.company_code ?? (req as any).user?.company_code)||'';
+  const actor=company && await requireSettingsAdmin(req,res,c,company);if(!actor)return;
+  const creating=req.body.create===true;
+  const code=String(req.body.doc_nr||'').trim().toUpperCase(),description=String(req.body.doc_desc||'').trim();
+  if(!description||Buffer.byteLength(description,'utf8')>250){res.status(400).json({success:false,message:'Description is required (maximum 250 bytes).'});return;}
+  if(creating && code){res.status(400).json({success:false,message:'Document numbers are generated automatically. Do not supply a document number when creating.'});return;}
+  if(!creating && !/^[A-Z0-9_-]{1,5}$/.test(code)){res.status(400).json({success:false,message:'Select an existing document to update.'});return;}
+  await companyDocuments(c,company);
+  if(creating){
+    const inserted=await c.execute(`INSERT INTO MS_DOCUMENTS(COMPANY_CODE,DOC_DESC,JOB_TYPE,TRANSPORT_MODE,IS_ACTIVE,USER_ID,USER_DT)
+      VALUES(:comp,:description,'ALL','*','Y',:actor,SYSDATE) RETURNING DOC_NR INTO :generated`,
+      {comp:company,description,actor,generated:{dir:oracledb.BIND_OUT,type:oracledb.STRING,maxSize:5}});
+    const generated=(inserted.outBinds as any)?.generated?.[0];
+    if(!generated)throw new Error('Automatic document number was not generated. Apply 08_AUTO_FREIGHT_DOCUMENT_NUMBERS.sql.');
+    await c.commit();res.json({success:true,message:`Document ${generated} created.`,data:{doc_nr:generated}});return;
+  }
+  const exists=await c.execute(`SELECT DOC_NR FROM MS_DOCUMENTS WHERE COMPANY_CODE=:comp AND DOC_NR=:code`,{comp:company,code});
+  if(!exists.rows?.length){res.status(404).json({success:false,message:'Document was not found in this company.'});return;}
+  const active=req.body.is_active==='N'?'N':'Y';
+  if(active==='N'){
+   const used=await c.execute(`SELECT 1 FROM TRK_FLOW_STAGES WHERE COMPANY_CODE=:comp AND NVL(IS_ACTIVE,'Y')='Y' AND INSTR(','||DOC_CODES||',',','||:code||',')>0`,{comp:company,code});
+   if(used.rows?.length){res.status(409).json({success:false,message:'Remove this document from saved stage flows before deactivating it. Existing jobs keep their documents.'});return;}
+  }
+  await freezeCompanyJobFlows(c,company);
+  await c.execute(`UPDATE MS_DOCUMENTS SET DOC_DESC=:description,IS_ACTIVE=:active,USER_ID=:actor,USER_DT=SYSDATE
+    WHERE COMPANY_CODE=:comp AND DOC_NR=:code`,{comp:company,code,description,active,actor});
+  await c.commit();res.json({success:true,message:'Company document saved.'});
+ });
+};
