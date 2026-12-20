@@ -108,6 +108,7 @@ import {
   wfUserRolesList,
   wfUserRolesSave,
   wfStagesList,
+  wfRestoreDefaultStages,
   wfStageSave,
   wfStageDelete,
   wfFlowGet,
@@ -269,6 +270,7 @@ router.post("/tracker/masters/user-roles/save", wfUserRolesSave);
 router.post("/tracker/masters/documents/list", wfDocumentsList);
 router.post("/tracker/masters/documents/save", wfDocumentSave);
 router.post("/tracker/masters/stages/list", wfStagesList);
+router.post("/tracker/masters/stages/restore-defaults",wfRestoreDefaultStages);
 router.post("/tracker/masters/stages/save", wfStageSave);
 router.post("/tracker/masters/stages/delete", wfStageDelete);
 router.post("/tracker/masters/flow/get", wfFlowGet);
