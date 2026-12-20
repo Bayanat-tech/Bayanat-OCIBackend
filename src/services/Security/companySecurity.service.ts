@@ -41,11 +41,14 @@ export class CompanySecurityService {
     if(serials.some(n=>!Number.isSafeInteger(n)||n<=0||n>=90001))throw new PlatformError('Select valid screens');
     await this.targetUser(actor,input.loginid);
     const policy=await this.capability(actor,['access_assign_user'],remove?'SDELETE':'SSAVE');
+    if(input.preserve_operations!==undefined && typeof input.preserve_operations!=='boolean')throw new PlatformError('preserve_operations must be true or false');
+    const preserveOperations=input.preserve_operations===true;
+    if(preserveOperations && input.freight_tabs===undefined)throw new PlatformError('Tab-only saves require Freight tab settings');
     const requested=Object.fromEntries(flags.map(f=>[f,String(input.permissions?.[f.toLowerCase()]??'N').toUpperCase()]));
     if(Object.values(requested).some(v=>!['Y','N','NA'].includes(v)))throw new PlatformError('Choose valid operation permissions');
     for(const serial of serials) {
       if(!policy.screens.some(s=>Number(s.SERIAL_NO)===serial))throw new PlatformError('You can assign only your own available screens and modules',403);
-      if(!remove)for(const f of flags)if(requested[f]==='Y'&&policy.permissions.get(serial)?.[f]!=='Y')throw new PlatformError('You cannot grant an operation you do not have',403);
+      if(!remove && !preserveOperations)for(const f of flags)if(requested[f]==='Y'&&policy.permissions.get(serial)?.[f]!=='Y')throw new PlatformError('You cannot grant an operation you do not have',403);
     }
     return PlatformAdminService.scope(actor.tenantId,async(c,owner)=>{
       try {
@@ -55,6 +58,11 @@ export class CompanySecurityService {
           WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:loginid)) FOR UPDATE WAIT 5`,
           {company:actor.company_code,loginid:input.loginid});
         if(!target.rows?.length)throw new PlatformError('Select a user in your own company',403);
+        if(preserveOperations && !remove){
+          const existing=await c.execute<any>(`SELECT SERIAL_NO_OR_ROLE_ID FROM ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:loginid))`,{company:actor.company_code,loginid:input.loginid},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+          const assigned=new Set((existing.rows||[]).map(row=>Number(row.SERIAL_NO_OR_ROLE_ID)));
+          if(serials.some(serial=>!assigned.has(serial)))throw new PlatformError('Assign the selected screens first, or choose operation permissions before saving their tabs.');
+        }
         // Read every operation template before the first write; a failed batch never partially assigns.
         const templates=await readOperationTemplates(c,owner,actor.company_code);
         const bySerial=new Map<number,any>();for(const row of templates)if(!bySerial.has(Number(row.SERIAL_NO)))bySerial.set(Number(row.SERIAL_NO),row);
@@ -63,12 +71,12 @@ export class CompanySecurityService {
           const values=Object.fromEntries(flags.map(f=>[f.toLowerCase(),template&&String(template[f]).toUpperCase()==='NA'?'NA':requested[f]]));
           const binds={company:actor.company_code,loginid:input.loginid,serial,actor:actor.loginid};
           if(remove)await c.execute(`DELETE FROM ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:loginid)) AND SERIAL_NO_OR_ROLE_ID=:serial`,{company:actor.company_code,loginid:input.loginid,serial});
-          else await c.execute(`MERGE INTO ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER t USING(SELECT :company COMPANY_CODE,:loginid LOGINID,:serial SERIAL_NO_OR_ROLE_ID FROM DUAL)s ON(t.COMPANY_CODE=s.COMPANY_CODE AND UPPER(TRIM(t.LOGINID))=UPPER(TRIM(s.LOGINID)) AND t.SERIAL_NO_OR_ROLE_ID=s.SERIAL_NO_OR_ROLE_ID)
+          else if(!preserveOperations)await c.execute(`MERGE INTO ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER t USING(SELECT :company COMPANY_CODE,:loginid LOGINID,:serial SERIAL_NO_OR_ROLE_ID FROM DUAL)s ON(t.COMPANY_CODE=s.COMPANY_CODE AND UPPER(TRIM(t.LOGINID))=UPPER(TRIM(s.LOGINID)) AND t.SERIAL_NO_OR_ROLE_ID=s.SERIAL_NO_OR_ROLE_ID)
             WHEN MATCHED THEN UPDATE SET ${flags.map(f=>`t.${f}=:${f.toLowerCase()}`).join(',')},USERID=:actor,USER_DT=SYSTIMESTAMP
             WHEN NOT MATCHED THEN INSERT(COMPANY_CODE,LOGINID,SERIAL_NO_OR_ROLE_ID,${flags.join(',')},USERID) VALUES(:company,:loginid,:serial,${flags.map(f=>':'+f.toLowerCase()).join(',')},:actor)`,{...binds,...values});
         }
         if(!remove && input.freight_tabs!==undefined){
-          if(!input.freight_tabs || typeof input.freight_tabs!=='object' || Object.keys(input.freight_tabs).some(key=>!(key in freightTabColumns)) || Object.keys(freightTabColumns).some(key=>!['Y','N'].includes(input.freight_tabs[key])))throw new PlatformError('Choose Yes or No for all four Freight tabs');
+          if(!input.freight_tabs || typeof input.freight_tabs!=='object' || Object.keys(input.freight_tabs).some(key=>!Object.prototype.hasOwnProperty.call(freightTabColumns,key)) || Object.keys(freightTabColumns).some(key=>!['Y','N'].includes(input.freight_tabs[key])))throw new PlatformError('Choose Yes or No for all four Freight tabs');
           for(const serial of serials){
             const screen=policy.screens.find(s=>Number(s.SERIAL_NO)===serial);if(!isFreightMovementScreen(screen))continue;
             const own=await c.execute<any>(`SELECT ${Object.values(freightTabColumns).join(',')} FROM ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:login)) AND SERIAL_NO_OR_ROLE_ID=:serial`,{company:actor.company_code,login:actor.loginid,serial},{outFormat:oracledb.OUT_FORMAT_OBJECT});
@@ -76,7 +84,7 @@ export class CompanySecurityService {
             await c.execute(`UPDATE ${owner}.SEC_ROLE_FUNCTION_ACCESS_USER SET ${Object.entries(freightTabColumns).map(([tab,column])=>column+'=:'+tab).join(',')} WHERE COMPANY_CODE=:company AND UPPER(TRIM(LOGINID))=UPPER(TRIM(:login)) AND SERIAL_NO_OR_ROLE_ID=:serial`,{company:actor.company_code,login:input.loginid,serial,...input.freight_tabs});
           }
         }
-        await PlatformAdminService.audit(actor.loginid,actor.tenantId,actor.company_code,remove?'DELETE':'UPDATE','BULK_USER_ACCESS',{loginid:input.loginid,serials},c);
+        await PlatformAdminService.audit(actor.loginid,actor.tenantId,actor.company_code,remove?'DELETE':'UPDATE','BULK_USER_ACCESS',{loginid:input.loginid,serials,operations_preserved:preserveOperations},c);
         await c.commit();return {changed:serials.length};
       }catch(e:any){await c.rollback();if([54,30006].includes(e?.errorNum))throw new PlatformError("This user's screen access is being updated. Please retry shortly. No changes were saved.",409);throw e;}
     });
