@@ -859,6 +859,7 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         can_access_control_center: canAccessControlCenter,
         can_manage_settings: canManageSettings,
         can_create_job: canCreateJob && tabAccess.job,
+        can_initialize_tracking:canCreateJob && tabAccess.tracking,
         tab_access:tabAccess,
         activeTabs,
         hiddenTabs,
