@@ -9,6 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
+import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -198,7 +199,7 @@ async function loadPnlRows(
       VW_AC_FINANCE_POSTING_DETAIL  d
     WHERE
           p.company_code   = m.company_code
-      AND p.pl_code        = m.pl_bl_code
+      AND p.pl_code        = ${resolvedPlBlCodeSql("m")}
       AND m.company_code   = d.company_code
       AND m.ac_code        = d.ac_code
       AND p.company_code   = :companyCode

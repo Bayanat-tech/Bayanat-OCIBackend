@@ -9,6 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
+import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -174,7 +175,7 @@ async function loadRows(req: Request): Promise<{ rows: ReportRow[]; params: Retu
         , MS_ACCODES
         , VW_AC_FINANCE_POSTING_DETAIL
     WHERE MS_AC_BLSETUP.company_code = MS_ACCODES.company_code
-      AND MS_AC_BLSETUP.BL_CODE      = MS_ACCODES.PL_BL_CODE
+      AND MS_AC_BLSETUP.BL_CODE      = ${resolvedPlBlCodeSql("MS_ACCODES")}
       AND VW_AC_FINANCE_POSTING_DETAIL.company_code  = MS_ACCODES.company_code
       AND VW_AC_FINANCE_POSTING_DETAIL.ac_code       = MS_ACCODES.ac_code
       AND MS_AC_BLSETUP.BL_TYPE     <> 'H'
