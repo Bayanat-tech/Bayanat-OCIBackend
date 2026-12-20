@@ -1,3 +1,5 @@
+import oracledb from "oracledb";
+
 /**
  * Resolves MS_ACCODES.PL_BL_CODE with a read-only fallback when a company's
  * chart of accounts (e.g., AMKSA) has NULL pl_bl_code values.
@@ -31,4 +33,41 @@ export function resolvedPlBlCodeSql(alias = "m"): string {
       ELSE NULL
     END
   )`;
+}
+
+/**
+ * Returns the company's local currency decimal places (e.g., 2 for SAR/INR/USD, 3 for OMR/BHD/KWD).
+ */
+export async function getCompanyDecimals(
+  conn: oracledb.Connection,
+  companyCode: string,
+  fallback = 3
+): Promise<number> {
+  try {
+    const res = await conn.execute(
+      `SELECT s.base_curr_code,
+              NVL(s.lcur_decimal_nos, s.amount_decimal_nos) AS setup_dec,
+              c.subdivision AS curr_dec
+       FROM MS_AC_SETUP s
+       LEFT JOIN MS_CURRENCY c
+         ON TRIM(UPPER(c.company_code)) = TRIM(UPPER(s.company_code))
+        AND TRIM(UPPER(c.curr_code))    = TRIM(UPPER(s.base_curr_code))
+       WHERE TRIM(UPPER(s.company_code)) = TRIM(UPPER(:companyCode))
+         AND ROWNUM = 1`,
+      { companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const row = res.rows?.[0] as any;
+    if (row) {
+      const dec = row.SETUP_DEC ?? row.CURR_DEC;
+      if (dec != null && Number.isFinite(Number(dec))) return Number(dec);
+      const curr = String(row.BASE_CURR_CODE || "").trim().toUpperCase();
+      if (["OMR", "BHD", "KWD", "JOD", "TND"].includes(curr)) return 3;
+      if (["JPY", "KRW"].includes(curr)) return 0;
+      if (curr) return 2;
+    }
+  } catch (e) {
+    console.warn("getCompanyDecimals fallback:", e);
+  }
+  return fallback;
 }

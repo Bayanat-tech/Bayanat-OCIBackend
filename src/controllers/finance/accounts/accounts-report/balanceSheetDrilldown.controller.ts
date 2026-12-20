@@ -9,7 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
-import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
+import { resolvedPlBlCodeSql, getCompanyDecimals } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,11 +52,11 @@ function amount(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function fmtNumber(n: number): string {
+function fmtNumber(n: number, decimals = 3): string {
   const abs = Math.abs(n);
   const formatted = abs.toLocaleString("en-US", {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   });
   return n < 0 ? `(${formatted})` : formatted;
 }
@@ -485,7 +485,7 @@ async function loadAcRows(
   asOnDate: string,
   divisionCode: string,
   blCodes: string[],
-): Promise<ReportRow[]> {
+): Promise<{ rows: ReportRow[]; decimals: number }> {
   const blIn = sqlLiteralList(blCodes);
 
   const sql = `
@@ -504,6 +504,7 @@ async function loadAcRows(
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_date     < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
       AND ('All' IN (${blIn}) OR ${resolvedPlBlCodeSql("MS_ACCODES")} IN (${blIn}))
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_type    <> 'EJV'
+      AND VW_AC_FINANCE_POSTING_DETAIL.doc_type    <> 'UJV'
       AND NVL(VW_AC_FINANCE_POSTING_DETAIL.CANCELLED, 'N') <> 'Y'
       AND ('All' = :divisionCode OR VW_AC_FINANCE_POSTING_DETAIL.div_code = :divisionCode)
     GROUP BY VW_AC_FINANCE_POSTING_DETAIL.div_code, VW_AC_FINANCE_POSTING_DETAIL.company_code, VW_AC_FINANCE_POSTING_DETAIL.ac_code
@@ -512,11 +513,14 @@ async function loadAcRows(
 
   const conn = await getConn(req);
   try {
-    const result = await conn.execute(sql,
-      { companyCode, asOnDate, divisionCode },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT },
-    );
-    return normalize(result.rows as any[]);
+    const [decimals, result] = await Promise.all([
+      getCompanyDecimals(conn, companyCode, 3),
+      conn.execute(sql,
+        { companyCode, asOnDate, divisionCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT },
+      ),
+    ]);
+    return { rows: normalize(result.rows as any[]), decimals };
   } finally {
     await closeConn(conn);
   }
@@ -528,6 +532,7 @@ function renderAcBody(
   companyCode: string,
   asOnDate: string,
   divisionCode: string,
+  decimals = 3,
 ): string {
   const totals = rows.reduce<{
     opening: number;
@@ -548,10 +553,10 @@ function renderAcBody(
     <tr data-code="${escapeHtml(r.ac_code)}" class="item-row">
       <td class="center mono">${escapeHtml(r.ac_code)}</td>
       <td class="left">${escapeHtml(r.ac_name)}</td>
-      <td class="num">${escapeHtml(fmtNumber(amount(r.opening)))}</td>
-      <td class="num">${escapeHtml(fmtNumber(amount(r.debit_amount)))}</td>
-      <td class="num">${escapeHtml(fmtNumber(amount(r.credit_amount)))}</td>
-      <td class="num">${escapeHtml(fmtNumber(amount(r.amount)))}</td>
+      <td class="num">${escapeHtml(fmtNumber(amount(r.opening), decimals))}</td>
+      <td class="num">${escapeHtml(fmtNumber(amount(r.debit_amount), decimals))}</td>
+      <td class="num">${escapeHtml(fmtNumber(amount(r.credit_amount), decimals))}</td>
+      <td class="num">${escapeHtml(fmtNumber(amount(r.amount), decimals))}</td>
     </tr>`).join("") || `<tr><td colspan="6" class="center" style="color:#64748b;font-style:italic;padding:18px;">No data found</td></tr>`;
 
   const tableHtml = `
@@ -579,10 +584,10 @@ function renderAcBody(
         <tfoot>
           <tr class="total-row">
             <td class="empty" colspan="2"></td>
-            <td>${escapeHtml(fmtNumber(totals.opening))}</td>
-            <td>${escapeHtml(fmtNumber(totals.debit))}</td>
-            <td>${escapeHtml(fmtNumber(totals.credit))}</td>
-            <td>${escapeHtml(fmtNumber(totals.amount))}</td>
+            <td>${escapeHtml(fmtNumber(totals.opening, decimals))}</td>
+            <td>${escapeHtml(fmtNumber(totals.debit, decimals))}</td>
+            <td>${escapeHtml(fmtNumber(totals.credit, decimals))}</td>
+            <td>${escapeHtml(fmtNumber(totals.amount, decimals))}</td>
           </tr>
         </tfoot>
       </table>
@@ -668,7 +673,7 @@ async function loadDetailRows(
   asOnDate: string,
   divisionCode: string,
   acCodes: string[],
-): Promise<ReportRow[]> {
+): Promise<{ rows: ReportRow[]; decimals: number }> {
   const acIn = sqlLiteralList(acCodes);
 
   const sql = `
@@ -697,17 +702,20 @@ async function loadDetailRows(
 
   const conn = await getConn(req);
   try {
-    const result = await conn.execute(sql,
-      { companyCode, asOnDate, divisionCode },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT },
-    );
-    return normalize(result.rows as any[]);
+    const [decimals, result] = await Promise.all([
+      getCompanyDecimals(conn, companyCode, 3),
+      conn.execute(sql,
+        { companyCode, asOnDate, divisionCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT },
+      ),
+    ]);
+    return { rows: normalize(result.rows as any[]), decimals };
   } finally {
     await closeConn(conn);
   }
 }
 
-function renderDetailBody(rows: ReportRow[], title: string): string {
+function renderDetailBody(rows: ReportRow[], title: string, decimals = 3): string {
   const grouped = new Map<string, ReportRow[]>();
   rows.forEach(r => {
     const key = text(r.ac_code);
@@ -761,9 +769,9 @@ function renderDetailBody(rows: ReportRow[], title: string): string {
           <td class="center">${escapeHtml(String(r.cheque_no ?? ""))}</td>
           <td class="center">${escapeHtml(dateText(r.cheque_date))}</td>
           <td class="left">${escapeHtml(text(r.bank_ac_name))}</td>
-          <td class="num">${debit > 0 ? escapeHtml(fmtNumber(debit)) : ""}</td>
-          <td class="num">${credit > 0 ? escapeHtml(fmtNumber(credit)) : ""}</td>
-          <td class="num ${balClass}">${escapeHtml(fmtNumber(runBalance))}</td>
+          <td class="num">${debit > 0 ? escapeHtml(fmtNumber(debit, decimals)) : ""}</td>
+          <td class="num">${credit > 0 ? escapeHtml(fmtNumber(credit, decimals)) : ""}</td>
+          <td class="num ${balClass}">${escapeHtml(fmtNumber(runBalance, decimals))}</td>
         </tr>`;
     }
 
@@ -773,9 +781,9 @@ function renderDetailBody(rows: ReportRow[], title: string): string {
     bodyHtml += `
       <tr class="total-row">
         <td class="empty" colspan="7" style="text-align:left; padding-left:12px">Total — ${escapeHtml(acName)}</td>
-        <td>${escapeHtml(fmtNumber(acDebit))}</td>
-        <td>${escapeHtml(fmtNumber(acCredit))}</td>
-        <td>${escapeHtml(fmtNumber(runBalance))}</td>
+        <td>${escapeHtml(fmtNumber(acDebit, decimals))}</td>
+        <td>${escapeHtml(fmtNumber(acCredit, decimals))}</td>
+        <td>${escapeHtml(fmtNumber(runBalance, decimals))}</td>
       </tr>
       <tr><td colspan="10" style="height:6px; border:0; background:transparent"></td></tr>`;
   });
@@ -934,12 +942,12 @@ export const getBalanceSheetDrilldownAc = async (req: RequestWithUser, res: Resp
   try {
     const { companyCode, asOnDate, divisionCode } = parseCommon(req);
     const blCodes = parseCodeArray(req.body.bl_code);
-    const rows = await loadAcRows(req, companyCode, asOnDate, divisionCode, blCodes);
+    const { rows, decimals } = await loadAcRows(req, companyCode, asOnDate, divisionCode, blCodes);
     const blLabel = blCodes.length ? ` [BL: ${blCodes.join(", ")}]` : "";
     const title = `Account Breakdown${blLabel} | As on ${dateText(asOnDate)}`;
 
     const headerHtml = await reportHeader({ company_code: companyCode, req });
-    const bodyHtml = renderAcBody(rows, title, companyCode, asOnDate, divisionCode);
+    const bodyHtml = renderAcBody(rows, title, companyCode, asOnDate, divisionCode, decimals);
     const footerHtml = reportFooter({
       reportName: "rpt_drilldown_balancesheet_ac",
       userName: req.user?.loginid ?? "",
@@ -969,7 +977,7 @@ export const getBalanceSheetDrilldownAcExcel = async (req: RequestWithUser, res:
   try {
     const { companyCode, asOnDate, divisionCode } = parseCommon(req);
     const blCodes = parseCodeArray(req.body.bl_code);
-    const rows = await loadAcRows(req, companyCode, asOnDate, divisionCode, blCodes);
+    const { rows } = await loadAcRows(req, companyCode, asOnDate, divisionCode, blCodes);
     const blLabel = blCodes.length ? ` [BL: ${blCodes.join(", ")}]` : "";
     const title = `Account Breakdown${blLabel} | As on ${dateText(asOnDate)}`;
     const buffer = buildSummaryExcel(rows, "ac_code", "A/C Code", title, req.user?.loginid ?? "");
@@ -984,13 +992,13 @@ export const getBalanceSheetDrilldownDetail = async (req: RequestWithUser, res: 
   try {
     const { companyCode, asOnDate, divisionCode } = parseCommon(req);
     const acCodes = parseCodeArray(req.body.ac_code);
-    const rows = await loadDetailRows(req, companyCode, asOnDate, divisionCode, acCodes);
+    const { rows, decimals } = await loadDetailRows(req, companyCode, asOnDate, divisionCode, acCodes);
 
     const acLabel = acCodes.length ? ` — ${acCodes.join(", ")}` : "";
     const title = `Account Ledger${acLabel} | As on ${dateText(asOnDate)}`;
 
     const headerHtml = await reportHeader({ company_code: companyCode, req });
-    const bodyHtml = renderDetailBody(rows, title);
+    const bodyHtml = renderDetailBody(rows, title, decimals);
     const footerHtml = reportFooter({
       reportName: "rpt_drilldown_balancesheet_detail",
       userName: req.user?.loginid ?? "",
@@ -1020,7 +1028,7 @@ export const getBalanceSheetDrilldownDetailExcel = async (req: RequestWithUser, 
   try {
     const { companyCode, asOnDate, divisionCode } = parseCommon(req);
     const acCodes = parseCodeArray(req.body.ac_code);
-    const rows = await loadDetailRows(req, companyCode, asOnDate, divisionCode, acCodes);
+    const { rows } = await loadDetailRows(req, companyCode, asOnDate, divisionCode, acCodes);
     const acLabel = acCodes.length ? ` — ${acCodes.join(", ")}` : "";
     const title = `Account Ledger${acLabel} | As on ${dateText(asOnDate)}`;
     const buffer = buildDetailExcel(rows, title, req.user?.loginid ?? "");

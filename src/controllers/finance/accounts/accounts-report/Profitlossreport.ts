@@ -9,7 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
-import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
+import { resolvedPlBlCodeSql, getCompanyDecimals } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -44,11 +44,11 @@ function amount(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function fmtNumber(n: number): string {
+function fmtNumber(n: number, decimals = 3): string {
   const abs = Math.abs(n);
   const fmt = abs.toLocaleString("en-US", {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   });
   return n < 0 ? `(${fmt})` : fmt;
 }
@@ -351,8 +351,10 @@ function renderPnlBody(
     toDate: string;
     divisionCode: string;
     loginId: string;
+    decimals?: number;
   }
 ): string {
+  const dec = params.decimals ?? 3;
   const income = groups.filter((g) => g.s_order === 1);
   const expense = groups.filter((g) => g.s_order === 2);
   const totalIncome = income.reduce((s, g) => s + g.total, 0);
@@ -405,21 +407,21 @@ function renderPnlBody(
           `<tr class="data-row" data-plcode="${escapeHtml(r.pl_code)}">` +
           `<td class="center code">${escapeHtml(r.pl_code)}</td>` +
           `<td class="left">${escapeHtml(r.pl_name)}</td>` +
-          `<td class="num">${escapeHtml(fmtNumber(amount(r.lcur_amount)))}</td>` +
+          `<td class="num">${escapeHtml(fmtNumber(amount(r.lcur_amount), dec))}</td>` +
           `</tr>`;
       }
 
       html +=
         `<tr class="subtotal-row">` +
         `<td colspan="2" class="right strong" style="padding-right:12px">Total ${escapeHtml(g.h_name)} :</td>` +
-        `<td class="num strong">${escapeHtml(fmtNumber(g.total))}</td>` +
+        `<td class="num strong">${escapeHtml(fmtNumber(g.total, dec))}</td>` +
         `</tr>`;
     }
 
     html +=
       `<tr class="total-row">` +
       `<td colspan="2" class="right strong" style="padding-right:12px">TOTAL ${escapeHtml(sectionLabel)} :</td>` +
-      `<td class="num strong">${escapeHtml(fmtNumber(sectionTotal))}</td>` +
+      `<td class="num strong">${escapeHtml(fmtNumber(sectionTotal, dec))}</td>` +
       `</tr>`;
 
     return html;
@@ -433,7 +435,7 @@ function renderPnlBody(
   const netFootRow =
     `<tr class="grand-total-row">` +
     `<td colspan="2" class="strong" style="padding-left:12px">NET ${net >= 0 ? "PROFIT" : "LOSS"} :</td>` +
-    `<td class="num strong">${escapeHtml(fmtNumber(Math.abs(net)))}</td>` +
+    `<td class="num strong">${escapeHtml(fmtNumber(Math.abs(net), dec))}</td>` +
     `</tr>`;
 
   // NOTE: "Printed" date/time is not shown here — the shared report footer
@@ -706,7 +708,10 @@ export const getProfitLossReportHtml = async (
   try {
     const { companyCode, fromDate, toDate, divisionCode } = parseCommon(req);
     conn = await getConn(req);
-    const rawRows = await loadPnlRows(conn, companyCode, fromDate, toDate, divisionCode);
+    const [rawRows, decimals] = await Promise.all([
+      loadPnlRows(conn, companyCode, fromDate, toDate, divisionCode),
+      getCompanyDecimals(conn, companyCode, 3),
+    ]);
 
     const groups = groupByHeader(rawRows);
     const userName = req.user?.loginid ?? "";
@@ -720,6 +725,7 @@ export const getProfitLossReportHtml = async (
       toDate,
       divisionCode,
       loginId: userName,
+      decimals,
     });
 
     const footerHtml = reportFooter({

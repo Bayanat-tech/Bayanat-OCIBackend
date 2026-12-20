@@ -9,7 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
-import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
+import { resolvedPlBlCodeSql, getCompanyDecimals } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -85,11 +85,11 @@ function amount(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function fmtNumber(n: number): string {
+function fmtNumber(n: number, decimals = 3): string {
   const abs = Math.abs(n);
   const formatted = abs.toLocaleString("en-US", {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   });
   return n < 0 ? `(${formatted})` : formatted;
 }
@@ -146,7 +146,7 @@ function parseParams(req: Request) {
 
 // ─── Data Loader ──────────────────────────────────────────────────────────────
 
-async function loadRows(req: Request): Promise<{ rows: ReportRow[]; params: ReturnType<typeof parseParams> }> {
+async function loadRows(req: Request): Promise<{ rows: ReportRow[]; params: ReturnType<typeof parseParams>; decimals: number }> {
   const params = parseParams(req);
   const { companyCode, divisionCode, asOnDate } = params;
 
@@ -181,6 +181,7 @@ async function loadRows(req: Request): Promise<{ rows: ReportRow[]; params: Retu
       AND MS_AC_BLSETUP.BL_TYPE     <> 'H'
       AND MS_AC_BLSETUP.company_code = :companyCode
       AND NVL(VW_AC_FINANCE_POSTING_DETAIL.CANCELLED, 'N') <> 'Y'
+      AND VW_AC_FINANCE_POSTING_DETAIL.doc_type      <> 'UJV'
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_date      < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
       AND ${divFilter}
     GROUP BY
@@ -204,6 +205,7 @@ async function loadRows(req: Request): Promise<{ rows: ReportRow[]; params: Retu
        WHERE  SUBSTR(d.ac_code, 1, 1) IN ('4', '5')
          AND  d.company_code = MS_AC_BLSETUP.company_code
          AND  NVL(d.CANCELLED, 'N') <> 'Y'
+         AND  d.doc_type     <> 'UJV'
          AND  d.doc_date     < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
          AND  ${divFilterAlias}) lcur_amount,
       CAST(NULL AS VARCHAR2(20))   div_code
@@ -216,10 +218,11 @@ async function loadRows(req: Request): Promise<{ rows: ReportRow[]; params: Retu
 
   const conn = await getConn(req);
   try {
+    const decimals = await getCompanyDecimals(conn, companyCode, 3);
     const dataResult = await conn.execute(sql, { companyCode, asOnDate }, {
       outFormat: oracledb.OUT_FORMAT_OBJECT,
     });
-    return { rows: normalize(dataResult.rows as any[]), params };
+    return { rows: normalize(dataResult.rows as any[]), params, decimals };
   } finally {
     await closeConn(conn);
   }
@@ -257,11 +260,11 @@ function aggregateRows(rows: ReportRow[]): { sections: BalanceSheetSections; tot
 
   const allHeadings = Array.from(headingMap.values());
 
-  const nonCurrentAssets      = allHeadings.filter((h) => h.h_code.startsWith("11"));
-  const currentAssets         = allHeadings.filter((h) => h.h_code.startsWith("12"));
-  const nonCurrentLiabilities = allHeadings.filter((h) => h.h_code.startsWith("21"));
-  const currentLiabilities    = allHeadings.filter((h) => h.h_code.startsWith("22"));
-  const ownersEquity          = allHeadings.filter((h) => h.h_code.startsWith("3"));
+  const nonCurrentAssets      = allHeadings.filter((h) => h.h_code.startsWith("11") || h.h_code.startsWith("51"));
+  const currentAssets         = allHeadings.filter((h) => h.h_code.startsWith("12") || h.h_code.startsWith("55"));
+  const nonCurrentLiabilities = allHeadings.filter((h) => h.h_code.startsWith("21") || h.h_code.startsWith("60"));
+  const currentLiabilities    = allHeadings.filter((h) => h.h_code.startsWith("22") || h.h_code.startsWith("65"));
+  const ownersEquity          = allHeadings.filter((h) => h.h_code.startsWith("3")  || h.h_code.startsWith("75"));
 
   const classified = new Set([
     ...nonCurrentAssets, ...currentAssets,
@@ -270,9 +273,9 @@ function aggregateRows(rows: ReportRow[]): { sections: BalanceSheetSections; tot
   for (const h of allHeadings) {
     if (classified.has(h)) continue;
     const d = h.h_code.charAt(0);
-    if      (d === "1") currentAssets.push(h);
-    else if (d === "2") currentLiabilities.push(h);
-    else                ownersEquity.push(h);
+    if      (d === "1" || d === "5") currentAssets.push(h);
+    else if (d === "2" || d === "6") currentLiabilities.push(h);
+    else                             ownersEquity.push(h);
   }
 
   const sum = (arr: HeadingGroup[]) => arr.reduce((s, h) => s + h.total, 0);
@@ -447,6 +450,7 @@ function renderBodyHtml(
   sections: BalanceSheetSections,
   totals: BalanceSheetTotals,
   params: { companyCode: string; divisionCode: string; asOnDate: string; loginid: string },
+  decimals = 3,
 ): string {
   const { nonCurrentAssets, currentAssets, nonCurrentLiabilities, currentLiabilities, ownersEquity } = sections;
   const {
@@ -465,7 +469,7 @@ function renderBodyHtml(
     heading.items.map((item) => `
       <tr class="data-row" data-code="${escapeHtml(item.bl_code)}">
         <td>${escapeHtml(item.bl_name)}</td>
-        <td class="num">${escapeHtml(fmtNumber(item.amount))}</td>
+        <td class="num">${escapeHtml(fmtNumber(item.amount, decimals))}</td>
       </tr>`).join("");
 
   const renderHeadingGroup = (heading: HeadingGroup): string => `
@@ -484,7 +488,7 @@ function renderBodyHtml(
     }
     <tr class="total-row">
       <td>TOTAL ${escapeHtml(title.toUpperCase())}</td>
-      <td class="num">${escapeHtml(fmtNumber(total))}</td>
+      <td class="num">${escapeHtml(fmtNumber(total, decimals))}</td>
     </tr>`;
 
   const bodyHtml = `
@@ -492,22 +496,22 @@ function renderBodyHtml(
     ${renderSection("Current Assets",          currentAssets,         totalCurrentAssets)}
     <tr class="grand-total-row">
       <td>TOTAL ASSETS</td>
-      <td class="num">${escapeHtml(fmtNumber(totalAssets))}</td>
+      <td class="num">${escapeHtml(fmtNumber(totalAssets, decimals))}</td>
     </tr>
     ${renderSection("Non Current Liabilities", nonCurrentLiabilities, totalNonCurrentLiabilities)}
     ${renderSection("Current Liabilities",     currentLiabilities,    totalCurrentLiabilities)}
     <tr class="grand-total-row">
       <td>TOTAL LIABILITIES</td>
-      <td class="num">${escapeHtml(fmtNumber(totalLiabilities))}</td>
+      <td class="num">${escapeHtml(fmtNumber(totalLiabilities, decimals))}</td>
     </tr>
     <tr class="net-assets-row">
       <td>NET ASSETS</td>
-      <td class="num">${escapeHtml(fmtNumber(netAssets))}</td>
+      <td class="num">${escapeHtml(fmtNumber(netAssets, decimals))}</td>
     </tr>
     ${renderSection("Owners Equity",           ownersEquity,          totalOwnersEquity)}
     <tr class="grand-total-row">
       <td>TOTAL OWNERS EQUITY</td>
-      <td class="num">${escapeHtml(fmtNumber(totalOwnersEquity))}</td>
+      <td class="num">${escapeHtml(fmtNumber(totalOwnersEquity, decimals))}</td>
     </tr>`;
 
   const drillScript = `
@@ -826,7 +830,7 @@ export const getBalanceSheetReportHtml = async (
   res: Response,
 ): Promise<void> => {
   try {
-    const { rows, params } = await loadRows(req);
+    const { rows, params, decimals } = await loadRows(req);
     const { sections, totals } = aggregateRows(rows);
 
     const asOnDisplay   = dateText(params.asOnDate);
@@ -835,7 +839,7 @@ export const getBalanceSheetReportHtml = async (
     const reportTitle = `Balance Sheet as on ${asOnDisplay}${divisionLabel}`;
 
     const headerHtml = await reportHeader({ company_code: params.companyCode, req });
-    const bodyHtml   = renderBodyHtml(sections, totals, params);
+    const bodyHtml   = renderBodyHtml(sections, totals, params, decimals);
     const footerHtml = reportFooter({
       reportName: "rpt_balance_sheet",
       userName: params.loginid,
@@ -869,7 +873,7 @@ export const getBalanceSheetReportPdf = async (
   res: Response,
 ): Promise<void> => {
   try {
-    const { rows, params } = await loadRows(req);
+    const { rows, params, decimals } = await loadRows(req);
     const { sections, totals } = aggregateRows(rows);
 
     const asOnDisplay   = dateText(params.asOnDate);
@@ -878,7 +882,7 @@ export const getBalanceSheetReportPdf = async (
     const reportTitle = `Balance Sheet as on ${asOnDisplay}${divisionLabel}`;
 
     const headerHtml = await reportHeader({ company_code: params.companyCode, req });
-    const bodyHtml   = renderBodyHtml(sections, totals, params);
+    const bodyHtml   = renderBodyHtml(sections, totals, params, decimals);
     const footerHtml = reportFooter({
       reportName: "rpt_balance_sheet",
       userName: params.loginid,
