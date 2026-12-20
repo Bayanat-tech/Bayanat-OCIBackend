@@ -9,6 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
+import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -501,7 +502,7 @@ async function loadAcRows(
     WHERE VW_AC_FINANCE_POSTING_DETAIL.ac_code      = MS_ACCODES.ac_code
       AND VW_AC_FINANCE_POSTING_DETAIL.company_code = :companyCode
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_date     < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
-      AND ('All' IN (${blIn}) OR MS_ACCODES.pl_bl_code IN (${blIn}))
+      AND ('All' IN (${blIn}) OR ${resolvedPlBlCodeSql("MS_ACCODES")} IN (${blIn}))
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_type    <> 'EJV'
       AND NVL(VW_AC_FINANCE_POSTING_DETAIL.CANCELLED, 'N') <> 'Y'
       AND ('All' = :divisionCode OR VW_AC_FINANCE_POSTING_DETAIL.div_code = :divisionCode)

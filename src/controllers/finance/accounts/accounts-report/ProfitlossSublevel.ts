@@ -9,6 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
+import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -422,7 +423,7 @@ const L2_SQL = `
     AND VW_AC_FINANCE_POSTING_DETAIL.company_code = :companyCode
     AND VW_AC_FINANCE_POSTING_DETAIL.doc_date    >= TO_DATE(:fromDate, 'YYYY-MM-DD')
     AND VW_AC_FINANCE_POSTING_DETAIL.doc_date    <  TO_DATE(:toDate,   'YYYY-MM-DD') + 1
-    AND MS_ACCODES.pl_bl_code     = :plCode
+    AND ${resolvedPlBlCodeSql("MS_ACCODES")}     = :plCode
     AND VW_AC_FINANCE_POSTING_DETAIL.doc_type    <> 'EJV'
     AND NVL(VW_AC_FINANCE_POSTING_DETAIL.cancelled, 'N') <> 'Y'
     AND ('All' = :divisionCode OR VW_AC_FINANCE_POSTING_DETAIL.div_code = :divisionCode)
