@@ -234,6 +234,7 @@ export class PublicRegistrationService {
         // The template procedure handles three-decimal Gulf currencies; use ISO
         // minor units here as well for zero-decimal and other country defaults.
         await c.execute(`UPDATE ${owner}.MS_AC_SETUP SET BASE_CURR_CODE=:currency,AMOUNT_DECIMAL_NOS=:decimals,LCUR_DECIMAL_NOS=:decimals,PRICE_DECIMAL_NOS=:decimals WHERE COMPANY_CODE=:company`,{company:p.company,currency:baseCurrency,decimals:currencyDecimals(baseCurrency)});
+        await c.execute(`UPDATE ${owner}.MS_AC_SETUP_DOC SET DEFAULT_DIV_CODE = NVL((SELECT MIN(DIV_CODE) FROM ${owner}.MS_HR_DIVISION WHERE COMPANY_CODE = :company), '10') WHERE COMPANY_CODE = :company AND DEFAULT_DIV_CODE = '01'`,{company:p.company});
         await seedDefaultLevel4AndAccounts(c, p.company, p.loginid || 'ADMIN', owner);
       }
       const start=billingToday(),next=periodStart(start,'MONTHLY',1),due=addDays(start,7);
