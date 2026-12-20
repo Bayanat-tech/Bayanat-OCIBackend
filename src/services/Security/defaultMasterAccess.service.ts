@@ -1,3 +1,4 @@
+import {ensureStandardFreightStages} from "../Freight/freightStageDefaults";
 import oracledb from "oracledb";
 import { PlatformAdminService as Platform } from "./platformAdmin.service";
 export function isGeneralMaster(row: Record<string, any>) {
@@ -60,5 +61,6 @@ export async function seedRegisteredFreightAdminAccess(
   ON(u.COMPANY_CODE=s.COMPANY_CODE AND UPPER(TRIM(u.LOGINID))=UPPER(TRIM(s.LOGINID)) AND u.SERIAL_NO_OR_ROLE_ID=s.ROLE_ID)
   WHEN NOT MATCHED THEN INSERT(COMPANY_CODE,LOGINID,SERIAL_NO_OR_ROLE_ID,SSEARCH,SSAVE,SMODIFY,SDELETE,USERID)
   VALUES(:company,:loginid,:roleId,'Y','Y','Y','Y',:loginid)`,{company,loginid,roleId});
+ await ensureStandardFreightStages(c,company,{schema:owner,onlyWhenEmpty:true,autoCommit:false});
  return Number(roleId);
 }

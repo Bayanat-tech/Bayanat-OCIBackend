@@ -1,3 +1,4 @@
+import {DEFAULT_STAGE_TEMPLATES,ensureStandardFreightStages} from "../../services/Freight/freightStageDefaults";
 import { companyDocuments, validateCompanyDocuments } from "../../services/Freight/freightDocumentMaster";
 import { Request, Response } from "express";
 import oracledb from "oracledb";
@@ -9,64 +10,7 @@ import { assignedJobFlow, requiredFieldsForTemplate, ensureJobWorkflowTable } fr
 
 type Connection = oracledb.Connection;
 
-const DEFAULT_STAGE_TEMPLATES = [
-  {
-    stage_code: "FFD_REVIEW",
-    title: "FFD Review",
-    subtitle: "B/L & ETA Verification",
-    icon: "FileText",
-    form_template: "FFD_REVIEW",
-    sla_hours: 24,
-  },
-  {
-    stage_code: "PRO_PERMITS",
-    title: "PRO Permits",
-    subtitle: "Ministry Inspection & Permits",
-    icon: "ShieldCheck",
-    form_template: "PRO_PERMITS",
-    sla_hours: 48,
-  },
-  {
-    stage_code: "CUSTOMS_BAYAN",
-    title: "Customs Bayan",
-    subtitle: "Bayan Declaration & Duty",
-    icon: "Landmark",
-    form_template: "CUSTOMS_BAYAN",
-    sla_hours: 24,
-  },
-  {
-    stage_code: "SHIPPING_LINE_DO",
-    title: "Delivery Order (DO)",
-    subtitle: "Shipping Line DO & Validity",
-    icon: "Ship",
-    form_template: "SHIPPING_LINE_DO",
-    sla_hours: 24,
-  },
-  {
-    stage_code: "CCRO",
-    title: "CCRO / Port Police",
-    subtitle: "Customs & Port Police Clearance",
-    icon: "Lock",
-    form_template: "CCRO",
-    sla_hours: 24,
-  },
-  {
-    stage_code: "TRANSPORT",
-    title: "Transport Dispatch",
-    subtitle: "Fleet & Truck Allocation",
-    icon: "Truck",
-    form_template: "TRANSPORT",
-    sla_hours: 24,
-  },
-  {
-    stage_code: "DC_OFFLOAD",
-    title: "DC Offloading",
-    subtitle: "Warehouse Gate & Offloading",
-    icon: "Warehouse",
-    form_template: "DC_OFFLOAD",
-    sla_hours: 24,
-  },
-];
+
 
 function val(input: unknown): string | null {
   if (input === undefined || input === null) return null;
@@ -120,37 +64,25 @@ export async function ensureDynamicWorkflowTables(connection: Connection): Promi
   }
 }
 
-async function seedDefaultStagesIfEmpty(connection: Connection, companyCode: string): Promise<void> {
-  await ensureDynamicWorkflowTables(connection);
-  const cntRes = await connection.execute(
-    `SELECT COUNT(*) AS CNT FROM TRK_STAGE_MASTER WHERE UPPER(TRIM(COMPANY_CODE)) = UPPER(TRIM(:comp))`,
-    { comp: companyCode },
-    { outFormat: oracledb.OUT_FORMAT_OBJECT }
-  );
-  const cnt = Number((cntRes.rows as any[])?.[0]?.CNT || 0);
-  if (cnt > 0) return;
-
-  for (const st of DEFAULT_STAGE_TEMPLATES) {
-    await connection.execute(
-      `MERGE INTO TRK_STAGE_MASTER dst
-       USING (SELECT :comp AS COMPANY_CODE, :sc AS STAGE_CODE FROM DUAL) src
-          ON (UPPER(TRIM(dst.COMPANY_CODE)) = UPPER(TRIM(src.COMPANY_CODE)) AND UPPER(TRIM(dst.STAGE_CODE)) = UPPER(TRIM(src.STAGE_CODE)))
-        WHEN NOT MATCHED THEN
-          INSERT (COMPANY_CODE, STAGE_CODE, TITLE, SUBTITLE, ICON, FORM_TEMPLATE, SLA_HOURS, IS_ACTIVE, UPDATED_BY, UPDATED_DT)
-          VALUES (:comp, :sc, :title, :sub, :icon, :tmpl, :sla, 'Y', 'SYSTEM', SYSDATE)`,
-      {
-        comp: companyCode,
-        sc: st.stage_code,
-        title: st.title,
-        sub: st.subtitle,
-        icon: st.icon,
-        tmpl: st.form_template,
-        sla: st.sla_hours,
-      },
-      { autoCommit: true }
-    );
-  }
+async function seedDefaultStagesIfEmpty(connection:Connection,companyCode:string):Promise<void>{
+ await ensureDynamicWorkflowTables(connection);
+ await ensureStandardFreightStages(connection,companyCode,{onlyWhenEmpty:true,autoCommit:true});
 }
+
+export const wfRestoreDefaultStages=async(req:Request,res:Response):Promise<void>=>{
+ await withConn(res,async connection=>{
+  const company=val(req.body.company_code??(req as any).user?.company_code)||'';
+  if(!(await requireSettingsAdmin(req,res,connection,company)))return;
+  const codes=req.body.stage_codes;
+  if(codes!==undefined&&(!Array.isArray(codes)||!codes.length||codes.some((code:any)=>!DEFAULT_STAGE_TEMPLATES.some(stage=>stage.stage_code===code)))){
+   res.status(400).json({success:false,message:'Choose a standard stage preset.'});return;
+  }
+  await ensureDynamicWorkflowTables(connection);
+  await ensureStandardFreightStages(connection,company,{codes,autoCommit:false});
+  const rows=await connection.execute(`SELECT COMPANY_CODE,STAGE_CODE,TITLE,SUBTITLE,ICON,FORM_TEMPLATE,SLA_HOURS,IS_ACTIVE FROM TRK_STAGE_MASTER WHERE COMPANY_CODE=:company ORDER BY STAGE_CODE`,{company},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+  await connection.commit();res.json({success:true,data:rows.rows||[],message:'Missing standard stages added. Existing stages were preserved.'});
+ });
+};
 
 export interface DynamicFlowStep {
   step_seq: number;
