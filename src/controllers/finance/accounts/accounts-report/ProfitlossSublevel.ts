@@ -9,7 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
-import { resolvedPlBlCodeSql } from "./plBlCodeFallback";
+import { resolvedPlBlCodeSql, getCompanyDecimals } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,11 +27,11 @@ function amount(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function fmtNumber(n: number): string {
+function fmtNumber(n: number, decimals = 3): string {
   const abs = Math.abs(n);
   const fmt = abs.toLocaleString("en-US", {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   });
   return n < 0 ? `(${fmt})` : fmt;
 }
@@ -446,11 +446,14 @@ export const getPnlDrilldownL2 = async (
     if (!plCode) throw Object.assign(new Error("pl_code is required"), { status: 400 });
 
     conn = await getConn(req);
-    const result = await conn.execute(
-      L2_SQL,
-      { companyCode, fromDate, toDate, plCode, divisionCode },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
-    );
+    const [decimals, result] = await Promise.all([
+      getCompanyDecimals(conn, companyCode, 3),
+      conn.execute(
+        L2_SQL,
+        { companyCode, fromDate, toDate, plCode, divisionCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+    ]);
     const rows = normalize(result.rows as any[]);
 
     const totals = rows.reduce(
@@ -466,9 +469,9 @@ export const getPnlDrilldownL2 = async (
       `<tr class="data-row" data-accode="${escapeHtml(r.ac_code)}">
         <td class="center code">${escapeHtml(r.ac_code)}</td>
         <td class="left">${escapeHtml(r.ac_name)}</td>
-        <td class="num">${escapeHtml(fmtNumber(amount(r.debit_amount)))}</td>
-        <td class="num">${escapeHtml(fmtNumber(amount(r.credit_amount)))}</td>
-        <td class="num strong">${escapeHtml(fmtNumber(amount(r.closing_amount)))}</td>
+        <td class="num">${escapeHtml(fmtNumber(amount(r.debit_amount), decimals))}</td>
+        <td class="num">${escapeHtml(fmtNumber(amount(r.credit_amount), decimals))}</td>
+        <td class="num strong">${escapeHtml(fmtNumber(amount(r.closing_amount), decimals))}</td>
       </tr>`
     ).join("") || `<tr><td colspan="5" class="center muted">No data found</td></tr>`;
 
@@ -494,9 +497,9 @@ export const getPnlDrilldownL2 = async (
         <tfoot>
           <tr class="total-row">
             <td colspan="2" class="right strong" style="padding-right:12px">Total :</td>
-            <td class="num strong">${escapeHtml(fmtNumber(totals.debit))}</td>
-            <td class="num strong">${escapeHtml(fmtNumber(totals.credit))}</td>
-            <td class="num strong">${escapeHtml(fmtNumber(totals.closing))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(totals.debit, decimals))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(totals.credit, decimals))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(totals.closing, decimals))}</td>
           </tr>
         </tfoot>
       </table>`;
@@ -735,11 +738,14 @@ export const getPnlDrilldownL3 = async (
     if (!acCode) throw Object.assign(new Error("ac_code is required"), { status: 400 });
 
     conn = await getConn(req);
-    const result = await conn.execute(
-      L3_SQL,
-      { companyCode, acCode, fromDate, toDate, divisionCode },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
-    );
+    const [decimals, result] = await Promise.all([
+      getCompanyDecimals(conn, companyCode, 3),
+      conn.execute(
+        L3_SQL,
+        { companyCode, acCode, fromDate, toDate, divisionCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+    ]);
     const rows = normalize(result.rows as any[]);
 
     const acName = text(rows[0]?.ac_name ?? "");
@@ -775,9 +781,9 @@ export const getPnlDrilldownL3 = async (
         <td class="center">${escapeHtml(text(r.cheque_no ?? ""))}</td>
         <td class="center">${escapeHtml(dateText(r.cheque_date))}</td>
         <td class="left">${escapeHtml(text(r.bank_ac_name ?? ""))}</td>
-        <td class="num">${debit  > 0 ? escapeHtml(fmtNumber(debit))  : ""}</td>
-        <td class="num">${credit > 0 ? escapeHtml(fmtNumber(credit)) : ""}</td>
-        <td class="num${balClass}">${escapeHtml(fmtNumber(runBalance))}</td>
+        <td class="num">${debit  > 0 ? escapeHtml(fmtNumber(debit, decimals))  : ""}</td>
+        <td class="num">${credit > 0 ? escapeHtml(fmtNumber(credit, decimals)) : ""}</td>
+        <td class="num${balClass}">${escapeHtml(fmtNumber(runBalance, decimals))}</td>
       </tr>`;
     }).join("") || `<tr><td colspan="10" class="center muted">No transactions found</td></tr>`;
 
@@ -819,26 +825,26 @@ export const getPnlDrilldownL3 = async (
             <td class="right strong">Opening</td>
             <td></td>
             <td></td>
-            <td class="num strong">${escapeHtml(fmtNumber(opening))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(opening, decimals))}</td>
           </tr>
           ${txRows}
           <tr class="subtotal-row">
             <td colspan="7" class="right strong" style="padding-right:12px">Total :</td>
-            <td class="num strong">${escapeHtml(fmtNumber(totalDebit))}</td>
-            <td class="num strong">${escapeHtml(fmtNumber(totalCredit))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(totalDebit, decimals))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(totalCredit, decimals))}</td>
             <td></td>
           </tr>
           <!-- Closing balance sits under the Balance column -->
           <tr class="closing-row">
             <td colspan="9" class="right strong" style="padding-right:12px">Closing :</td>
-            <td class="num strong">${escapeHtml(fmtNumber(closing))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(closing, decimals))}</td>
           </tr>
         </tbody>
         <tfoot>
           <tr class="grand-total-row">
             <td colspan="7" class="strong" style="padding-left:12px">Grand Total :</td>
-            <td class="num strong">${escapeHtml(fmtNumber(totalDebit))}</td>
-            <td class="num strong">${escapeHtml(fmtNumber(totalCredit))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(totalDebit, decimals))}</td>
+            <td class="num strong">${escapeHtml(fmtNumber(totalCredit, decimals))}</td>
             <td></td>
           </tr>
         </tfoot>
@@ -892,11 +898,14 @@ export const getPnlDrilldownL3Excel = async (
     if (!acCode) throw Object.assign(new Error("ac_code is required"), { status: 400 });
 
     conn = await getConn(req);
-    const result = await conn.execute(
-      L3_SQL,
-      { companyCode, acCode, fromDate, toDate, divisionCode },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
-    );
+    const [decimals, result] = await Promise.all([
+      getCompanyDecimals(conn, companyCode, 3),
+      conn.execute(
+        L3_SQL,
+        { companyCode, acCode, fromDate, toDate, divisionCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+    ]);
     const rows = normalize(result.rows as any[]);
 
     const acName = text(rows[0]?.ac_name ?? "");
