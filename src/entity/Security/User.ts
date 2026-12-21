@@ -63,6 +63,13 @@ export class User {
   @Column({ name: "COMPANY_CODE", type: "varchar2" })
   company_code!: string;
 
+  @Column({name:"USER_TYPE",type:"varchar2",length:10})
+  user_type!: string;
+  @Column({name:"PRIN_CODE",type:"varchar2",length:5,nullable:true})
+  prin_code!: string;
+  @Column({name:"CUST_CODE",type:"varchar2",length:20,nullable:true})
+  cust_code!: string;
+
   // ADD MISSING FIELDS:
   @Column({ name: "USER_CODE", type: "varchar2", length: 50, nullable: true })
   user_code!: string;

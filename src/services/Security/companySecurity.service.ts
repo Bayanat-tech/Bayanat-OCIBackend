@@ -1,3 +1,4 @@
+import {validateLoginProfile} from "./customerLoginProfile.service";
 import {freightTabColumns,isFreightMovementScreen} from "../Freight/freightTabAccess";
 import { PlatformAdminService, PlatformError } from "./platformAdmin.service";
 import bcrypt from "bcrypt";
@@ -109,9 +110,10 @@ export class CompanySecurityService {
         await c.execute("LOCK TABLE CUSTOMERS.SEC_LOGINTEST IN EXCLUSIVE MODE WAIT 5");
         const shared = await c.execute(`SELECT 1 FROM ${owner}.SEC_LOGIN WHERE LOWER(TRIM(LOGINID))=LOWER(TRIM(:loginid)) AND COMPANY_CODE<>:company`, { loginid: input.loginid, company: actor.company_code });
         if (shared.rows?.length) throw new PlatformError("Shared accounts must be edited by a platform administrator", 403);
-        const record = await c.execute<any>(`SELECT ROWIDTOCHAR(ROWID) RID FROM ${owner}.SEC_LOGIN WHERE ID=:id AND LOGINID=:loginid AND COMPANY_CODE=:company FOR UPDATE`,
+        const record = await c.execute<any>(`SELECT l.*, ROWIDTOCHAR(l.ROWID) RID FROM ${owner}.SEC_LOGIN l WHERE ID=:id AND LOGINID=:loginid AND COMPANY_CODE=:company FOR UPDATE`,
           { id: input.id, loginid: input.loginid, company: actor.company_code }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
         if (record.rows?.length !== 1) throw new PlatformError("Company user was not found", 404);
+        Object.assign(values, await validateLoginProfile(c,owner,actor.company_code,input,record.rows[0]));
         const cols = await PlatformAdminService.columns(c, owner, "SEC_LOGIN");
         const keys = Object.keys(values).filter(key => cols.some(col => col.COLUMN_NAME === key));
         if (!keys.length) { await c.rollback(); return true; }

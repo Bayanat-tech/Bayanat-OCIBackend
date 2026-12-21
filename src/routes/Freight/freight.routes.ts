@@ -1,3 +1,4 @@
+import {enforceCustomerFreightAccess} from "../../middleware/customerFreightAccess.middleware";
 import {enforceFreightTabPermissions} from "../../middleware/freightTabAccess.middleware";
 import multer from "multer";
 import * as express from "express";
@@ -180,6 +181,7 @@ const smartDocUpload = multer({ storage: multer.memoryStorage() });
 router.use(tenantMiddleware);
 router.use(tenantContextMiddleware);
 router.use(enforceFreightRequestIdentity);
+router.use(enforceCustomerFreightAccess);
 router.use(enforceFreightTabPermissions);
 
 

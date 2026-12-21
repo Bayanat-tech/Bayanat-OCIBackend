@@ -1,3 +1,4 @@
+import {validateLoginProfile,syncCustomerProfile} from "./customerLoginProfile.service";
 import {inactiveCompanySql} from './companyStatusFilter';
 import oracledb from "oracledb";
 import bcrypt from "bcrypt";
@@ -104,6 +105,7 @@ export class PlatformAdminService {
       );
     const hash = await bcrypt.hash(input.password, 12);
     const provision = async (c: oracledb.Connection, owner: string) => {
+      const profile = await validateLoginProfile(c, owner, company, input);
       const valid = await c.execute(
         `SELECT 1 FROM ${owner}.MS_COMPANY WHERE COMPANY_CODE=:company`,
         { company },
@@ -142,6 +144,7 @@ export class PlatformAdminService {
         );
         const cols = await this.columns(c, owner, "SEC_LOGIN");
         const values: Record<string, any> = {
+          ...profile,
           COMPANY_CODE: company,
           LOGINID: loginid,
           USERNAME: username,
@@ -191,8 +194,9 @@ export class PlatformAdminService {
           { loginid, tenantId },
         );
         const { seedDefaultMasterAccess } = await import("./defaultMasterAccess.service");
-        const defaultMasters = transaction ? 0 : await seedDefaultMasterAccess(c, owner, tenantId, company, loginid);
-        if (companyAdmin && !transaction) {
+        await syncCustomerProfile(c, owner, tenantId, company, loginid, profile);
+        const defaultMasters = transaction || profile.USER_TYPE === "CUSTOMER" ? 0 : await seedDefaultMasterAccess(c, owner, tenantId, company, loginid);
+        if (companyAdmin && !transaction && profile.USER_TYPE !== "CUSTOMER") {
           const { seedCompanyAdminAccess } = await import('./defaultMasterAccess.service');
           await seedCompanyAdminAccess(c,owner,tenantId,company,loginid);
         }
@@ -216,6 +220,7 @@ export class PlatformAdminService {
           c,
         );
         if (!transaction) await c.commit();
+        if(profile.USER_TYPE === "CUSTOMER")return {loginid,user_type:"CUSTOMER",message:"Customer login created with portal access. No workflow assignment is required."};
         return { loginid, defaultMasters, warning: "MODULE_ASSIGNMENT_REQUIRED", message: "User created with view-only general masters across modules. Assign operational module and transaction permissions before use." };
       } catch (e) {
         await c.rollback();
@@ -280,6 +285,7 @@ export class PlatformAdminService {
       throw new PlatformError(
         "User login is required before the sign-in account can be synchronized",
       );
+    const profile = await validateLoginProfile(c, owner, company, user);
     const loginid = String(user.LOGINID).trim();
     const protectedAccount = await c.execute(
       "SELECT 1 FROM CUSTOMERS.SEC_PLATFORM_ADMIN WHERE LOWER(TRIM(LOGINID))=LOWER(:loginid)",
@@ -372,6 +378,7 @@ export class PlatformAdminService {
           },
         );
     }
+    await syncCustomerProfile(c, owner, tenantId, company, loginid, profile);
     const mapped = await c.execute(
       "SELECT 1 FROM CUSTOMERS.USER_TENANT_MAPPING WHERE LOWER(TRIM(LOGINID))=LOWER(:loginid) AND TENANT_ID=:tenantId",
       { loginid: centralLogin, tenantId },
@@ -1038,6 +1045,7 @@ export class PlatformAdminService {
     if (table === "SEC_LOGIN" && !payload.rowid && !remove) {
       const v = payload.values || {};
       const result = await this.provisionUser(actor, tenantId, company, {
+        ...v,
         loginid: v.LOGINID,
         username: v.USERNAME,
         email: v.EMAIL_ID,
@@ -1133,6 +1141,20 @@ export class PlatformAdminService {
         }
       }
       const values: Record<string, any> = { ...(payload.values || {}) };
+      if(table==='USER_TENANT_MAPPING' && !remove) {
+        const original=rowid?(await c.execute<any>(`SELECT LOGINID FROM CUSTOMERS.USER_TENANT_MAPPING WHERE ${where}`,binds,options)).rows?.[0]?.LOGINID:null;
+        const ids=[original,values.LOGINID].filter(Boolean);
+        for(const id of ids) {
+          const profile=await c.execute<any>(`SELECT USER_TYPE FROM CUSTOMERS.SEC_LOGINTEST WHERE LOGINID=:id`,{id},options);
+          if(profile.rows?.[0]?.USER_TYPE==='CUSTOMER')throw new PlatformError('Customer tenant mappings are managed automatically in the tenant Security Users screen');
+        }
+      }
+      if (table === "SEC_LOGINTEST" && ['USER_TYPE','PRIN_CODE','CUST_CODE'].some(k => Object.prototype.hasOwnProperty.call(values,k)))
+        throw new PlatformError('Edit customer identity in the tenant Security Users screen so both login records stay synchronized');
+      if (table === "SEC_LOGIN" && !remove) {
+        const previous = rowid ? (await c.execute<any>(`SELECT * FROM ${owner}.SEC_LOGIN WHERE ${where}`, binds, options)).rows?.[0] : {};
+        Object.assign(values, await validateLoginProfile(c, owner, company, values, previous));
+      }
       if (table === "MS_COMPANY" && !remove) {
         if (
           !rowid &&
