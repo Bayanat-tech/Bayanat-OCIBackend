@@ -1,3 +1,4 @@
+import {readCustomerProfile} from "../../services/Security/customerLoginProfile.service";
 import {queueFreightDailyReport, validFreightEmail} from "../../services/Freight/freightDailyReport";
 import {readFreightTabs,freightScreenOperations} from "../../services/Freight/freightTabAccess";
 import {stageNotification} from "../../services/Freight/freightStageNotification";
@@ -193,133 +194,12 @@ export async function resolveCustomerScope(
   loginId: string,
   knownRole?: string
 ): Promise<CustomerScope> {
-  const normLogin = String(loginId || "").toLowerCase().trim();
-  if (!normLogin || ["admin", "prodadmin", "qaadmin"].includes(normLogin)) {
-    return { isCustomer: false, prinCode: null, custCode: null, custName: null };
-  }
-
-  let roleDesc = String(knownRole || "").toLowerCase().trim();
-  if (!roleDesc) {
-    try {
-      const roleRes = await connection.execute(
-        `SELECT r.ROLE_DESC AS ROLE_ID
-           FROM SEC_ROLE_FUNCTION_ACCESS_USER u
-           JOIN SEC_ROLE_MASTER r
-             ON r.ROLE_ID = u.SERIAL_NO_OR_ROLE_ID
-            AND UPPER(TRIM(r.COMPANY_CODE)) = UPPER(TRIM(u.COMPANY_CODE))
-          WHERE UPPER(TRIM(u.LOGINID)) = UPPER(TRIM(:loginid))
-            AND UPPER(TRIM(u.COMPANY_CODE)) = UPPER(TRIM(:comp))`,
-        { loginid: loginId, comp: companyCode },
-        { outFormat: oracledb.OUT_FORMAT_OBJECT }
-      );
-      roleDesc = ((roleRes.rows as any[]) || [])
-        .map((row) => String(row?.ROLE_ID || "").toLowerCase().trim())
-        .filter(Boolean)
-        .join(" ");
-    } catch {
-      // Ignore if role master is unmapped
-    }
-  }
-
-  // Internal staff roles are never treated as external Customer logins
-  if (
-    roleDesc.includes("admin") ||
-    roleDesc.includes("ffd") ||
-    roleDesc.includes("pro") ||
-    roleDesc.includes("bayan") ||
-    roleDesc.includes("custom") ||
-    roleDesc.includes("line") ||
-    roleDesc.includes("shipping") ||
-    roleDesc.includes("ccro") ||
-    roleDesc.includes("rop") ||
-    roleDesc.includes("police") ||
-    roleDesc.includes("transport") ||
-    roleDesc.includes("fleet") ||
-    roleDesc.includes("dc") ||
-    roleDesc.includes("warehouse") ||
-    roleDesc.includes("finan") ||
-    roleDesc.includes("account")
-  ) {
-    return { isCustomer: false, prinCode: null, custCode: null, custName: null };
-  }
-
-  const hasCustomerRole = roleDesc.includes("customer") || roleDesc.includes("client");
-  const hasCustomerLoginPattern =
-    normLogin.startsWith("cust_") || normLogin === "user_cust" || normLogin === "customer";
-
-  const upperLogin = normLogin.toUpperCase();
-  const strippedCust = upperLogin.startsWith("CUST_") ? upperLogin.slice(5) : null;
-
-  let matchedCust: { CUST_CODE: string; CUST_NAME?: string; PRIN_CODE?: string } | null = null;
-  let pinnedPrinCode: string | null = null;
-  let secCust: string | null = null;
-
-  // 1a. Read optional PRIN_CODE from CUSTOMERS.SEC_LOGINTEST to pin exact (PRIN_CODE, CUST_CODE)
-  try {
-    const prinRes = await connection.execute(
-      `SELECT PRIN_CODE FROM CUSTOMERS.SEC_LOGINTEST WHERE UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid)) FETCH FIRST 1 ROWS ONLY`,
-      { loginid: loginId },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
-    );
-    const pVal = String((prinRes.rows as any[])?.[0]?.PRIN_CODE || "").trim().toUpperCase();
-    if (pVal) pinnedPrinCode = pVal;
-  } catch {
-    // Ignore if PRIN_CODE is unavailable
-  }
-
-  // 1b. Read optional SEC_LOGINTEST.CUST_CODE if present
-  try {
-    const secRes = await connection.execute(
-      `SELECT CUST_CODE FROM CUSTOMERS.SEC_LOGINTEST WHERE UPPER(TRIM(LOGINID)) = UPPER(TRIM(:loginid)) FETCH FIRST 1 ROWS ONLY`,
-      { loginid: loginId },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
-    );
-    const cVal = String((secRes.rows as any[])?.[0]?.CUST_CODE || "").trim().toUpperCase();
-    if (cVal) secCust = cVal;
-  } catch {
-    // SEC_LOGINTEST.CUST_CODE column may not exist in all schemas
-  }
-
-  const targetCust = secCust || strippedCust || upperLogin;
-
-  // 2. Match against MS_CUSTOMER, pinning PRIN_CODE when SEC_LOGINTEST.PRIN_CODE is set
-  if (companyCode && targetCust) {
-    try {
-      const custRes = await connection.execute(
-        `SELECT PRIN_CODE, CUST_CODE, CUST_NAME
-           FROM MS_CUSTOMER
-          WHERE COMPANY_CODE = :comp
-            AND (:prin IS NULL OR UPPER(TRIM(PRIN_CODE)) = :prin)
-            AND (UPPER(TRIM(CUST_CODE)) = :c1 OR (:c2 IS NOT NULL AND UPPER(TRIM(CUST_CODE)) = :c2))
-          FETCH FIRST 1 ROWS ONLY`,
-        { comp: companyCode, prin: pinnedPrinCode, c1: secCust || upperLogin, c2: strippedCust },
-        { outFormat: oracledb.OUT_FORMAT_OBJECT }
-      );
-      matchedCust = ((custRes.rows as any[])?.[0] as any) || null;
-    } catch {
-      // Ignore lookup error
-    }
-  }
-
-  const resolvedCustCode =
-    matchedCust?.CUST_CODE
-      ? String(matchedCust.CUST_CODE).trim().toUpperCase()
-      : (secCust || (hasCustomerLoginPattern && strippedCust ? strippedCust : null));
-
-  const resolvedPrinCode =
-    pinnedPrinCode ||
-    (matchedCust?.PRIN_CODE ? String(matchedCust.PRIN_CODE).trim().toUpperCase() : null);
-
-  if (hasCustomerRole || hasCustomerLoginPattern || matchedCust) {
-    return {
-      isCustomer: true,
-      prinCode: resolvedPrinCode,
-      custCode: resolvedCustCode,
-      custName: matchedCust?.CUST_NAME ? String(matchedCust.CUST_NAME).trim() : null,
-    };
-  }
-
-  return { isCustomer: false, prinCode: null, custCode: null, custName: null };
+  const row = await readCustomerProfile(connection,companyCode,loginId);
+  if(row.USER_TYPE==='CUSTOMER')return {isCustomer:true,prinCode:String(row.PRIN_CODE).trim(),custCode:String(row.CUST_CODE).trim(),custName:String(row.CUST_NAME).trim()};
+  // Old customer-role accounts need an explicit mapping before portal access is safe.
+  const roles=String(knownRole||'').toUpperCase().split(/[ ,;]+/);
+  if(roles.includes('CUSTOMER')||roles.includes('CLIENT'))throw new Error('Assign User Type Customer, Principal and Customer in Security Users');
+  return {isCustomer:false,prinCode:null,custCode:null,custName:null};
 }
 
 // =============================================================================
@@ -407,7 +287,7 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       }
     }
 
-    const isAdmin = await checkFreightSettingsAccess(connection, companyCode, String(loginId || ""));
+    let isAdmin = await checkFreightSettingsAccess(connection, companyCode, String(loginId || ""));
 
     // Step C.1: Determine User's Role from SEC_ROLE_FUNCTION_ACCESS_USER -> SEC_ROLE_MASTER if assigned
     let userRole = "";
@@ -445,7 +325,9 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     const normRole = String(userRole || "").toLowerCase().trim();
     const customerScope = await resolveCustomerScope(connection, companyCode, String(loginId || ""), userRole);
 
-    if (isAdmin) {
+    if (customerScope.isCustomer) {
+      userTeam = "CUSTOMER";isAdmin=false;
+    } else if (isAdmin) {
       userTeam = "ADMIN";
     } else if (normRole.includes("pro") || normLogin.includes("pro")) {
       userTeam = "PRO";
@@ -607,7 +489,7 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
         readOnlyWorkspaceTabs = [];
         defaultWorkspaceTab = "tracking";
         userAssignedStage = null;
-        allowedDashboardTabs = ["customer-portal", "tracker"];
+        allowedDashboardTabs = ["customer-portal"];
         defaultDashboardTab = "customer-portal";
         break;
       case "FFD":
@@ -637,7 +519,7 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
     }
 
     // Menu Tree / Admin override: only true Admins or users explicitly granted Workflow/Mail Admin in Menu Tree
-    if (!canManageSettings && loginId) {
+    if (!customerScope.isCustomer && !canManageSettings && loginId) {
       canManageSettings = await checkFreightSettingsAccess(connection, companyCode, String(loginId));
     }
 
@@ -818,11 +700,11 @@ export const trkUserNav = async (req: Request, res: Response): Promise<void> => 
       }
     }
 
-    const canCreateJob = await checkFreightJobCreateAccess(connection,companyCode,String(loginId || ''),jobType,transportMode);
+    const canCreateJob = !customerScope.isCustomer && await checkFreightJobCreateAccess(connection,companyCode,String(loginId || ''),jobType,transportMode);
     if (dynamicSteps.length && canCreateJob) {
       readOnlyWorkspaceTabs = readOnlyWorkspaceTabs.filter(tab=>!['job','packlist'].includes(tab));
     }
-    const tabAccess=await readFreightTabs(connection,companyCode,String(loginId||''),(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:jobType,(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:transportMode);
+    const tabAccess=customerScope.isCustomer ? {job:false,packlist:false,activities:false,tracking:true} : await readFreightTabs(connection,companyCode,String(loginId||''),(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:jobType,(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:transportMode);
     const movementOps=await freightScreenOperations(connection,companyCode,String(loginId||''),(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:jobType,(!jobNo&&!req.body.job_type&&!req.body.transport_mode)?undefined:transportMode);
     if(!customerScope.isCustomer && movementOps.read){allowedWorkspaceTabs=['job','packlist','activities','tracking'];if(!movementOps.write)readOnlyWorkspaceTabs=['job','packlist','activities'];}
     if(!isAdmin && !customerScope.isCustomer && userTeam==='VIEWER' && !movementOps.read){res.status(403).json({success:false,message:'No Freight screen or workflow role is assigned to this user.'});return;}

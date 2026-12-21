@@ -15,6 +15,7 @@ type MasterResult = {
 const ROOT_SCHEMA = "CUSTOMERS";
 
 const tenantUserColumns = [
+  "USER_TYPE", "PRIN_CODE", "CUST_CODE",
   "COMPANY_CODE",
   "LOGINID",
   "EMAIL_ID",
@@ -97,11 +98,14 @@ export class TenantAdminService {
     const loginid = text(payload.loginid ?? payload.LOGINID).trim();
     if (!loginid) throw new Error("Login ID is required");
 
+    if (String(payload.user_type ?? payload.USER_TYPE ?? 'INTERNAL').toUpperCase() !== 'INTERNAL')
+      throw new Error('Create Customer logins in the tenant Security Users screen to select the company, principal and customer together');
     const existing = await fetchOne(
-      `SELECT LOGINID FROM ${ROOT_SCHEMA}.SEC_LOGINTEST WHERE LOGINID = :loginid`,
+      `SELECT LOGINID,USER_TYPE FROM ${ROOT_SCHEMA}.SEC_LOGINTEST WHERE LOGINID = :loginid`,
       { loginid }
     );
 
+    if(existing?.USER_TYPE==='CUSTOMER')throw new Error('Edit this Customer login in the tenant Security Users screen');
     const plainPassword = text(payload.userpass ?? payload.USERPASS ?? payload.password ?? payload.PASSWORD);
     const passwordBinds: Record<string, any> = {};
     let passwordInsertSql = "";
@@ -256,6 +260,8 @@ export class TenantAdminService {
     const tenantId = text(payload.tenant_id ?? payload.TENANT_ID).trim();
     if (!loginid || !tenantId) throw new Error("Login ID and Tenant ID are required");
 
+    const profile=await fetchOne(`SELECT USER_TYPE FROM ${ROOT_SCHEMA}.SEC_LOGINTEST WHERE LOGINID=:loginid`,{loginid});
+    if(profile?.USER_TYPE==='CUSTOMER')throw new Error('Customer tenant mappings are managed automatically in the tenant Security Users screen');
     const binds = {
       userMapId: nullableNumber(payload.user_map_id ?? payload.USER_MAP_ID),
       loginid,

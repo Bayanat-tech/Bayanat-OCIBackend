@@ -82,6 +82,7 @@ router.put("/rolemaster", updaterolemaster);
 router.post("/flowmaster", createflowmaster);
 router.put("/flowmaster", updateflowmaster);
 
+router.get("/secmaster/customer-options", SecmasterController.customerOptions);
 router.post("/secmaster", SecmasterController.createsecmaster);
 router.put("/secmaster", SecmasterController.updatesecmaster);
 

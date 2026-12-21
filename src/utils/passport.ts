@@ -1,36 +1,3 @@
-// import passport from "passport";
-// import passportJWT from "passport-jwt";
-// import constants from "../helpers/constants";
-// import User from "../models/user";
-// import { UserAttribute } from "../interfaces/user.interface";
-
-// const JWTStrategy = passportJWT.Strategy;
-// const ExtractJWT = passportJWT.ExtractJwt;
-
-// passport.use(
-//   new JWTStrategy(
-//     {
-//       jwtFromRequest: ExtractJWT.fromAuthHeaderAsBearerToken(),
-//       secretOrKey: constants.AUTHENTICATION.APP_SECRET,
-//     },
-//     async (jwtPayload, cb) => {
-//       try {
-//         await User.findOne({
-//           where: { email_id: jwtPayload.email_id },
-//         })
-//           .then((user: User | null) => {
-//             cb(null, (user ? user.dataValues : null) as UserAttribute);
-//           })
-//           .catch((err) => {
-//             cb(err);
-//           });
-//       } catch (err) {
-//         return cb(err, false);
-//       }
-//     }
-//   )
-// );
-
 import passport from "passport";
 import passportJWT from "passport-jwt";
 import constants from "../helpers/constants";
@@ -43,10 +10,11 @@ const ExtractJWT = passportJWT.ExtractJwt;
 passport.use(
   new JWTStrategy(
     {
+      passReqToCallback: true,
       jwtFromRequest: ExtractJWT.fromAuthHeaderAsBearerToken(),
       secretOrKey: constants.AUTHENTICATION.APP_SECRET || process.env.APP_SECRET || 'BAYANAT',
     },
-    async (jwtPayload, cb) => {
+    async (request, jwtPayload, cb) => {
       try {
         console.log(`[passport.JWT] STEP 1: Validating JWT payload...`);
         
@@ -76,6 +44,7 @@ passport.use(
         console.log(`[passport.JWT] ✅ STEP 3 SUCCESS: User data set: ${userData.loginid}`);
         console.log(`[passport.JWT] ✅ User will have: loginid=${userData.loginid}, tenantId=${userData.tenantId}`);
         
+        userData.user_type=(request as any).accountUserType || 'INTERNAL';
         cb(null, userData);
       } catch (err) {
         console.error(`[passport.JWT] ❌ ERROR:`, err);

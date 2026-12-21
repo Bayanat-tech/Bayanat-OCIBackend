@@ -1,3 +1,4 @@
+import {readCustomerProfile} from "../services/Security/customerLoginProfile.service";
 import { Request, Response, RequestHandler } from "express";
 import constants from "../helpers/constants";
 import {
@@ -408,6 +409,15 @@ export const me = async (req: RequestWithUser, res: Response): Promise<void> => 
       base_curr_code: baseCurr,
       currency: baseCurr,
     };
+
+    const customerProfile=await (async()=>{const c=await TenantManager.getConnection(tenantId);try{return await readCustomerProfile(c,user.COMPANY_CODE,loginid);}finally{await c.close();}})();
+    Object.assign(enrichedUser,{user_type:customerProfile.USER_TYPE,prin_code:customerProfile.PRIN_CODE,cust_code:customerProfile.CUST_CODE});
+    if(customerProfile.USER_TYPE==='CUSTOMER') {
+      res.json({success:true,data:{user:enrichedUser,tenantId,
+        permissionBasedMenuTree:[{title:'FMS',type:'collapse',children:[{title:'Customer Portal',type:'item',url_path:'fms'}]}],
+        permissions:{},user_permission:{},userAccessibleModules:{FMS:{SSEARCH:true}}}});
+      return;
+    }
 
     // Get permissions from user's tenant
     let userPermissions: any[] = [];

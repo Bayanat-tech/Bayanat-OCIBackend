@@ -12,6 +12,15 @@ export async function companyAccountGate(req: Request, res: Response, next: Next
   if (/^\/api\/auth\/(login|registration|forgotPassword|resetPassword|change-password|reset-password-loginid)(\/|$)/i.test(req.originalUrl.split("?")[0])) return next();
   if (!actor.tenantId || !actor.company_code || !actor.loginid) return next();
   try {
+    const profile=await PlatformAdminService.root(async c=>(await c.execute<any>(`SELECT USER_TYPE FROM CUSTOMERS.SEC_LOGINTEST WHERE UPPER(TRIM(LOGINID))=UPPER(TRIM(:loginid)) AND ACTIVE_FLAG='Y'`,{loginid:actor.loginid},{outFormat:4002})).rows);
+    if(profile?.length!==1){res.status(403).json({success:false,message:'Login account is unavailable'});return;}
+    (req as any).accountUserType=profile[0].USER_TYPE;
+    if(profile[0].USER_TYPE==='CUSTOMER') {
+      const path=req.originalUrl.split('?')[0].toLowerCase();
+      if(!path.startsWith('/api/freight/') && !['/api/auth/me','/api/auth/company-logo','/api/files/uploadfileaf'].includes(path)) {
+        res.status(403).json({success:false,message:'Customer access is limited to shipment tracking and documents.'});return;
+      }
+    }
     const admin = await PlatformAdminService.getAccess(actor.loginid);
     if (admin && (admin.scope === "ALL" || admin.tenants.includes(actor.tenantId))) return next();
     await CompanyAccountService.assertActive(actor.tenantId, actor.company_code, actor.loginid);

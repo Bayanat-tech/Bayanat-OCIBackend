@@ -1,3 +1,4 @@
+import {customerDocumentUpload} from "../middleware/customerDocumentUpload.middleware";
 import * as express from "express";
 import multer from "multer";
 import passport from "passport";
@@ -203,6 +204,7 @@ router.post(
   passport.authenticate("jwt", { session: false }),
   checkUserAuthorization,
   upload.single("file"),
+  customerDocumentUpload,
   uploadAFToS3
 );
 

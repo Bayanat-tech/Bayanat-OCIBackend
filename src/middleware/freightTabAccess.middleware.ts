@@ -5,6 +5,7 @@ import {getCurrentTenantId} from "./tenantContext.middleware";
 import {readFreightTabs,type FreightTab} from "../services/Freight/freightTabAccess";
 export async function enforceFreightTabPermissions(req:Request,res:Response,next:NextFunction){
  if(req.is('multipart/form-data') && !(req as any).file)return next();
+ if((req as any).customerProfile?.USER_TYPE==='CUSTOMER')return next();
  const path=req.path.toLowerCase();
  if(path.includes('/tracker/masters/')||path.includes('/tracker/admin/')||path.endsWith('/tracker/user-nav'))return next();
  let tab:FreightTab|undefined;
