@@ -21,13 +21,16 @@ export function resolvedPlBlCodeSql(alias = "m"): string {
       WHEN ${alias}.l4_code IN ('10203', '10204') THEN '55001'
       WHEN SUBSTR(${alias}.ac_code, 1, 3) = '101' THEN '51001'
       WHEN SUBSTR(${alias}.ac_code, 1, 3) = '102' THEN '55003'
+      WHEN SUBSTR(${alias}.ac_code, 1, 1) = '1'   THEN '55003'
       WHEN SUBSTR(${alias}.ac_code, 1, 3) = '201' THEN '60001'
       WHEN ${alias}.l4_code IN ('20201', '20202') THEN '65002'
       WHEN ${alias}.ac_code = '2021000002' THEN '55005'
       WHEN ${alias}.l4_code = '20210' THEN '65005'
       WHEN SUBSTR(${alias}.ac_code, 1, 3) = '202' THEN '65003'
+      WHEN SUBSTR(${alias}.ac_code, 1, 1) = '2'   THEN '65003'
       WHEN SUBSTR(${alias}.ac_code, 1, 3) = '301' THEN '75001'
       WHEN SUBSTR(${alias}.ac_code, 1, 3) = '302' THEN '75004'
+      WHEN SUBSTR(${alias}.ac_code, 1, 1) = '3'   THEN '75004'
       WHEN SUBSTR(${alias}.ac_code, 1, 1) = '4' THEN '29001'
       WHEN SUBSTR(${alias}.ac_code, 1, 1) = '5' THEN '29002'
       ELSE NULL
@@ -38,11 +41,11 @@ export function resolvedPlBlCodeSql(alias = "m"): string {
 /**
  * Returns the company's local currency decimal places (e.g., 2 for SAR/INR/USD, 3 for OMR/BHD/KWD).
  */
-export async function getCompanyDecimals(
+export async function getCompanyCurrencyInfo(
   conn: oracledb.Connection,
   companyCode: string,
-  fallback = 3
-): Promise<number> {
+  fallbackDec = 3
+): Promise<{ currCode: string; decimals: number }> {
   try {
     const res = await conn.execute(
       `SELECT s.base_curr_code,
@@ -59,15 +62,46 @@ export async function getCompanyDecimals(
     );
     const row = res.rows?.[0] as any;
     if (row) {
+      const currCode = String(row.BASE_CURR_CODE || "OMR").trim().toUpperCase();
       const dec = row.SETUP_DEC ?? row.CURR_DEC;
-      if (dec != null && Number.isFinite(Number(dec))) return Number(dec);
-      const curr = String(row.BASE_CURR_CODE || "").trim().toUpperCase();
-      if (["OMR", "BHD", "KWD", "JOD", "TND"].includes(curr)) return 3;
-      if (["JPY", "KRW"].includes(curr)) return 0;
-      if (curr) return 2;
+      if (dec != null && Number.isFinite(Number(dec))) return { currCode, decimals: Number(dec) };
+      if (["OMR", "BHD", "KWD", "JOD", "TND"].includes(currCode)) return { currCode, decimals: 3 };
+      if (["JPY", "KRW"].includes(currCode)) return { currCode, decimals: 0 };
+      if (currCode) return { currCode, decimals: 2 };
+    }
+    // Fallback: check MS_COMPANYINFO.CURRENCY + MS_CURRENCY.SUBDIVISION
+    const compRes = await conn.execute(
+      `SELECT ci.currency, c.subdivision AS curr_dec
+       FROM MS_COMPANYINFO ci
+       LEFT JOIN MS_CURRENCY c
+         ON TRIM(UPPER(c.company_code)) = TRIM(UPPER(ci.company_code))
+        AND TRIM(UPPER(c.curr_code))    = TRIM(UPPER(ci.currency))
+       WHERE TRIM(UPPER(ci.company_code)) = TRIM(UPPER(:companyCode))
+         AND ROWNUM = 1`,
+      { companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const compRow = compRes.rows?.[0] as any;
+    if (compRow?.CURRENCY) {
+      const currCode = String(compRow.CURRENCY).trim().toUpperCase();
+      if (compRow.CURR_DEC != null && Number.isFinite(Number(compRow.CURR_DEC))) {
+        return { currCode, decimals: Number(compRow.CURR_DEC) };
+      }
+      if (["OMR", "BHD", "KWD", "JOD", "TND"].includes(currCode)) return { currCode, decimals: 3 };
+      if (["JPY", "KRW"].includes(currCode)) return { currCode, decimals: 0 };
+      return { currCode, decimals: 2 };
     }
   } catch (e) {
-    console.warn("getCompanyDecimals fallback:", e);
+    console.warn("getCompanyCurrencyInfo fallback:", e);
   }
-  return fallback;
+  return { currCode: "OMR", decimals: fallbackDec };
+}
+
+export async function getCompanyDecimals(
+  conn: oracledb.Connection,
+  companyCode: string,
+  fallback = 3
+): Promise<number> {
+  const info = await getCompanyCurrencyInfo(conn, companyCode, fallback);
+  return info.decimals;
 }

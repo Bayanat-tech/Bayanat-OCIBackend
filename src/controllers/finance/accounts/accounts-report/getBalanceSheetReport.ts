@@ -603,6 +603,7 @@ function buildExcelBuffer(
   sections: BalanceSheetSections,
   totals: BalanceSheetTotals,
   params: { companyCode: string; divisionCode: string; asOnDate: string; loginid: string },
+  decimals = 3,
 ): Buffer {
   const { nonCurrentAssets, currentAssets, nonCurrentLiabilities, currentLiabilities, ownersEquity } = sections;
   const {
@@ -726,9 +727,10 @@ function buildExcelBuffer(
   ${mergeXml}
 </worksheet>`;
 
+  const numFmtCode = decimals === 0 ? "#,##0" : `#,##0.${"0".repeat(decimals)}`;
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.000"/></numFmts>
+  <numFmts count="1"><numFmt numFmtId="164" formatCode="${numFmtCode}"/></numFmts>
   <fonts count="8">
     <font><sz val="10"/><name val="Calibri"/></font>
     <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
@@ -918,10 +920,10 @@ export const exportBalanceSheetReportExcel = async (
   res: Response,
 ): Promise<void> => {
   try {
-    const { rows, params } = await loadRows(req);
+    const { rows, params, decimals } = await loadRows(req);
     const { sections, totals } = aggregateRows(rows);
 
-    const buffer   = buildExcelBuffer(sections, totals, params);
+    const buffer   = buildExcelBuffer(sections, totals, params, decimals);
     const filename = `balance_sheet_${params.companyCode}_${params.asOnDate}.xlsx`;
 
     res.setHeader(

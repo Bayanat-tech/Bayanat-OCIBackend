@@ -301,6 +301,7 @@ interface BuildXlsxOptions {
   dataRows: (XlCell | null)[][];
   totalRow?: (XlCell | null)[];
   sheetName: string;
+  decimals?: number;
 }
 
 function buildXlsxBuffer(opts: BuildXlsxOptions): Buffer {
@@ -383,9 +384,11 @@ function buildXlsxBuffer(opts: BuildXlsxOptions): Buffer {
   ${mergeXml}
 </worksheet>`;
 
+  const dec = opts.decimals ?? 3;
+  const numFmtCode = dec === 0 ? "#,##0" : `#,##0.${"0".repeat(dec)}`;
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.000"/></numFmts>
+  <numFmts count="1"><numFmt numFmtId="164" formatCode="${numFmtCode}"/></numFmts>
   <fonts count="7">
     <font><sz val="10"/><name val="Calibri"/></font>
     <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
@@ -500,6 +503,7 @@ async function loadAcRows(
       VW_AC_FINANCE_POSTING_DETAIL.div_code
     FROM VW_AC_FINANCE_POSTING_DETAIL, MS_ACCODES
     WHERE VW_AC_FINANCE_POSTING_DETAIL.ac_code      = MS_ACCODES.ac_code
+      AND VW_AC_FINANCE_POSTING_DETAIL.company_code = MS_ACCODES.company_code
       AND VW_AC_FINANCE_POSTING_DETAIL.company_code = :companyCode
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_date     < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
       AND ('All' IN (${blIn}) OR ${resolvedPlBlCodeSql("MS_ACCODES")} IN (${blIn}))
@@ -612,6 +616,7 @@ function buildSummaryExcel(
   codeHeader: string,
   sheetTitle: string,
   loginId: string,
+  decimals = 3,
 ): Buffer {
   const totals = rows.reduce(
     (acc, r) => ({
@@ -662,6 +667,7 @@ function buildSummaryExcel(
     dataRows,
     totalRow,
     sheetName: "BS Drill-Down",
+    decimals,
   });
 }
 
@@ -690,7 +696,9 @@ async function loadDetailRows(
       MS_ACCODES_B.ac_name bank_ac_name
     FROM VW_AC_FINANCE_POSTING_DETAIL, MS_ACCODES MS_ACCODES_A, MS_ACCODES MS_ACCODES_B
     WHERE VW_AC_FINANCE_POSTING_DETAIL.ac_code      = MS_ACCODES_A.ac_code(+)
+      AND VW_AC_FINANCE_POSTING_DETAIL.company_code = MS_ACCODES_A.company_code(+)
       AND VW_AC_FINANCE_POSTING_DETAIL.bank_ac_code = MS_ACCODES_B.ac_code(+)
+      AND VW_AC_FINANCE_POSTING_DETAIL.company_code = MS_ACCODES_B.company_code(+)
       AND VW_AC_FINANCE_POSTING_DETAIL.company_code = :companyCode
       AND ('All' IN (${acIn}) OR VW_AC_FINANCE_POSTING_DETAIL.ac_code IN (${acIn}))
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_date    < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
@@ -738,9 +746,9 @@ function renderDetailBody(rows: ReportRow[], title: string, decimals = 3): strin
       <tr class="group-header">
         <td class="center mono" style="font-weight:700">${escapeHtml(acCode)}</td>
         <td class="left" style="font-weight:700" colspan="6">${escapeHtml(acName)}</td>
-        <td class="num" style="font-weight:700; color:#0b4ca1">Opening&nbsp;&nbsp;${escapeHtml(fmtNumber(opening))}</td>
+        <td class="num" style="font-weight:700; color:#0b4ca1">Opening&nbsp;&nbsp;${escapeHtml(fmtNumber(opening, decimals))}</td>
         <td></td>
-        <td class="num" style="font-weight:700">${escapeHtml(fmtNumber(opening))}</td>
+        <td class="num" style="font-weight:700">${escapeHtml(fmtNumber(opening, decimals))}</td>
       </tr>`;
 
     for (const r of acRows) {
@@ -825,8 +833,8 @@ function renderDetailBody(rows: ReportRow[], title: string, decimals = 3): strin
         <tfoot>
           <tr class="total-row">
             <td class="empty" colspan="7" style="text-align:left; padding-left:12px">Grand Total</td>
-            <td>${escapeHtml(fmtNumber(grandDebit))}</td>
-            <td>${escapeHtml(fmtNumber(grandCredit))}</td>
+            <td>${escapeHtml(fmtNumber(grandDebit, decimals))}</td>
+            <td>${escapeHtml(fmtNumber(grandCredit, decimals))}</td>
             <td></td>
           </tr>
         </tfoot>
@@ -841,7 +849,7 @@ function renderDetailBody(rows: ReportRow[], title: string, decimals = 3): strin
   `;
 }
 
-function buildDetailExcel(rows: ReportRow[], sheetTitle: string, loginId: string): Buffer {
+function buildDetailExcel(rows: ReportRow[], sheetTitle: string, loginId: string, decimals = 3): Buffer {
   const printDateTime = new Date().toLocaleString("en-GB", {
     day: "2-digit", month: "2-digit", year: "numeric",
     hour: "2-digit", minute: "2-digit", hour12: false,
@@ -931,6 +939,7 @@ function buildDetailExcel(rows: ReportRow[], sheetTitle: string, loginId: string
     colWidths: [14, 8, 10, 12, 12, 12, 22, 16, 16, 16],
     dataRows,
     sheetName: "Ledger Detail",
+    decimals,
   });
 }
 
@@ -977,10 +986,10 @@ export const getBalanceSheetDrilldownAcExcel = async (req: RequestWithUser, res:
   try {
     const { companyCode, asOnDate, divisionCode } = parseCommon(req);
     const blCodes = parseCodeArray(req.body.bl_code);
-    const { rows } = await loadAcRows(req, companyCode, asOnDate, divisionCode, blCodes);
+    const { rows, decimals } = await loadAcRows(req, companyCode, asOnDate, divisionCode, blCodes);
     const blLabel = blCodes.length ? ` [BL: ${blCodes.join(", ")}]` : "";
     const title = `Account Breakdown${blLabel} | As on ${dateText(asOnDate)}`;
-    const buffer = buildSummaryExcel(rows, "ac_code", "A/C Code", title, req.user?.loginid ?? "");
+    const buffer = buildSummaryExcel(rows, "ac_code", "A/C Code", title, req.user?.loginid ?? "", decimals);
     sendExcel(res, buffer, `balance_sheet_drilldown_ac_${companyCode}_${asOnDate}.xlsx`);
   } catch (error: any) {
     console.error("Balance Sheet Drilldown AC Excel error:", error);
@@ -1028,10 +1037,10 @@ export const getBalanceSheetDrilldownDetailExcel = async (req: RequestWithUser, 
   try {
     const { companyCode, asOnDate, divisionCode } = parseCommon(req);
     const acCodes = parseCodeArray(req.body.ac_code);
-    const { rows } = await loadDetailRows(req, companyCode, asOnDate, divisionCode, acCodes);
+    const { rows, decimals } = await loadDetailRows(req, companyCode, asOnDate, divisionCode, acCodes);
     const acLabel = acCodes.length ? ` — ${acCodes.join(", ")}` : "";
     const title = `Account Ledger${acLabel} | As on ${dateText(asOnDate)}`;
-    const buffer = buildDetailExcel(rows, title, req.user?.loginid ?? "");
+    const buffer = buildDetailExcel(rows, title, req.user?.loginid ?? "", decimals);
     sendExcel(res, buffer, `balance_sheet_drilldown_detail_${companyCode}_${asOnDate}.xlsx`);
   } catch (error: any) {
     console.error("Balance Sheet Drilldown Detail Excel error:", error);

@@ -1,5 +1,10 @@
 import cors from "cors";
 import express, { Request, Response } from "express";
+import http from "http";
+import { initSupportRealtime } from "./src/services/supportRealtime.service";
+import supportRoutes from "./src/routes/support.routes";
+import { ensureSupportSchema } from "./src/services/supportDb";
+import { startSupportNotificationScheduler } from "./src/services/supportNotifications.service";
 import { initializeAllConnections, TypeORMService } from "./src/database/connection";
 import startSchedulers from "./src/scheduler/startSchedulers";
 import { tenantContextMiddleware } from "./src/middleware/tenantContext.middleware";
@@ -8,6 +13,8 @@ import { companyBillingGate } from "./src/middleware/companyBilling.middleware";
 import { companyAccountGate } from "./src/middleware/companyAccount.middleware";
 
 const app = express();
+const httpServer = http.createServer(app);
+
 console.log("index.ts loaded");
 
 app.use(cors());
@@ -99,6 +106,8 @@ console.log("R17");
 app.use("/api/alms/", almsRoutes);
 console.log("R18");
 app.use("/api/user", editLangrouter);
+app.use("/api/support", supportRoutes);
+
 console.log("R19");
 app.use("/api/mms", mmsRoutes); 
 console.log("R20"); 
@@ -189,10 +198,14 @@ async function startServer() {
       console.error("Failed to start schedulers:", schedErr);
       // Non-fatal: continue running server even if schedulers fail
     }
+    await ensureSupportSchema();
+    initSupportRealtime(httpServer);
+    startSupportNotificationScheduler();
     console.log(`Listening on port ${PORT}...`);
-    app.listen(Number(PORT), process.env.HOST || '0.0.0.0', () => {
+    httpServer.listen(Number(PORT), process.env.HOST || '0.0.0.0', () => {
       console.log(`Server running on port ${PORT}`);
       console.log("Health check: http://localhost:" + PORT + "/health");
+      console.log("Socket.IO: http://localhost:" + PORT + "/socket.io/");
     });
   } catch (error) {
     console.error("Failed to start server:", error);

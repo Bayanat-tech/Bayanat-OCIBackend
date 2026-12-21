@@ -9,7 +9,7 @@ import {
   reportFooter,
   buildReportDocument,
 } from "../../../common/report_common";
-import { resolvedPlBlCodeSql, getCompanyDecimals } from "./plBlCodeFallback";
+import { resolvedPlBlCodeSql, getCompanyCurrencyInfo } from "./plBlCodeFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -89,8 +89,9 @@ function normalize(rows: any[] = []): ReportRow[] {
 function groupByHeader(rows: PnlRow[]): GroupedHeader[] {
   const map = new Map<string, GroupedHeader>();
   for (const row of rows) {
-    if (!map.has(row.h_code)) {
-      map.set(row.h_code, {
+    const key = `${row.s_order}||${row.h_code}`;
+    if (!map.has(key)) {
+      map.set(key, {
         h_code: row.h_code,
         h_name: row.h_name ?? row.h_code,
         s_order: row.s_order,
@@ -98,7 +99,7 @@ function groupByHeader(rows: PnlRow[]): GroupedHeader[] {
         total: 0,
       });
     }
-    const grp = map.get(row.h_code)!;
+    const grp = map.get(key)!;
     grp.rows.push(row);
     grp.total += amount(row.lcur_amount);
   }
@@ -174,22 +175,18 @@ async function loadPnlRows(
       p.pl_name,
       SUM(lcur_amount * (sign_ind * -1)) lcur_amount,
       (
-        SELECT MAX(pl_name)
+        SELECT NVL(
+          MAX(CASE WHEN n.pl_type = 'H' THEN n.pl_name END),
+          MAX(n.pl_name)
+        )
         FROM   ms_ac_plsetup n
-        WHERE  n.pl_type        = 'H'
-          AND  p.company_code   = n.company_code
+        WHERE  p.company_code   = n.company_code
           AND  p.h_code         = n.pl_code
       ) h_name,
       (
-        CASE p.h_code
-          WHEN '01' THEN 1 WHEN '02' THEN 1
-          WHEN '03' THEN 1 WHEN '04' THEN 1
-          WHEN '05' THEN 1 WHEN '06' THEN 1
-          WHEN '19' THEN 1 WHEN '20' THEN 1
-          WHEN '21' THEN 1 WHEN '22' THEN 1
-          WHEN '23' THEN 1 WHEN '24' THEN 1
-          WHEN '25' THEN 1 WHEN '26' THEN 1
-          WHEN '27' THEN 1 WHEN '28' THEN 1
+        CASE
+          WHEN SUBSTR(m.ac_code, 1, 1) = '4' THEN 1
+          WHEN p.h_code IN ('01','02','03','04','05','06','19','20','21','22','23','24','25','26','27','28') THEN 1
           ELSE 2
         END
       ) s_order
@@ -207,12 +204,18 @@ async function loadPnlRows(
       AND d.doc_date       <  TO_DATE(:toDate,   'YYYY-MM-DD') + 1
       AND NVL(d.cancelled, 'N') <> 'Y'
       AND d.doc_type      <> 'EJV'
+      AND d.doc_type      <> 'UJV'
       AND ('All' = :divisionCode OR d.div_code = :divisionCode)
     GROUP BY
       p.company_code,
       p.h_code,
       p.pl_code,
-      p.pl_name
+      p.pl_name,
+      CASE
+        WHEN SUBSTR(m.ac_code, 1, 1) = '4' THEN 1
+        WHEN p.h_code IN ('01','02','03','04','05','06','19','20','21','22','23','24','25','26','27','28') THEN 1
+        ELSE 2
+      END
     ORDER BY
       s_order,
       p.h_code,
@@ -352,14 +355,16 @@ function renderPnlBody(
     divisionCode: string;
     loginId: string;
     decimals?: number;
+    currCode?: string;
   }
 ): string {
   const dec = params.decimals ?? 3;
+  const currCode = params.currCode || "OMR";
   const income = groups.filter((g) => g.s_order === 1);
   const expense = groups.filter((g) => g.s_order === 2);
   const totalIncome = income.reduce((s, g) => s + g.total, 0);
   const totalExpense = expense.reduce((s, g) => s + g.total, 0);
-  const net = totalIncome - totalExpense;
+  const net = totalIncome + totalExpense;
 
   // Drill-down postMessage. When this HTML is loaded inside the popup's inner
   // iframe, window.parent is the popup document — the popup shell itself
@@ -435,7 +440,7 @@ function renderPnlBody(
   const netFootRow =
     `<tr class="grand-total-row">` +
     `<td colspan="2" class="strong" style="padding-left:12px">NET ${net >= 0 ? "PROFIT" : "LOSS"} :</td>` +
-    `<td class="num strong">${escapeHtml(fmtNumber(Math.abs(net), dec))}</td>` +
+    `<td class="num strong">${escapeHtml(fmtNumber(net, dec))}</td>` +
     `</tr>`;
 
   // NOTE: "Printed" date/time is not shown here — the shared report footer
@@ -461,7 +466,7 @@ function renderPnlBody(
         <tr>
           <th style="width:120px">Code</th>
           <th class="left">Description</th>
-          <th class="num" style="width:150px">Amount (OMR)</th>
+          <th class="num" style="width:150px">Amount (${escapeHtml(currCode)})</th>
         </tr>
       </thead>
       <tbody>
@@ -485,13 +490,17 @@ function buildPnlExcel(
     toDate: string;
     divisionCode: string;
     loginId: string;
+    decimals?: number;
+    currCode?: string;
   }
 ): Buffer {
+  const dec = params.decimals ?? 3;
+  const currCode = params.currCode || "OMR";
   const income = groups.filter((g) => g.s_order === 1);
   const expense = groups.filter((g) => g.s_order === 2);
   const totalIncome = income.reduce((s, g) => s + g.total, 0);
   const totalExpense = expense.reduce((s, g) => s + g.total, 0);
-  const net = totalIncome - totalExpense;
+  const net = totalIncome + totalExpense;
 
   const printDateTime = new Date().toLocaleString("en-GB", {
     day: "2-digit", month: "2-digit", year: "numeric",
@@ -524,7 +533,7 @@ function buildPnlExcel(
   rows.push([r("AL MADINA LOGISTICS — Profit & Loss Report", S.titleHdr), _, _]);
   rows.push([r(`Period: ${dateText(params.fromDate)} – ${dateText(params.toDate)}   Division: ${params.divisionCode}   User: ${params.loginId}   Date: ${printDateTime}`, S.meta), _, _]);
   rows.push([]);
-  rows.push([r("Code", S.tableHdr), r("Description", S.tableHdr), r("Amount (OMR)", S.tableHdr)]);
+  rows.push([r("Code", S.tableHdr), r("Description", S.tableHdr), r(`Amount (${currCode})`, S.tableHdr)]);
 
   function appendSection(sectionGroups: GroupedHeader[], label: string, sectionTotal: number) {
     rows.push([r(label, S.sectionRow), _, _]);
@@ -540,7 +549,7 @@ function buildPnlExcel(
 
   if (income.length) appendSection(income, "INCOME", totalIncome);
   if (expense.length) appendSection(expense, "EXPENSES", totalExpense);
-  rows.push([r(`NET ${net >= 0 ? "PROFIT" : "LOSS"}`, S.netRow), _, r(Math.abs(net), S.numNet)]);
+  rows.push([r(`NET ${net >= 0 ? "PROFIT" : "LOSS"}`, S.netRow), _, r(net, S.numNet)]);
 
   const COL_WIDTHS = [20, 52, 20];
   const colXml = COL_WIDTHS.map((w, i) =>
@@ -593,9 +602,10 @@ function buildPnlExcel(
   ${mergeXml}
 </worksheet>`;
 
+  const numFmtCode = dec === 0 ? "#,##0" : `#,##0.${"0".repeat(dec)}`;
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.000"/></numFmts>
+  <numFmts count="1"><numFmt numFmtId="164" formatCode="${numFmtCode}"/></numFmts>
   <fonts count="8">
     <font><sz val="10"/><name val="Arial"/></font>
     <font><b/><sz val="13"/><color rgb="FF000000"/><name val="Arial"/></font>
@@ -708,9 +718,9 @@ export const getProfitLossReportHtml = async (
   try {
     const { companyCode, fromDate, toDate, divisionCode } = parseCommon(req);
     conn = await getConn(req);
-    const [rawRows, decimals] = await Promise.all([
+    const [rawRows, currInfo] = await Promise.all([
       loadPnlRows(conn, companyCode, fromDate, toDate, divisionCode),
-      getCompanyDecimals(conn, companyCode, 3),
+      getCompanyCurrencyInfo(conn, companyCode, 3),
     ]);
 
     const groups = groupByHeader(rawRows);
@@ -725,7 +735,8 @@ export const getProfitLossReportHtml = async (
       toDate,
       divisionCode,
       loginId: userName,
-      decimals,
+      decimals: currInfo.decimals,
+      currCode: currInfo.currCode,
     });
 
     const footerHtml = reportFooter({
@@ -766,7 +777,10 @@ export const getProfitLossReportExcel = async (
   try {
     const { companyCode, fromDate, toDate, divisionCode } = parseCommon(req);
     conn = await getConn(req);
-    const rawRows = await loadPnlRows(conn, companyCode, fromDate, toDate, divisionCode);
+    const [rawRows, currInfo] = await Promise.all([
+      loadPnlRows(conn, companyCode, fromDate, toDate, divisionCode),
+      getCompanyCurrencyInfo(conn, companyCode, 3),
+    ]);
 
     if (!rawRows.length) {
       res.status(200).json({ success: false, message: "No data found." });
@@ -780,6 +794,8 @@ export const getProfitLossReportExcel = async (
       toDate,
       divisionCode,
       loginId: req.user?.loginid ?? "",
+      decimals: currInfo.decimals,
+      currCode: currInfo.currCode,
     });
 
     sendExcel(

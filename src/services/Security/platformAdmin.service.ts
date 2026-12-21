@@ -590,7 +590,7 @@ export class PlatformAdminService {
           if (String(row[key] ?? "").trim().toUpperCase() === "NULL") row[key] = null;
         if (!unique.has(Number(row.SERIAL_NO))) unique.set(Number(row.SERIAL_NO), row);
       }
-      return [...unique.values()];
+      return [...unique.values()].filter(row => !['SUPPORT','BTSUPPORT'].includes(String(row.APP_CODE || '').replace(/[^a-z]/gi, '').toUpperCase()) && !/^\/?support\//i.test(String(row.URL_PATH || '')));
     });
   }
 
