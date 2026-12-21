@@ -85,6 +85,7 @@ import {
   trkDcContainerUpdate,
   trkAdminCcList,
   trkAdminCcSave,
+  trkAdminAlertsToggle,
   trkAdminCcDelete,
   trkAdminDailyReportGet,
   trkAdminDailyReportSave,
@@ -252,6 +253,7 @@ router.post("/tracker/dc/container-update", trkDcContainerUpdate);
 router.post("/tracker/admin/cc-configs/list", trkAdminCcList);
 router.post("/tracker/admin/cc-configs/save", trkAdminCcSave);
 router.post("/tracker/admin/cc-configs/delete", trkAdminCcDelete);
+router.post("/tracker/admin/alerts/toggle", trkAdminAlertsToggle);
 router.post("/tracker/admin/daily-report/get", trkAdminDailyReportGet);
 router.post("/tracker/admin/daily-report/save", trkAdminDailyReportSave);
 router.post("/tracker/admin/daily-report/trigger", trkAdminDailyReportTrigger);
