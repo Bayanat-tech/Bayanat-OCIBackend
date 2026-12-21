@@ -204,6 +204,7 @@ async function loadPnlRows(
       AND d.doc_date       <  TO_DATE(:toDate,   'YYYY-MM-DD') + 1
       AND NVL(d.cancelled, 'N') <> 'Y'
       AND d.doc_type      <> 'EJV'
+      AND d.doc_type      <> 'UJV'
       AND ('All' = :divisionCode OR d.div_code = :divisionCode)
     GROUP BY
       p.company_code,

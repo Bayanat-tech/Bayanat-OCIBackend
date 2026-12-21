@@ -69,6 +69,28 @@ export async function getCompanyCurrencyInfo(
       if (["JPY", "KRW"].includes(currCode)) return { currCode, decimals: 0 };
       if (currCode) return { currCode, decimals: 2 };
     }
+    // Fallback: check MS_COMPANYINFO.CURRENCY + MS_CURRENCY.SUBDIVISION
+    const compRes = await conn.execute(
+      `SELECT ci.currency, c.subdivision AS curr_dec
+       FROM MS_COMPANYINFO ci
+       LEFT JOIN MS_CURRENCY c
+         ON TRIM(UPPER(c.company_code)) = TRIM(UPPER(ci.company_code))
+        AND TRIM(UPPER(c.curr_code))    = TRIM(UPPER(ci.currency))
+       WHERE TRIM(UPPER(ci.company_code)) = TRIM(UPPER(:companyCode))
+         AND ROWNUM = 1`,
+      { companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    const compRow = compRes.rows?.[0] as any;
+    if (compRow?.CURRENCY) {
+      const currCode = String(compRow.CURRENCY).trim().toUpperCase();
+      if (compRow.CURR_DEC != null && Number.isFinite(Number(compRow.CURR_DEC))) {
+        return { currCode, decimals: Number(compRow.CURR_DEC) };
+      }
+      if (["OMR", "BHD", "KWD", "JOD", "TND"].includes(currCode)) return { currCode, decimals: 3 };
+      if (["JPY", "KRW"].includes(currCode)) return { currCode, decimals: 0 };
+      return { currCode, decimals: 2 };
+    }
   } catch (e) {
     console.warn("getCompanyCurrencyInfo fallback:", e);
   }
