@@ -298,9 +298,11 @@ function renderDrilldownBody(opts: {
 
 // ─── XLSX styles ──────────────────────────────────────────────────────────────
 
-const SUMMARY_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+function buildSummaryStylesXml(decimals = 3): string {
+  const numFmtCode = decimals === 0 ? "#,##0" : `#,##0.${"0".repeat(decimals)}`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.000"/></numFmts>
+  <numFmts count="1"><numFmt numFmtId="164" formatCode="${numFmtCode}"/></numFmts>
   <fonts count="5">
     <font><sz val="10"/><name val="Arial"/></font>
     <font><b/><sz val="13"/><color rgb="FF000000"/><name val="Arial"/></font>
@@ -343,6 +345,7 @@ const SUMMARY_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes
   </cellXfs>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
+}
 
 // ─── XLSX zip builder ─────────────────────────────────────────────────────────
 
@@ -581,11 +584,14 @@ export const getPnlDrilldownL2Excel = async (
     if (!plCode) throw Object.assign(new Error("pl_code is required"), { status: 400 });
 
     conn = await getConn(req);
-    const result = await conn.execute(
-      L2_SQL,
-      { companyCode, fromDate, toDate, plCode, divisionCode },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
-    );
+    const [decimals, result] = await Promise.all([
+      getCompanyDecimals(conn, companyCode, 3),
+      conn.execute(
+        L2_SQL,
+        { companyCode, fromDate, toDate, plCode, divisionCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      ),
+    ]);
     const rows = normalize(result.rows as any[]);
 
     const totals = rows.reduce(
@@ -670,7 +676,7 @@ export const getPnlDrilldownL2Excel = async (
   ${mergeXml}
 </worksheet>`;
 
-    const buffer = buildXlsxZip(sheetXml, SUMMARY_STYLES_XML, "Account Summary");
+    const buffer = buildXlsxZip(sheetXml, buildSummaryStylesXml(decimals), "Account Summary");
     sendExcel(res, buffer, `pnl_l2_${plCode}_${fromDate}_${toDate}.xlsx`.replace(/\//g, "-"));
   } catch (error: any) {
     console.error("P&L Drilldown L2 Excel error:", error);
@@ -1000,7 +1006,7 @@ export const getPnlDrilldownL3Excel = async (
   ${mergeXml}
 </worksheet>`;
 
-    const buffer = buildXlsxZip(sheetXml, SUMMARY_STYLES_XML, "Transaction Detail");
+    const buffer = buildXlsxZip(sheetXml, buildSummaryStylesXml(decimals), "Transaction Detail");
     sendExcel(res, buffer, `pnl_l3_${acCode}_${fromDate}_${toDate}.xlsx`.replace(/\//g, "-"));
   } catch (error: any) {
     console.error("P&L Drilldown L3 Excel error:", error);
