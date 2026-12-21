@@ -2258,7 +2258,46 @@ export const trkAdminCcList = async (req: Request, res: Response): Promise<void>
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
-    res.json({ success: true, data: result.rows || [] });
+    const allRows = (result.rows as any[]) || [];
+    const alertsEnabled = !allRows.some((r) => String(r.TEAM_CODE || "").trim() === "__ALERTS_PAUSED__");
+    const rows = allRows.filter((r) => String(r.TEAM_CODE || "").trim() !== "__ALERTS_PAUSED__");
+
+    res.json({ success: true, data: rows, alerts_enabled: alertsEnabled });
+  });
+};
+
+export const trkAdminAlertsToggle = async (req: Request, res: Response): Promise<void> => {
+  await withConnection(res, async (connection) => {
+    const companyCode = value(req.body.company_code ?? req.body.COMPANY_CODE ?? (req as any).user?.company_code);
+    const actorId = String((req as any).user?.loginid || req.body.user_id || req.body.loginid || "");
+    if (!(await checkFreightSettingsAccess(connection, String(companyCode || ""), actorId))) {
+      res.status(403).json({ success: false, message: "Only Admin or Menu-Tree authorized users can modify Mail & Workflow settings." });
+      return;
+    }
+    if (!companyCode) {
+      res.status(400).json({ success: false, message: "company_code is required" });
+      return;
+    }
+    const enabled = req.body.enabled === true || String(req.body.enabled).toLowerCase() === "true";
+    await connection.execute(
+      `DELETE FROM TRK_ALERT_CC_CONFIGS WHERE COMPANY_CODE = :comp AND TEAM_CODE = '__ALERTS_PAUSED__'`,
+      { comp: companyCode },
+      { autoCommit: false }
+    );
+    if (!enabled) {
+      await connection.execute(
+        `INSERT INTO TRK_ALERT_CC_CONFIGS (CONFIG_ID, COMPANY_CODE, TEAM_CODE, CC_EMAIL, CREATED_BY, CREATED_DT)
+          VALUES (RAWTOHEX(SYS_GUID()), :comp, '__ALERTS_PAUSED__', 'PAUSED', :usr, SYSDATE)`,
+        { comp: companyCode, usr: actorId.substring(0, 10) || "ADMIN" },
+        { autoCommit: false }
+      );
+    }
+    await connection.commit();
+    res.json({
+      success: true,
+      alerts_enabled: enabled,
+      message: enabled ? "Freight SLA & Overdue alerts started." : "Freight SLA & Overdue alerts stopped.",
+    });
   });
 };
 

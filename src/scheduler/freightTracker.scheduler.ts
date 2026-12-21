@@ -51,6 +51,13 @@ async function sendEscalationEmailAndQueue(
   const recipients: string[] = [];
 
   try {
+    const pausedRes = await connection.execute(
+      `SELECT 1 FROM TRK_ALERT_CC_CONFIGS WHERE COMPANY_CODE = :comp AND TEAM_CODE = '__ALERTS_PAUSED__' FETCH FIRST 1 ROWS ONLY`,
+      { comp: companyCode },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    if (pausedRes.rows?.length) return;
+
     const ccRes = await connection.execute(
       `SELECT CC_EMAIL FROM TRK_ALERT_CC_CONFIGS
          WHERE COMPANY_CODE = :comp
