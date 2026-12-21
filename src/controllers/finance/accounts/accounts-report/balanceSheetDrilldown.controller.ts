@@ -500,6 +500,7 @@ async function loadAcRows(
       VW_AC_FINANCE_POSTING_DETAIL.div_code
     FROM VW_AC_FINANCE_POSTING_DETAIL, MS_ACCODES
     WHERE VW_AC_FINANCE_POSTING_DETAIL.ac_code      = MS_ACCODES.ac_code
+      AND VW_AC_FINANCE_POSTING_DETAIL.company_code = MS_ACCODES.company_code
       AND VW_AC_FINANCE_POSTING_DETAIL.company_code = :companyCode
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_date     < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
       AND ('All' IN (${blIn}) OR ${resolvedPlBlCodeSql("MS_ACCODES")} IN (${blIn}))
@@ -690,7 +691,9 @@ async function loadDetailRows(
       MS_ACCODES_B.ac_name bank_ac_name
     FROM VW_AC_FINANCE_POSTING_DETAIL, MS_ACCODES MS_ACCODES_A, MS_ACCODES MS_ACCODES_B
     WHERE VW_AC_FINANCE_POSTING_DETAIL.ac_code      = MS_ACCODES_A.ac_code(+)
+      AND VW_AC_FINANCE_POSTING_DETAIL.company_code = MS_ACCODES_A.company_code(+)
       AND VW_AC_FINANCE_POSTING_DETAIL.bank_ac_code = MS_ACCODES_B.ac_code(+)
+      AND VW_AC_FINANCE_POSTING_DETAIL.company_code = MS_ACCODES_B.company_code(+)
       AND VW_AC_FINANCE_POSTING_DETAIL.company_code = :companyCode
       AND ('All' IN (${acIn}) OR VW_AC_FINANCE_POSTING_DETAIL.ac_code IN (${acIn}))
       AND VW_AC_FINANCE_POSTING_DETAIL.doc_date    < TO_DATE(:asOnDate, 'YYYY-MM-DD') + 1
@@ -738,9 +741,9 @@ function renderDetailBody(rows: ReportRow[], title: string, decimals = 3): strin
       <tr class="group-header">
         <td class="center mono" style="font-weight:700">${escapeHtml(acCode)}</td>
         <td class="left" style="font-weight:700" colspan="6">${escapeHtml(acName)}</td>
-        <td class="num" style="font-weight:700; color:#0b4ca1">Opening&nbsp;&nbsp;${escapeHtml(fmtNumber(opening))}</td>
+        <td class="num" style="font-weight:700; color:#0b4ca1">Opening&nbsp;&nbsp;${escapeHtml(fmtNumber(opening, decimals))}</td>
         <td></td>
-        <td class="num" style="font-weight:700">${escapeHtml(fmtNumber(opening))}</td>
+        <td class="num" style="font-weight:700">${escapeHtml(fmtNumber(opening, decimals))}</td>
       </tr>`;
 
     for (const r of acRows) {
@@ -825,8 +828,8 @@ function renderDetailBody(rows: ReportRow[], title: string, decimals = 3): strin
         <tfoot>
           <tr class="total-row">
             <td class="empty" colspan="7" style="text-align:left; padding-left:12px">Grand Total</td>
-            <td>${escapeHtml(fmtNumber(grandDebit))}</td>
-            <td>${escapeHtml(fmtNumber(grandCredit))}</td>
+            <td>${escapeHtml(fmtNumber(grandDebit, decimals))}</td>
+            <td>${escapeHtml(fmtNumber(grandCredit, decimals))}</td>
             <td></td>
           </tr>
         </tfoot>
