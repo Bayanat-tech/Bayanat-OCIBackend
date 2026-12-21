@@ -425,6 +425,7 @@ const L2_SQL = `
     AND VW_AC_FINANCE_POSTING_DETAIL.doc_date    <  TO_DATE(:toDate,   'YYYY-MM-DD') + 1
     AND ${resolvedPlBlCodeSql("MS_ACCODES")}     = :plCode
     AND VW_AC_FINANCE_POSTING_DETAIL.doc_type    <> 'EJV'
+    AND VW_AC_FINANCE_POSTING_DETAIL.doc_type    <> 'UJV'
     AND NVL(VW_AC_FINANCE_POSTING_DETAIL.cancelled, 'N') <> 'Y'
     AND ('All' = :divisionCode OR VW_AC_FINANCE_POSTING_DETAIL.div_code = :divisionCode)
   GROUP BY
@@ -721,6 +722,7 @@ const L3_SQL = `
     AND d.doc_date     <  TO_DATE(:toDate,   'YYYY-MM-DD') + 1
     AND NVL(d.cancelled, 'N') <> 'Y'
     AND d.doc_type     <> 'EJV'
+    AND d.doc_type     <> 'UJV'
     AND ('All' = :divisionCode OR d.div_code = :divisionCode)
   ORDER BY
     d.doc_date,
