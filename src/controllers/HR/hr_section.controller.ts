@@ -20,6 +20,8 @@ const withAudit = (data: any, loginid: string) => {
   };
 };
 
+const normalizeCode = (value: unknown) => String(value ?? "").trim().toUpperCase();
+
 export const createSection = async (req: RequestWithUser, res: Response) => {
   try {
     const requestUser: IUser = req.user;
@@ -32,27 +34,27 @@ export const createSection = async (req: RequestWithUser, res: Response) => {
       return;
     }
 
-    const { section_code, company_code } = req.body;
-    const sectionRepository = getRepository(HrSection);
+const company_code = requestUser.company_code;
+const section_code = normalizeCode(req.body.section_code);
+const sectionRepository = getRepository(HrSection);
 
-    const section = await sectionRepository.findOne({
-      where: {
-        company_code: company_code,
-        section_code: section_code,
-      },
-    });
+const section = await sectionRepository
+  .createQueryBuilder("s")
+  .where("s.company_code = :company_code", { company_code })
+  .andWhere("UPPER(TRIM(s.section_code)) = :section_code", { section_code })
+  .getOne();
 
-    if (section) {
-      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
-        success: false,
-        message: constants.MESSAGES.HR_SECTION.SECTION_ALREADY_EXISTS,
-      });
-      return;
-    }
+if (section) {
+  res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+    success: false,
+    message: `Section code ${section_code} already exists`,
+  });
+  return;
+}
 
-    const newSection = sectionRepository.create(
-      withAudit(req.body, requestUser.loginid)
-    );
+const newSection = sectionRepository.create(
+  withAudit({ ...req.body, company_code, section_code }, requestUser.loginid)
+);
 
     const savedSection = await sectionRepository.save(newSection);
 
@@ -86,39 +88,34 @@ export const updateSection = async (req: RequestWithUser, res: Response) => {
       return;
     }
 
-    const { section_code, company_code } = req.body;
-    const sectionRepository = getRepository(HrSection);
+const company_code = requestUser.company_code;
+const sectionRepository = getRepository(HrSection);
 
-    const section = await sectionRepository.findOne({
-      where: {
-        company_code: company_code,
-        section_code: section_code,
-      },
-    });
+const existing = await sectionRepository.find({ where: { company_code } });
+const usedCodes = new Set(existing.map((s) => normalizeCode(s.section_code)));
+const duplicates = new Set<string>();
 
-    if (!section) {
-      res.status(constants.STATUS_CODES.BAD_REQUEST).json({
-        success: false,
-        message: constants.MESSAGES.HR_SECTION.SECTION_DOES_NOT_EXISTS,
-      });
-      return;
-    }
+const sectionsWithUser = req.body.map((section: IHrSection) => {
+  const section_code = normalizeCode(section.section_code);
+  if (usedCodes.has(section_code)) duplicates.add(section_code);
+  usedCodes.add(section_code);
+  return withAudit({ ...section, company_code, section_code }, requestUser.loginid);
+});
 
-    const updateResult = await sectionRepository.update(
-      {
-        company_code: company_code,
-        section_code: section_code,
-      },
-      withAudit(req.body, requestUser.loginid)
-    );
+if (duplicates.size) {
+  res.status(constants.STATUS_CODES.BAD_REQUEST).json({
+    success: false,
+    message: `Duplicate section codes: ${Array.from(duplicates).join(", ")}`,
+  });
+  return;
+}
 
-    if (updateResult.affected === 0) {
-      res
-        .status(constants.STATUS_CODES.INTERNAL_SERVER_ERROR)
-        .json({ success: false, message: "Error while updating section" });
-      return;
-    }
-
+await sectionRepository
+  .createQueryBuilder()
+  .insert()
+  .into(HrSection)
+  .values(sectionsWithUser)
+  .execute();
     res.status(constants.STATUS_CODES.OK).json({
       success: true,
       message: constants.MESSAGES.HR_SECTION.SECTION_UPDATED_SUCCESSFULLY,

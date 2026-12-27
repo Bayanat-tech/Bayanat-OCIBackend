@@ -59,6 +59,7 @@ router.delete('/registration/requests/:id',handle(async req=>{
   return UserHistoryService.removeSignup(req.user.loginid,row.TENANT_ID,signupId);
 }));
 router.post('/registration/requests/:id/review',handle(req=>RegistrationReviewService.decide(req.user.loginid,Number(req.params.id),req.body)));
+router.post('/registration/requests/:id/extend-trial',handle(req=>RegistrationReviewService.extendTrial(req.user.loginid,Number(req.params.id),req.body)));
 router.put('/registration/notification',handle(req=>PublicRegistrationService.saveReviewEmail(req.user.loginid,req.body)));
 router.get('/registration/settings',handle(req=>PublicRegistrationService.adminSettings(req.user.loginid)));
 router.post('/registration/settings',handle(req=>PublicRegistrationService.saveSettings(req.user.loginid,req.body)));

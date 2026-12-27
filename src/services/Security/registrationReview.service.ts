@@ -99,6 +99,25 @@ export class RegistrationReviewService {
   }
   return {decision:result.decision,message:'Registration rejected. The applicant notification is queued.'};
  }
+ static async extendTrial(actor:string,id:number,input:any={}) {
+  const access=await this.access(actor);await this.ready();
+  if(!Number.isSafeInteger(id)||id<1)throw new PlatformError('Choose a registration request');
+  const days=Number(input?.days??30);
+  if(!Number.isSafeInteger(days)||days<1||days>3650)throw new PlatformError('Enter trial extension between 1 and 3650 days');
+  const row=await Platform.root(async c=>{
+   try{
+    const [item]=await read(c,`SELECT r.TENANT_ID,r.COMPANY_CODE,r.STATE,r.SETUP_STATUS,NVL(v.STATUS,'EXISTING') REVIEW_STATUS FROM CUSTOMERS.SEC_PUBLIC_SIGNUP r LEFT JOIN CUSTOMERS.SEC_REGISTRATION_REVIEW v ON v.SIGNUP_ID=r.SIGNUP_ID WHERE r.SIGNUP_ID=:id FOR UPDATE OF r.TRIAL_END_AT WAIT 5`,{id});
+    if(!item||access.scope!=='ALL'&&!access.tenants.includes(item.TENANT_ID))throw new PlatformError('Registration request not found in your allowed tenants',404);
+    if(item.STATE!=='COMPLETE'||item.SETUP_STATUS!=='READY'||!['APPROVED','EXISTING'].includes(item.REVIEW_STATUS))throw new PlatformError('Only approved and active registrations can be extended');
+    await c.execute(`UPDATE CUSTOMERS.SEC_PUBLIC_SIGNUP SET TRIAL_END_AT=GREATEST(NVL(TRIAL_END_AT,CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP)),CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP))+NUMTODSINTERVAL(:days,'DAY'),UPDATED_AT=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) WHERE SIGNUP_ID=:id`,{days,id});
+    await Platform.audit(actor,item.TENANT_ID,item.COMPANY_CODE,'TRIAL_EXTENDED','PUBLIC_REGISTRATION_REVIEW',{signupId:id,days},c);
+    await c.commit();
+    const [updated]=await read(c,`SELECT TO_CHAR(TRIAL_END_AT,'YYYY-MM-DD HH24:MI') TRIAL_END_AT FROM CUSTOMERS.SEC_PUBLIC_SIGNUP WHERE SIGNUP_ID=:id`,{id});
+    return {companyCode:item.COMPANY_CODE,trialEndAt:updated?.TRIAL_END_AT};
+   }catch(e){await c.rollback();throw e;}
+  });
+  return {days,trialEndAt:row.trialEndAt,message:`Access allowed for +${days} day(s). Company can now sign in and use the system.`};
+ }
  static async retryAdminMail(actor:string,id:number,send=sendRegistrationMail) {
   const access=await this.access(actor);await this.ready();
   if(!Number.isSafeInteger(id)||id<1)throw new PlatformError('Choose a registration request');

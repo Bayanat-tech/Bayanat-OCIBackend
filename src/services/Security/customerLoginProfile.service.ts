@@ -47,8 +47,14 @@ export async function readCustomerProfile(c:oracledb.Connection, company:string,
   const row=result.rows[0];
   if(row.USER_TYPE==='CUSTOMER' && (!row.PRIN_CODE || !row.CUST_CODE || !row.RESOLVED_CUST)) throw new CustomerProfileError('Customer login requires a valid Principal and Customer assignment in Security Users');
   if(row.USER_TYPE!=='CUSTOMER') {
-    const legacy=await c.execute(`SELECT 1 FROM SEC_ROLE_FUNCTION_ACCESS_USER u JOIN SEC_ROLE_MASTER r ON r.COMPANY_CODE=u.COMPANY_CODE AND r.ROLE_ID=u.SERIAL_NO_OR_ROLE_ID WHERE u.COMPANY_CODE=:company AND UPPER(TRIM(u.LOGINID))=UPPER(TRIM(:loginid)) AND UPPER(TRIM(r.ROLE_DESC)) IN('CUSTOMER','CLIENT')`,{company,loginid});
-    if(legacy.rows?.length)throw new CustomerProfileError('Select User Type Customer, Principal and Customer in Security Users for this customer-role login');
+    try {
+      const legacy=await c.execute(`SELECT 1 FROM SEC_ROLE_FUNCTION_ACCESS_USER u JOIN SEC_ROLE_MASTER r ON r.COMPANY_CODE=u.COMPANY_CODE AND r.ROLE_ID=u.SERIAL_NO_OR_ROLE_ID WHERE u.COMPANY_CODE=:company AND UPPER(TRIM(u.LOGINID))=UPPER(TRIM(:loginid)) AND UPPER(TRIM(r.ROLE_DESC)) IN('CUSTOMER','CLIENT')`,{company,loginid});
+      if(legacy.rows?.length)throw new CustomerProfileError('Select User Type Customer, Principal and Customer in Security Users for this customer-role login');
+    } catch (e: any) {
+      if (e instanceof CustomerProfileError) throw e;
+      // Some tenant schemas (e.g., BTSCMPRD) do not have SEC_ROLE_MASTER; ignore ORA-00942 so non-customer logins succeed.
+      if (e?.errorNum !== 942 && !String(e?.message || '').includes('ORA-00942')) throw e;
+    }
   }
   return row;
 }
