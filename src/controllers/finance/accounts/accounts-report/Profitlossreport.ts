@@ -216,6 +216,7 @@ async function loadPnlRows(
         WHEN p.h_code IN ('01','02','03','04','05','06','19','20','21','22','23','24','25','26','27','28') THEN 1
         ELSE 2
       END
+    HAVING ROUND(SUM(lcur_amount * (sign_ind * -1)), 6) <> 0
     ORDER BY
       s_order,
       p.h_code,
