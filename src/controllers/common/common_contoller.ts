@@ -967,6 +967,183 @@ export const proc_build_dynamic_ins_upd_column90 = async (
 
     let dynamicSql: string | null = null;
 
+    if (String(parameter).trim().toLowerCase() === "ms_company_ins_upd") {
+      const companyCode = String(req.body.val1s1 ?? "").trim();
+      if (!companyCode) {
+        res.status(400).json({ success: false, message: "Company Code is required." });
+        return;
+      }
+
+      const str = (n: number, def?: string) => {
+        const raw = req.body[`val1s${n}`];
+        const trimmed = raw != null ? String(raw).trim() : "";
+        return trimmed ? trimmed : (def ?? null);
+      };
+      const rawStr = (n: number) => {
+        const raw = req.body[`val1s${n}`];
+        if (raw == null) return null;
+        const s = String(raw);
+        return s.trim() ? s : null;
+      };
+      const dateStr = (n: number) => {
+        const s = str(n);
+        return s ? s.substring(0, 10) : null;
+      };
+      const numVal = (n: number, def?: number) => {
+        const raw = req.body[`val1n${n}`];
+        if (raw == null || String(raw).trim() === "") return def ?? null;
+        const parsed = Number(raw);
+        return Number.isFinite(parsed) ? parsed : (def ?? null);
+      };
+      const numFromStr = (n: number, def?: number) => {
+        const s = str(n);
+        if (!s) return def ?? null;
+        const parsed = Number(s);
+        return Number.isFinite(parsed) ? parsed : (def ?? null);
+      };
+
+      const colsRes = await connection.execute<{ COLUMN_NAME: string }>(
+        `SELECT COLUMN_NAME FROM USER_TAB_COLUMNS WHERE TABLE_NAME = 'MS_COMPANY'`,
+        [],
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      const validCols = new Set((colsRes.rows || []).map((r) => String(r.COLUMN_NAME).toUpperCase()));
+
+      const colSpecs: Array<{ col: string; val: any; isDate?: boolean; keepIfBlankOnUpdate?: boolean }> = [
+        { col: "COMPANY_NAME", val: rawStr(2) },
+        { col: "ADDRESS1", val: rawStr(3) },
+        { col: "ADDRESS2", val: rawStr(4) },
+        { col: "ADDRESS3", val: rawStr(5) },
+        { col: "CITY", val: rawStr(6) },
+        { col: "COUNTRY", val: rawStr(7) },
+        { col: "BL_SECTION_1", val: rawStr(8) },
+        { col: "BL_SECTION_2", val: rawStr(9) },
+        { col: "STMT_OF_ACCOUNTS", val: rawStr(10) },
+        { col: "APP_LICENSE_001", val: rawStr(11) },
+        { col: "PICKING_PATH", val: rawStr(12) },
+        { col: "MAIL_SERVER", val: rawStr(13) },
+        { col: "MAIL_EMAIL", val: rawStr(14) },
+        { col: "MAIL_PWD", val: rawStr(15), keepIfBlankOnUpdate: true },
+        { col: "BILL_AUTH_PWD", val: rawStr(16), keepIfBlankOnUpdate: true },
+        { col: "COMPANY_LOGO", val: rawStr(17) },
+        { col: "COMPANY_LOGO_AWSURL", val: rawStr(18) },
+        { col: "CONTACT_NUMBER", val: rawStr(19) },
+        { col: "COMP_SHORT_NAME", val: rawStr(20) },
+        { col: "PHONE", val: rawStr(21) },
+        { col: "FAX", val: rawStr(22) },
+        { col: "EMAIL", val: rawStr(23) },
+        { col: "CURR_CODE", val: rawStr(24) },
+        { col: "PAYROLL_DATE", val: dateStr(25), isDate: true },
+        { col: "PAY_MONTH", val: numVal(1) },
+        { col: "PAY_YEAR", val: numVal(2) },
+        { col: "PAYROLL_STATUS", val: rawStr(26) },
+        { col: "TAX_INCLUDED", val: rawStr(27) },
+        { col: "PROBATION_PERIOD", val: numVal(3) },
+        { col: "MIDMONTH_PAYROLL", val: rawStr(28) },
+        { col: "REMARKS", val: rawStr(29) },
+        { col: "STATUS", val: rawStr(30) },
+        { col: "ENTERPRICE_CODE", val: rawStr(31) },
+        { col: "NORMAL_WORKING_HRS", val: numVal(4) },
+        { col: "DAY_OFF1", val: rawStr(32) },
+        { col: "DAY_OFF2", val: rawStr(33) },
+        { col: "PAYROLL_CALC_TYPE", val: rawStr(34) },
+        { col: "LIEU_DAYS_EXTRA_HOURS", val: numVal(5) },
+        { col: "DAY_OFF1_HALF_DAY", val: rawStr(35) },
+        { col: "DAY_OFF2_HALF_DAY", val: rawStr(36) },
+        { col: "FIN_YEAR_START", val: dateStr(37), isDate: true },
+        { col: "FIN_YEAR_END", val: dateStr(38), isDate: true },
+        { col: "EMP_DOCUMENT_PATH", val: rawStr(39) },
+        { col: "PAYROLL_DAY", val: numVal(6) },
+        { col: "HR_PAYROLL_EMAIL", val: rawStr(40) },
+        { col: "ANNVY_LEAVE_DT", val: dateStr(41), isDate: true },
+        { col: "PAYROLL_CUTOFF_DATE", val: dateStr(42), isDate: true },
+        { col: "PREV_PAYROLL_MONTH", val: numVal(7) },
+        { col: "PREV_PAYROLL_YEAR", val: numVal(8) },
+        { col: "EMP_PREFIX", val: str(43, "0") },
+        { col: "DEFAULT_DIV", val: str(44, "10") },
+        { col: "EMPLOYER_CR_NO", val: rawStr(45) },
+        { col: "PAY_CR_NO", val: rawStr(46) },
+        { col: "WIPS_FILE_PATH", val: rawStr(47) },
+        { col: "PAYROLL_LOCK", val: str(48, "N") },
+        { col: "COLA_THRESHOLD_VAL", val: numVal(9, 500) },
+        { col: "COLA_LOW_VAL", val: numVal(10, 25) },
+        { col: "COLA_HIGH_VAL", val: numFromStr(62, 35) },
+        { col: "SAL_REG_FMT", val: str(49, "V1") },
+        { col: "MONTH_PAYROLL_CALC", val: rawStr(50) },
+        { col: "JV_PASS_MANDATORY", val: str(51, "N") },
+        { col: "LVE_RESUME_VALIDATE", val: str(52, "Y") },
+        { col: "HR_PAYROLL_EMAIL_PWD", val: rawStr(53), keepIfBlankOnUpdate: true },
+        { col: "HR_PAYROLL_EMAIL_SUBJECT", val: rawStr(54) },
+        { col: "HR_PAYROLL_EMAIL_MESG", val: rawStr(55) },
+        { col: "HR_PAYROLL_EMAIL_FILEPATH", val: rawStr(56) },
+        { col: "HR_PAYROLL_EMAIL_CC", val: rawStr(57) },
+        { col: "PREV_PAYROLL_DAY", val: numFromStr(63) },
+        { col: "MULTI_CURRENCY", val: str(58, "N") },
+        { col: "LVE_DAYS_CALC", val: str(59, "Y") },
+        { col: "OT_FORMAT", val: str(60, "V2") },
+        { col: "CURRENT_PAYROLL_RUN", val: str(61, "N") },
+      ].filter((s) => validCols.has(s.col));
+
+      const existsRes = await connection.execute<{ CNT: number }>(
+        `SELECT COUNT(*) AS CNT FROM MS_COMPANY WHERE COMPANY_CODE = :companyCode`,
+        { companyCode },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+      const exists = Number(existsRes.rows?.[0]?.CNT || 0) > 0;
+      const actor = String(loginid || "USER_PM");
+
+      if (!exists) {
+        const cols: string[] = ["COMPANY_CODE"];
+        const placeholders: string[] = [":companyCode"];
+        const binds: Record<string, any> = { companyCode, actor };
+
+        colSpecs.forEach((spec, idx) => {
+          const b = `p_${idx}`;
+          cols.push(spec.col);
+          placeholders.push(spec.isDate ? `TO_DATE(:${b}, 'YYYY-MM-DD')` : `:${b}`);
+          binds[b] = spec.val;
+        });
+
+        if (validCols.has("CREATED_AT")) { cols.push("CREATED_AT"); placeholders.push("SYSDATE"); }
+        if (validCols.has("CREATED_BY")) { cols.push("CREATED_BY"); placeholders.push(":actor"); }
+        if (validCols.has("UPDATED_AT")) { cols.push("UPDATED_AT"); placeholders.push("SYSDATE"); }
+        if (validCols.has("UPDATED_BY")) { cols.push("UPDATED_BY"); placeholders.push(":actor"); }
+
+        await connection.execute(
+          `INSERT INTO MS_COMPANY (${cols.join(", ")}) VALUES (${placeholders.join(", ")})`,
+          binds,
+          { autoCommit: true }
+        );
+      } else {
+        const sets: string[] = [];
+        const binds: Record<string, any> = { companyCode, actor };
+
+        colSpecs.forEach((spec, idx) => {
+          if (spec.keepIfBlankOnUpdate && (spec.val == null || String(spec.val).trim() === "")) {
+            return;
+          }
+          const b = `p_${idx}`;
+          sets.push(spec.isDate ? `${spec.col} = TO_DATE(:${b}, 'YYYY-MM-DD')` : `${spec.col} = :${b}`);
+          binds[b] = spec.val;
+        });
+
+        if (validCols.has("UPDATED_AT")) sets.push("UPDATED_AT = SYSDATE");
+        if (validCols.has("UPDATED_BY")) sets.push("UPDATED_BY = :actor");
+
+        await connection.execute(
+          `UPDATE MS_COMPANY SET ${sets.join(", ")} WHERE COMPANY_CODE = :companyCode`,
+          binds,
+          { autoCommit: true }
+        );
+      }
+
+      res.json({
+        success: true,
+        message: "Record inserted / updated successfully"
+      });
+      return;
+    }
+
     if (String(parameter).trim().toLowerCase() === "ms_companyinfo_ins_upd") {
       // Call dedicated procedure for Company Info
       const binds: Record<string, any> = {
