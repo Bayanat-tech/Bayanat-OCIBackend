@@ -168,6 +168,10 @@ async function execDynamicProc(
   code3:        string,
   code4:        string,
 ): Promise<ReportRow[]> {
+  // Guard PL/SQL VARCHAR2(32767) parameter limit when a client expands "All" into thousands of codes.
+  const overflowCode3 = code3.length > 30000 ? new Set(code3.split(",").map((s) => s.trim()).filter(Boolean)) : null;
+  const overflowCode4 = code4.length > 30000 ? new Set(code4.split(",").map((s) => s.trim()).filter(Boolean)) : null;
+
   const result = await conn.execute(
     `
     DECLARE
@@ -186,15 +190,22 @@ async function execDynamicProc(
     {
       parameter: apiParameter,
       loginid,
-      code1,  code2,  code3,  code4,
+      code1,
+      code2,
+      code3: overflowCode3 ? "" : code3,
+      code4: overflowCode4 ? "" : code4,
       number1: 0, number2: 0, number3: 0, number4: 0,
       date1: "", date2: "", date3: "", date4: "",
-      out_sql: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32767 },
+      out_sql: { dir: oracledb.BIND_OUT, type: oracledb.CLOB },
     },
   );
 
-  interface ProcOut { out_sql: string | null }
-  const dynamicSql = (result.outBinds as ProcOut)?.out_sql;
+  interface ProcOut { out_sql: oracledb.Lob | string | null }
+  const outLob = (result.outBinds as ProcOut)?.out_sql;
+  const rawSql = typeof outLob === "string"
+    ? outLob
+    : (outLob ? await outLob.getData() : null);
+  const dynamicSql = Buffer.isBuffer(rawSql) ? rawSql.toString("utf8") : rawSql;
   if (!dynamicSql)
     throw Object.assign(new Error("Procedure returned no SQL"), { status: 400 });
 
@@ -203,7 +214,20 @@ async function execDynamicProc(
   const dataResult = await conn.execute(dynamicSql, [], {
     outFormat: oracledb.OUT_FORMAT_OBJECT,
   });
-  return normalize(dataResult.rows as any[]);
+  let rows = normalize(dataResult.rows as any[]);
+  if (overflowCode3) {
+    rows = rows.filter((r) => {
+      const code = String(r.ac_code ?? r.l4_code ?? r.l3_code ?? r.l2_code ?? "").trim();
+      return !code || overflowCode3.has(code);
+    });
+  }
+  if (overflowCode4) {
+    rows = rows.filter((r) => {
+      const code = String(r.l4_code ?? "").trim();
+      return !code || overflowCode4.has(code);
+    });
+  }
+  return rows;
 }
 
 // ─── Data Loaders ─────────────────────────────────────────────────────────────
