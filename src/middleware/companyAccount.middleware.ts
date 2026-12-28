@@ -17,7 +17,7 @@ export async function companyAccountGate(req: Request, res: Response, next: Next
     (req as any).accountUserType=profile[0].USER_TYPE;
     if(profile[0].USER_TYPE==='CUSTOMER') {
       const path=req.originalUrl.split('?')[0].toLowerCase();
-      if(!path.startsWith('/api/freight/') && !['/api/auth/me','/api/auth/company-logo','/api/files/uploadfileaf'].includes(path)) {
+      if(!path.startsWith('/api/freight/') && !['/api/auth/me','/api/auth/company-logo','/api/files/uploadfileaf','/api/localization/bundle','/api/localization/preference','/api/user/edit_lang_pref'].includes(path)) {
         res.status(403).json({success:false,message:'Customer access is limited to shipment tracking and documents.'});return;
       }
     }

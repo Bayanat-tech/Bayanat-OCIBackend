@@ -7,7 +7,7 @@ import { PlatformAdminService as Platform } from "../services/Security/platformA
 export async function companyBillingGate(req: Request, res: Response, next: NextFunction) {
   const path = req.originalUrl.split("?")[0].replace(/^\/api\//, "").toLowerCase();
   // Account recovery, support and security administration remain available.
-  if (/^(auth|security|support|files|notification|diagnostics)(\/|$)/.test(path)) return next();
+  if (/^(auth|security|support|files|notification|diagnostics|localization)(\/|$)/.test(path)) return next();
   const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return next();
   let actor: any;

@@ -53,6 +53,7 @@ import pfRoutes from "./src/routes/pf.routes";
 import pfbtflowRoutes from "./src/routes/BT-FLOW.routes";
 import secRoutes from "./src/routes/secuity.routes";
 import editLangrouter from "./src/routes/user/user.routes";
+import localizationRoutes from "./src/routes/localization.routes";
 
 import VendorRouter from "./src/routes/vendor.routes";
 import wmsRoutes from "./src/routes/wms.routes";
@@ -106,6 +107,7 @@ console.log("R17");
 app.use("/api/alms/", almsRoutes);
 console.log("R18");
 app.use("/api/user", editLangrouter);
+app.use("/api/localization", localizationRoutes);
 app.use("/api/support", supportRoutes);
 
 console.log("R19");
