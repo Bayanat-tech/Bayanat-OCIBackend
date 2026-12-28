@@ -85,4 +85,12 @@ export const languageSeed: Array<[string, string, string, string]> = [
   ['status.completed','common','Completed','مكتمل'],
   ['status.in_progress','common','In progress','قيد التنفيذ'],
   ['validation.required','common','{field} is required.','الحقل {field} مطلوب.'],
+  ['common.code','common','Code','الرمز'],
+  ['common.name','common','Name','الاسم'],
+  ['common.remarks','common','Remarks','ملاحظات'],
+  ['common.amount','common','Amount','المبلغ'],
+  ['common.quantity','common','Quantity','الكمية'],
+  ['common.total','common','Total','الإجمالي'],
+  ['common.email','common','Email','البريد الإلكتروني'],
+  ['common.phone','common','Phone','الهاتف'],
 ];
