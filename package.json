@@ -16,7 +16,8 @@
     "check:tenant": "node scripts/check-no-oracle-query.js",
     "admin:bootstrap": "node scripts/bootstrap-platform-admin.js",
     "geoip:update": "node scripts/update-registration-geoip.cjs",
-    "admin:configure": "node scripts/configure-platform-admins.js"
+    "admin:configure": "node scripts/configure-platform-admins.js",
+    "i18n:catalogue": "node scripts/localization/seed-common.cjs && node scripts/localization/build-catalogue.cjs"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,2607 @@
+{
+  "filesScanned": 691,
+  "filesIntegrated": 487,
+  "interfaceOccurrences": 24186,
+  "uniqueKeys": 13568,
+  "arabicPresent": 13533,
+  "arabicPending": 35,
+  "modules": {
+    "alms": 773,
+    "applicationprogress": 28,
+    "common": 1109,
+    "finance": 1769,
+    "fms": 2008,
+    "hcm": 2176,
+    "oxmaint": 218,
+    "pams": 673,
+    "purchase_sales": 839,
+    "security": 1282,
+    "sms": 92,
+    "tms": 681,
+    "vendor": 156,
+    "wms": 1747,
+    "wms_report": 17
+  },
+  "knownGaps": [
+    "Data-driven attributes listed below are preserved; verify each in its screen context.",
+    "Entered business data, identifiers, import-template codes and implicit data-option values are not translated.",
+    "Arabic wording requires human business review; report and RTL behavior require representative module QA."
+  ],
+  "manualReview": [
+    {
+      "file": "components/finance/ExchangeRateInput.tsx",
+      "line": 87,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 44,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "editTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 45,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "editTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 58,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "printTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 59,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "printTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 72,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "excelTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 73,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "excelTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 86,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "cancelTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 87,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "cancelTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 100,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "deleteTooltip"
+    },
+    {
+      "file": "components/finance/FinanceDocumentActionButtons.tsx",
+      "line": 101,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "deleteTooltip"
+    },
+    {
+      "file": "components/finance/QuickAddAccountModal.tsx",
+      "line": 1096,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "headerTitle"
+    },
+    {
+      "file": "components/finance/QuickAddAccountModal.tsx",
+      "line": 1718,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "selectedCountryMeta.iso2 === \"sa\" ? \"50 123 4567\" : \"9123 4567\""
+    },
+    {
+      "file": "components/finance/QuickAddAccountModal.tsx",
+      "line": 1745,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "selectedCountryMeta.iso2 === \"sa\" ? \"11 234 5678\" : \"24 123 456\""
+    },
+    {
+      "file": "components/finance/reports/FinanceReportPreview.tsx",
+      "line": 43,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "request.title"
+    },
+    {
+      "file": "components/finance/SmartInlineAllocationTable.tsx",
+      "line": 425,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "isCrossCurrency ? `${formatAmount(rawInvAmt)} ${invCurr} @ ${row.c_ex_rate_origin || 1}` : undefined"
+    },
+    {
+      "file": "components/finance/VoucherPreviewModal.tsx",
+      "line": 181,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "dialogTitle"
+    },
+    {
+      "file": "components/freight/FreightReportPreview.tsx",
+      "line": 52,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "request.title"
+    },
+    {
+      "file": "components/HeaderProfile.tsx",
+      "line": 55,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "label(dark ? \"Switch to light mode\" : \"Switch to dark mode\")"
+    },
+    {
+      "file": "components/HeaderProfile.tsx",
+      "line": 66,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "label('View profile')"
+    },
+    {
+      "file": "components/HeaderProfile.tsx",
+      "line": 67,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "label('View profile')"
+    },
+    {
+      "file": "components/HeaderProfile.tsx",
+      "line": 94,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "label('Logout')"
+    },
+    {
+      "file": "components/HeaderProfile.tsx",
+      "line": 95,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "label('Logout')"
+    },
+    {
+      "file": "components/mms_ui/Autocomplete.tsx",
+      "line": 73,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "components/new_report_format/NewReportDialog.tsx",
+      "line": 1228,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${title}-${keyPrefix}-${part}`"
+    },
+    {
+      "file": "components/new_report_format/NewReportPage.tsx",
+      "line": 385,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "field.label.replace(/ Range$/i, \"\") + \" From\""
+    },
+    {
+      "file": "components/purchase-sales/reports/PsReportPreview.tsx",
+      "line": 43,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "request.title"
+    },
+    {
+      "file": "components/ReportDialogPage.tsx",
+      "line": 150,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "resolvedTitle"
+    },
+    {
+      "file": "components/ui/AttachmentDialog.tsx",
+      "line": 190,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "components/ui/ConfirmDialog.tsx",
+      "line": 29,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "components/ui/ConfirmDialog.tsx",
+      "line": 30,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "description"
+    },
+    {
+      "file": "components/ui/DataTableAlms.tsx",
+      "line": 634,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "cellTitle"
+    },
+    {
+      "file": "components/ui/DataTableAlms.tsx",
+      "line": 637,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "getCellTitle(cell)"
+    },
+    {
+      "file": "components/ui/DebouncedSearchInput.tsx",
+      "line": 28,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "components/ui/Dialog.tsx",
+      "line": 68,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "title"
+    },
+    {
+      "file": "components/ui/LookupField.tsx",
+      "line": 399,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title ?? (subText ? `${currentText} - ${subText}` : currentText)"
+    },
+    {
+      "file": "components/ui/LookupField.tsx",
+      "line": 634,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "cellText"
+    },
+    {
+      "file": "components/ui/MasterForm.tsx",
+      "line": 313,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "labelText"
+    },
+    {
+      "file": "components/ui/MasterPage.tsx",
+      "line": 434,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "config.title"
+    },
+    {
+      "file": "components/ui/PamsDataTable.tsx",
+      "line": 307,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "searchPlaceholder"
+    },
+    {
+      "file": "components/ui/WmsDataTable.tsx",
+      "line": 282,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "searchPlaceholder"
+    },
+    {
+      "file": "components/wms/reports/WmsReportPreview.tsx",
+      "line": 43,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "request.title"
+    },
+    {
+      "file": "pages/accounts_report/Ageing_reports/PeriodWiseReport.tsx",
+      "line": 592,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/accounts_report/detailed_reports/BalanceSheetReportFilter.tsx",
+      "line": 374,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "pageTitle"
+    },
+    {
+      "file": "pages/accounts_report/detailed_reports/BalanceSheetReportFilter.tsx",
+      "line": 408,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "dialogTitle"
+    },
+    {
+      "file": "pages/accounts_report/detailed_reports/LedgerBasics.tsx",
+      "line": 645,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/accounts_report/detailed_reports/OutstandingStatementPage.tsx",
+      "line": 355,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/accounts_report/detailed_reports/TrailBalaneReports.tsx",
+      "line": 779,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "pageTitle"
+    },
+    {
+      "file": "pages/accounts_report/detailed_reports/TrailBalaneReports.tsx",
+      "line": 831,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "dialogTitle"
+    },
+    {
+      "file": "pages/accounts_report/ProfitLossPage.tsx",
+      "line": 481,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "dialogTitle"
+    },
+    {
+      "file": "pages/accounts_report/tax_report/TaxReport.tsx",
+      "line": 395,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/almswf/AddCRRequestPage.tsx",
+      "line": 1243,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "requestNumber ? String(requestNumber) : \"\""
+    },
+    {
+      "file": "pages/almswf/AddCRRequestPage.tsx",
+      "line": 1360,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "requestNumber ? String(requestNumber) : \"\""
+    },
+    {
+      "file": "pages/almswf/AddCRRequestPage.tsx",
+      "line": 1456,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "item.REMARKS"
+    },
+    {
+      "file": "pages/almswf/Addprrequestpage.tsx",
+      "line": 1742,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "header.FLOW_DESCRIPTION || \"\""
+    },
+    {
+      "file": "pages/almswf/Addprrequestpage.tsx",
+      "line": 2075,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "productDisplay"
+    },
+    {
+      "file": "pages/almswf/Addprrequestpage.tsx",
+      "line": 2143,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "supplierDisplay"
+    },
+    {
+      "file": "pages/almswf/Addprrequestpage.tsx",
+      "line": 2312,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "disp"
+    },
+    {
+      "file": "pages/almswf/Mytaskalmspage.tsx",
+      "line": 325,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "taskPopup.title"
+    },
+    {
+      "file": "pages/almswf/PRApprovalGraphDialog.tsx",
+      "line": 178,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "flowDescription || undefined"
+    },
+    {
+      "file": "pages/almswf/PRApprovalGraphDialog.tsx",
+      "line": 219,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "s.name"
+    },
+    {
+      "file": "pages/almswf/PRDashboardPanel.tsx",
+      "line": 510,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "r.name"
+    },
+    {
+      "file": "pages/almswf/PRDashboardPanel.tsx",
+      "line": 622,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "desc"
+    },
+    {
+      "file": "pages/almswf/PRDashboardPanel.tsx",
+      "line": 637,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "who"
+    },
+    {
+      "file": "pages/almswf/RequestTaskPage.tsx",
+      "line": 362,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "taskPopup.title"
+    },
+    {
+      "file": "pages/applicationProgress/ApplicationProgressPage.tsx",
+      "line": 430,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "module"
+    },
+    {
+      "file": "pages/finance/AccountTreePage.tsx",
+      "line": 615,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "pathNode.label"
+    },
+    {
+      "file": "pages/finance/AccountTreePage.tsx",
+      "line": 706,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "selectedNode.delete_block_reason || undefined"
+    },
+    {
+      "file": "pages/finance/AccountTreePage.tsx",
+      "line": 950,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "`${isExpanded ? \"Collapse\" : \"Expand\"} ${node.label}`"
+    },
+    {
+      "file": "pages/finance/AccountTreePage.tsx",
+      "line": 958,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${node.label} (${node.id})${isUnapproved ? \" - Pending Approval (Unapproved)\" : isInactive ? \" - Inactive\" : \"\"}`"
+    },
+    {
+      "file": "pages/finance/AccountTreePage.tsx",
+      "line": 1425,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "section.title"
+    },
+    {
+      "file": "pages/finance/AccountWiseBudgetPage.tsx",
+      "line": 571,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "accountLabel"
+    },
+    {
+      "file": "pages/finance/AllocatedInvoicePage.tsx",
+      "line": 1093,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.REMARKS"
+    },
+    {
+      "file": "pages/finance/AssetRegisterPage.tsx",
+      "line": 272,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/finance/AssetSaleRegisterPage.tsx",
+      "line": 218,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/AssetSaleRegisterPage.tsx",
+      "line": 254,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/AssetSaleRegisterPage.tsx",
+      "line": 874,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/finance/AssetTransferPage.tsx",
+      "line": 845,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.asset_name"
+    },
+    {
+      "file": "pages/finance/BankCodeSettingsPage.tsx",
+      "line": 742,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/finance/BankCodeSettingsPage.tsx",
+      "line": 782,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/finance/BudgetVersionPage.tsx",
+      "line": 557,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/finance/CommercialDocumentPage.tsx",
+      "line": 401,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "String(getValue() || \"\")"
+    },
+    {
+      "file": "pages/finance/CommercialDocumentPage.tsx",
+      "line": 412,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "String(getValue() || \"\")"
+    },
+    {
+      "file": "pages/finance/CommercialDocumentPage.tsx",
+      "line": 598,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/CommercialDocumentPage.tsx",
+      "line": 2217,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "line.remarks || \"\""
+    },
+    {
+      "file": "pages/finance/CommercialDocumentPage.tsx",
+      "line": 2676,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/CreditDebiteNotePage.tsx",
+      "line": 452,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/CreditDebiteNotePage.tsx",
+      "line": 1519,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "DOCUMENT_META[docType].title"
+    },
+    {
+      "file": "pages/finance/CreditDebiteNotePage.tsx",
+      "line": 2554,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/CreditDebiteNotePage.tsx",
+      "line": 2589,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/CreditDebiteNotePage.tsx",
+      "line": 2590,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "description"
+    },
+    {
+      "file": "pages/finance/DocumentSetupPage.tsx",
+      "line": 267,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "name ? `${code} - ${name}` : code"
+    },
+    {
+      "file": "pages/finance/DocumentSetupPage.tsx",
+      "line": 742,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/DocumentSetupPage.tsx",
+      "line": 774,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/finance/ExpenseTypePage.tsx",
+      "line": 413,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "subtitle"
+    },
+    {
+      "file": "pages/finance/ExpenseTypePage.tsx",
+      "line": 414,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/FinanceDashboardPanel.tsx",
+      "line": 411,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "label"
+    },
+    {
+      "file": "pages/finance/FinanceDashboardPanel.tsx",
+      "line": 1287,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.AC_NAME"
+    },
+    {
+      "file": "pages/finance/FinanceDashboardPanel.tsx",
+      "line": 1378,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.REMARKS || \"\""
+    },
+    {
+      "file": "pages/finance/FinanceDashboardPanel.tsx",
+      "line": 1381,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.AC_NAME || \"\""
+    },
+    {
+      "file": "pages/finance/FinanceUtilityMasterPage.tsx",
+      "line": 341,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "config.title"
+    },
+    {
+      "file": "pages/finance/JVDocumentPage.tsx",
+      "line": 427,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/JVDocumentPage.tsx",
+      "line": 1292,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "DOCUMENT_META[docType].title"
+    },
+    {
+      "file": "pages/finance/JVDocumentPage.tsx",
+      "line": 1945,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/JVDocumentPage.tsx",
+      "line": 1980,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/JVDocumentPage.tsx",
+      "line": 1981,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "description"
+    },
+    {
+      "file": "pages/finance/PaymentDocumentPage.tsx",
+      "line": 485,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/PaymentDocumentPage.tsx",
+      "line": 2096,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "detail.remarks || \"\""
+    },
+    {
+      "file": "pages/finance/PaymentDocumentPage.tsx",
+      "line": 2495,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/PaymentDocumentPage.tsx",
+      "line": 2530,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/PaymentDocumentPage.tsx",
+      "line": 2531,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "description"
+    },
+    {
+      "file": "pages/finance/PettyCashPayment.tsx",
+      "line": 1257,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "DOCUMENT_META[docType].title"
+    },
+    {
+      "file": "pages/finance/PettyCashPayment.tsx",
+      "line": 1977,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/finance/PettyCashPayment.tsx",
+      "line": 1978,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "description"
+    },
+    {
+      "file": "pages/finance/PrepaidRegisterPage.tsx",
+      "line": 798,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/finance/RJVDocuments.tsx",
+      "line": 462,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/finance/RJVDocuments.tsx",
+      "line": 1385,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "DOCUMENT_META[docType].title"
+    },
+    {
+      "file": "pages/finance/RJVDocuments.tsx",
+      "line": 2042,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/freight/FreightAirlineTariffPage.tsx",
+      "line": 870,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightAttachmentDialog.tsx",
+      "line": 195,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/freight/FreightAttachmentDialog.tsx",
+      "line": 289,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "previewFile ? fileTypeLabel(previewFile) : undefined"
+    },
+    {
+      "file": "pages/freight/FreightAttachmentDialog.tsx",
+      "line": 318,
+      "reason": "data-driven-display-attribute",
+      "attribute": "alt",
+      "expression": "attachmentName(file)"
+    },
+    {
+      "file": "pages/freight/FreightDashboardPanel.tsx",
+      "line": 166,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "title"
+    },
+    {
+      "file": "pages/freight/FreightDashboardPanel.tsx",
+      "line": 180,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.PRIN_NAME"
+    },
+    {
+      "file": "pages/freight/FreightDashboardPanel.tsx",
+      "line": 186,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.PRIN_NAME"
+    },
+    {
+      "file": "pages/freight/FreightDashboardPanel.tsx",
+      "line": 202,
+      "reason": "data-option-value-preserved"
+    },
+    {
+      "file": "pages/freight/FreightEnquiryMainPage.tsx",
+      "line": 387,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "lookupText(row.original, \"prin_name\")"
+    },
+    {
+      "file": "pages/freight/FreightEnquiryMainPage.tsx",
+      "line": 2025,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.activity"
+    },
+    {
+      "file": "pages/freight/FreightEnquiryMainPage.tsx",
+      "line": 2312,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "check.detail"
+    },
+    {
+      "file": "pages/freight/FreightEnquiryMainPage.tsx",
+      "line": 2724,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightEnquiryMainPage.tsx",
+      "line": 2729,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightEnquiryMainPage.tsx",
+      "line": 2737,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightEnquiryMainPage.tsx",
+      "line": 2806,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightJobActivitiesPage.tsx",
+      "line": 472,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${mode.label} ${direction.label} ${copy.title}`"
+    },
+    {
+      "file": "pages/freight/FreightJobActivitiesPage.tsx",
+      "line": 472,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "copy.subtitle"
+    },
+    {
+      "file": "pages/freight/FreightJobActivitiesPage.tsx",
+      "line": 513,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "`${mode.label} / ${direction.label}`"
+    },
+    {
+      "file": "pages/freight/FreightJobActivitiesPage.tsx",
+      "line": 2251,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightJobActivitiesPage.tsx",
+      "line": 2319,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightJobFollowupTabs.tsx",
+      "line": 298,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "cfg.summary"
+    },
+    {
+      "file": "pages/freight/FreightJobPage.tsx",
+      "line": 638,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "`${mode.label} / ${direction.label}`"
+    },
+    {
+      "file": "pages/freight/FreightJobPage.tsx",
+      "line": 1324,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightJobPage.tsx",
+      "line": 1328,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightJobPage.tsx",
+      "line": 1335,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightJobPage.tsx",
+      "line": 1532,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightJobSheetPage.tsx",
+      "line": 287,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "`${mode.label} / ${direction.label}`"
+    },
+    {
+      "file": "pages/freight/FreightJobTrackingTab.tsx",
+      "line": 1441,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "tab.title"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 670,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${mode.label} ${direction.label} ${screenTitle}`"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 670,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "screenSubtitle"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 682,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${rows.length} ${screenTitle}s`"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 683,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "`${mode.label} / ${direction.label}`"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 702,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${mode.label} ${direction.label} ${screenTitle}`"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1521,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1531,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1539,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1551,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1563,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1605,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1613,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1627,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1631,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/freight/FreightPacklistPage.tsx",
+      "line": 1640,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightQuotationPage.tsx",
+      "line": 373,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "lookupText(row.original, \"prin_name\")"
+    },
+    {
+      "file": "pages/freight/FreightQuotationPage.tsx",
+      "line": 1600,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.activity"
+    },
+    {
+      "file": "pages/freight/FreightQuotationPage.tsx",
+      "line": 2296,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightQuotationPage.tsx",
+      "line": 2301,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightQuotationPage.tsx",
+      "line": 2308,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/freight/FreightReportPage.tsx",
+      "line": 728,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "item.label"
+    },
+    {
+      "file": "pages/freight/FreightReportPage.tsx",
+      "line": 1180,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightReportPage.tsx",
+      "line": 1233,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightReportPage.tsx",
+      "line": 1287,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/freight/FreightReportPage.tsx",
+      "line": 1364,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/freight/FreightWorkflowMastersPage.tsx",
+      "line": 1016,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "doc.label"
+    },
+    {
+      "file": "pages/hr/absent_memo/AbsentMemoMainPage.tsx",
+      "line": 365,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/hr/absent_memo/HolidayDateInput.tsx",
+      "line": 177,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reason"
+    },
+    {
+      "file": "pages/hr/AddContinuousAutoMemoForm.tsx",
+      "line": 384,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/AddContinuousAutoMemoForm.tsx",
+      "line": 400,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Addemployeetransferform.tsx",
+      "line": 118,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Addemployeetransferform.tsx",
+      "line": 156,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Addemployeetransferform.tsx",
+      "line": 160,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/AddHrManpower.tsx",
+      "line": 425,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/AddHrManpower.tsx",
+      "line": 435,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/AddHrManpower.tsx",
+      "line": 454,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/AddHrManpower.tsx",
+      "line": 457,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/AddHrManpower.tsx",
+      "line": 568,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "displayArea"
+    },
+    {
+      "file": "pages/hr/Addinterviewevalform.tsx",
+      "line": 438,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Addinterviewevalform.tsx",
+      "line": 449,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Addinterviewevalform.tsx",
+      "line": 462,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/addition_deduction/SalaryAdditionDeductionMainPage.tsx",
+      "line": 354,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/hr/Addtrainingfeedbackform.tsx",
+      "line": 198,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/hr/Addtrainingfeedbackform.tsx",
+      "line": 201,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Addtrainingfeedbackform.tsx",
+      "line": 458,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Addtravelfareform.tsx",
+      "line": 199,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/consolidate_pay_unit/ConsolidatePayUnitPage.tsx",
+      "line": 666,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "formTitle"
+    },
+    {
+      "file": "pages/hr/dashboard/HRDashboard.tsx",
+      "line": 449,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "r.label"
+    },
+    {
+      "file": "pages/hr/dashboard/HRDashboard.tsx",
+      "line": 492,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "code"
+    },
+    {
+      "file": "pages/hr/dashboard/HRDashboard.tsx",
+      "line": 555,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "g.label"
+    },
+    {
+      "file": "pages/hr/dashboard/HRDashboard.tsx",
+      "line": 563,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "d.label"
+    },
+    {
+      "file": "pages/hr/Employee/EmployeeDocumentsTab.tsx",
+      "line": 467,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "file.name"
+    },
+    {
+      "file": "pages/hr/Employee/EmployeeDocumentsTab.tsx",
+      "line": 513,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "editing.fileName"
+    },
+    {
+      "file": "pages/hr/Employee/EmployeeDocumentsTab.tsx",
+      "line": 645,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "doc.fileName"
+    },
+    {
+      "file": "pages/hr/Employee/HrEmpLanguageTab.tsx",
+      "line": 362,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Employee Details/Employeedetailform.tsx",
+      "line": 289,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Employee Details/Employeedetailform.tsx",
+      "line": 309,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Employee Details/Employeedetailform.tsx",
+      "line": 328,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/HrEmpEducationPage.tsx",
+      "line": 460,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "row.original.edu_disc_desc"
+    },
+    {
+      "file": "pages/hr/HrEmpEducationPage.tsx",
+      "line": 477,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "row.original.edu_level_desc"
+    },
+    {
+      "file": "pages/hr/HrEmpLanguageSkill.tsx",
+      "line": 568,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/HrMasterPage.tsx",
+      "line": 628,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "config.title"
+    },
+    {
+      "file": "pages/hr/HrMasterPage.tsx",
+      "line": 824,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "config.title"
+    },
+    {
+      "file": "pages/hr/HrProcessPages.tsx",
+      "line": 293,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/hr/HrProcessPages.tsx",
+      "line": 501,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${mode === \"add\" ? \"Add\" : mode === \"view\" ? \"View\" : \"Edit\"} ${dependant ? \"Pay Units Dependant\" : \"Pay Unit\"}`"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 719,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 1056,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "previewFile ? getFileType(previewFile) : undefined"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 1077,
+      "reason": "data-driven-display-attribute",
+      "attribute": "alt",
+      "expression": "getFileName(previewFile)"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 1186,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "v"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 1205,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "v"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 2581,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "dialogTitle"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 2850,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "name"
+    },
+    {
+      "file": "pages/hr/HrRequestFlow.tsx",
+      "line": 2903,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reason"
+    },
+    {
+      "file": "pages/hr/leave/EmployeePayslipViewPage.tsx",
+      "line": 172,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/leave/HrLeaveAttachmentDialog.tsx",
+      "line": 256,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "previewFile ? getFileType(previewFile) : undefined"
+    },
+    {
+      "file": "pages/hr/leave/HrLeaveAttachmentDialog.tsx",
+      "line": 275,
+      "reason": "data-driven-display-attribute",
+      "attribute": "alt",
+      "expression": "getFileName(previewFile)"
+    },
+    {
+      "file": "pages/hr/leave/HrLeaveAttachmentPanel.tsx",
+      "line": 289,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "previewFile ? getFileType(previewFile) : undefined"
+    },
+    {
+      "file": "pages/hr/leave/HrLeaveAttachmentPanel.tsx",
+      "line": 310,
+      "reason": "data-driven-display-attribute",
+      "attribute": "alt",
+      "expression": "getFileName(previewFile)"
+    },
+    {
+      "file": "pages/hr/leave/LeaveLogPanel.tsx",
+      "line": 80,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/leave/LeaveLogPanel.tsx",
+      "line": 170,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "v"
+    },
+    {
+      "file": "pages/hr/leave/LeaveLogPanel.tsx",
+      "line": 189,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "v"
+    },
+    {
+      "file": "pages/hr/leave/LeaveRegisterPage.tsx",
+      "line": 384,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "String(row.LEAVE_TYPE_DESC || row.LEAVE_TYPE || \"Leave\")"
+    },
+    {
+      "file": "pages/hr/leave/LeaveRequestDialog.tsx",
+      "line": 1589,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "dialogTitle"
+    },
+    {
+      "file": "pages/hr/leave/LeaveResumptionApprovalPage.tsx",
+      "line": 216,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "String(row.original.EMPLOYEE_NAME_DISPLAY || \"\")"
+    },
+    {
+      "file": "pages/hr/leave/LeaveResumptionApprovalPage.tsx",
+      "line": 266,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "String(row.original.REMARKS || \"\")"
+    },
+    {
+      "file": "pages/hr/leave/LeaveResumptionForm.tsx",
+      "line": 969,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/leave/LeaveWorkspacePage.tsx",
+      "line": 351,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "name"
+    },
+    {
+      "file": "pages/hr/leave/LeaveWorkspacePage.tsx",
+      "line": 404,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reason"
+    },
+    {
+      "file": "pages/hr/leave/PayslipReportPreview.tsx",
+      "line": 44,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "request.title"
+    },
+    {
+      "file": "pages/hr/payroll_closing/PayrollClosingPage.tsx",
+      "line": 131,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "title"
+    },
+    {
+      "file": "pages/hr/payroll_closing/PayrollClosingPage.tsx",
+      "line": 178,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "state.title"
+    },
+    {
+      "file": "pages/hr/payroll_closing/PayrollClosingPage.tsx",
+      "line": 180,
+      "reason": "data-driven-display-attribute",
+      "attribute": "confirmText",
+      "expression": "state.confirmText"
+    },
+    {
+      "file": "pages/hr/payroll_closing/PayrollClosingPage.tsx",
+      "line": 181,
+      "reason": "data-driven-display-attribute",
+      "attribute": "cancelText",
+      "expression": "state.cancelText"
+    },
+    {
+      "file": "pages/hr/pay_componants/AccrualTypePage.tsx",
+      "line": 235,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "accrualTypePopup.title"
+    },
+    {
+      "file": "pages/hr/pay_componants/AddGradePayUnitForm.tsx",
+      "line": 504,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/pay_componants/AddPayUnitDependentForm.tsx",
+      "line": 617,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/pay_componants/PayUnitHeaderForm.tsx",
+      "line": 59,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/hr/Reports/EmployeeReportsPage.tsx",
+      "line": 486,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "r.title"
+    },
+    {
+      "file": "pages/hr/Reports/EmployeeReportsPage.tsx",
+      "line": 501,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "r.title"
+    },
+    {
+      "file": "pages/hr/Reports/HrAbsenceReport.tsx",
+      "line": 167,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrAbsenceReport.tsx",
+      "line": 787,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrDocumentReport.tsx",
+      "line": 149,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrDocumentReport.tsx",
+      "line": 628,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrEmployeeDetailsReport.tsx",
+      "line": 88,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrEmployeeDetailsReport.tsx",
+      "line": 382,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrEmployeeHeadCountList.tsx",
+      "line": 145,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrEmployeeHeadCountList.tsx",
+      "line": 536,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrEmployeeWiseCostReport.tsx",
+      "line": 101,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrEmployeeWiseCostReport.tsx",
+      "line": 332,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrLabourCardExpiry.tsx",
+      "line": 163,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrLabourCardExpiry.tsx",
+      "line": 967,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrRetirementReport.tsx",
+      "line": 157,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrRetirementReport.tsx",
+      "line": 714,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrSalaryRegister.tsx",
+      "line": 178,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrSalaryRegister.tsx",
+      "line": 830,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/HrVarianceReport.tsx",
+      "line": 84,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/hr/Reports/HrVarianceReport.tsx",
+      "line": 368,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "REPORT_TITLE"
+    },
+    {
+      "file": "pages/hr/Reports/LeaveResumptionPage.tsx",
+      "line": 552,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/hr/Reports/Vacationseparationreportpage .tsx",
+      "line": 426,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/hr/Reports/Yearlyleavebalancepage.tsx",
+      "line": 589,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "reportTitle"
+    },
+    {
+      "file": "pages/oxmaint/asset-inventory-tailwind/AssetInventoryMainPage.tsx",
+      "line": 251,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "item.description"
+    },
+    {
+      "file": "pages/oxmaint/inspection-form-tailwind/inspection_form/section/under-section/AddUnderSectionPage.tsx",
+      "line": 133,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "typeOption"
+    },
+    {
+      "file": "pages/oxmaint/inspection-form-tailwind/inspection_form/section/useSectionInspectionGrid.tsx",
+      "line": 266,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "option"
+    },
+    {
+      "file": "pages/oxmaint/inspection-report-tailwind/AddInspectionReportPage.tsx",
+      "line": 410,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "activeSelectionDialog.title"
+    },
+    {
+      "file": "pages/oxmaint/inspection-report-tailwind/AddInspectionReportPage.tsx",
+      "line": 418,
+      "reason": "data-driven-display-attribute",
+      "attribute": "emptyMessage",
+      "expression": "activeSelectionDialog.emptyMessage"
+    },
+    {
+      "file": "pages/oxmaint/inspection-report-tailwind/components/SelectionDialog.tsx",
+      "line": 34,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "searchPlaceholder"
+    },
+    {
+      "file": "pages/oxmaint/OxMaintPages.tsx",
+      "line": 199,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "config.title"
+    },
+    {
+      "file": "pages/oxmaint/OxMaintPages.tsx",
+      "line": 208,
+      "reason": "data-driven-display-attribute",
+      "attribute": "searchPlaceholder",
+      "expression": "config.searchPlaceholder"
+    },
+    {
+      "file": "pages/oxmaint/OxMaintPages.tsx",
+      "line": 253,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${editor.mode === \"create\" ? \"Add\" : editor.mode === \"edit\" ? \"Edit\" : \"View\"} ${config.noun}`"
+    },
+    {
+      "file": "pages/pams/EmployeeListingReport.tsx",
+      "line": 196,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "allLabel"
+    },
+    {
+      "file": "pages/pams/KpiActivityPage.tsx",
+      "line": 120,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/pams/KpiAssignmentpage.tsx",
+      "line": 477,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "processAllTooltip"
+    },
+    {
+      "file": "pages/pams/MyTaskpage.tsx",
+      "line": 1128,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "byDisplay ? `${info.reason} (${info.byLabel} ${byDisplay})` : info.reason"
+    },
+    {
+      "file": "pages/pams/PamsDashboard.tsx",
+      "line": 191,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${Number(value || 0).toFixed(1)} / 5`"
+    },
+    {
+      "file": "pages/pams/PamsDashboard.tsx",
+      "line": 238,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "item.name"
+    },
+    {
+      "file": "pages/pams/PamsPages.tsx",
+      "line": 780,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "title"
+    },
+    {
+      "file": "pages/pams/PamsPages.tsx",
+      "line": 1826,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "title"
+    },
+    {
+      "file": "pages/pams/PamsPages.tsx",
+      "line": 2069,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/purchase_sales/dashboard/Topparties.tsx",
+      "line": 48,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "r.name"
+    },
+    {
+      "file": "pages/purchase_sales/PS_Productmaster.tsx",
+      "line": 627,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/purchase_sales/purchase/Purchaseorderlinestable.tsx",
+      "line": 371,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.zone_name || row.zone_code"
+    },
+    {
+      "file": "pages/purchase_sales/Purchasesalesetuppage.tsx",
+      "line": 198,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/purchase_sales/Reports/Plsummarypage.tsx",
+      "line": 310,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "item.label"
+    },
+    {
+      "file": "pages/purchase_sales/Reports/Plsummarypage.tsx",
+      "line": 432,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/purchase_sales/Reports/Purchasereportpreview.tsx",
+      "line": 69,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "request.title"
+    },
+    {
+      "file": "pages/purchase_sales/Reports/StockReportPage.tsx",
+      "line": 836,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/purchase_sales/Reports/StockReportPage.tsx",
+      "line": 839,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/purchase_sales/Reports/StockReportPage.tsx",
+      "line": 883,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/purchase_sales/Reports/StockReportPage.tsx",
+      "line": 904,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/security/CompanyDeletionDialog.tsx",
+      "line": 21,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "`${company} · ${name} · ${tenant}`"
+    },
+    {
+      "file": "pages/security/CompanySubscriptionPanel.tsx",
+      "line": 57,
+      "reason": "data-option-value-preserved"
+    },
+    {
+      "file": "pages/security/CompanySubscriptionPanel.tsx",
+      "line": 85,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "`${company} / ${tenant}`"
+    },
+    {
+      "file": "pages/security/PlatformAdminPage.tsx",
+      "line": 480,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label(c.name)"
+    },
+    {
+      "file": "pages/security/PlatformAdminPage.tsx",
+      "line": 941,
+      "reason": "data-option-value-preserved"
+    },
+    {
+      "file": "pages/security/PlatformAdminPage.tsx",
+      "line": 1351,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "`${statusChange?.enabled ? \"Activate\" : \"Deactivate\"} ${statusChange?.table === \"MS_COMPANY\" ? \"company\" : \"user\"}?`"
+    },
+    {
+      "file": "pages/security/PlatformAdminPage.tsx",
+      "line": 1352,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "String(statusChange?.row.COMPANY_NAME || statusChange?.row.USERNAME || statusChange?.row.LOGINID || \"\")"
+    },
+    {
+      "file": "pages/security/RegistrationRequestsPanel.tsx",
+      "line": 33,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "row.modules.join(', ')"
+    },
+    {
+      "file": "pages/security/RegistrationRequestsPanel.tsx",
+      "line": 40,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "`${selected?.publicCompanyCode||selected?.COMPANY_CODE||''} · ${selected?.companyName||''} · ${selected?.TENANT_ID||''}`"
+    },
+    {
+      "file": "pages/security/RegistrationSettingsPanel.tsx",
+      "line": 37,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "names[codeKey(code)]||code"
+    },
+    {
+      "file": "pages/security/SecurityAssignmentPage.tsx",
+      "line": 553,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/security/SecurityOperationAccessPage.tsx",
+      "line": 403,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "principalLabel"
+    },
+    {
+      "file": "pages/security/SecurityOperationAccessPage.tsx",
+      "line": 472,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/security/SecurityOperationAccessPage.tsx",
+      "line": 564,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/security/SecurityOperationAccessPage.tsx",
+      "line": 577,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/tms/Fuel_Usage_report.tsx",
+      "line": 106,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/tms/Fuel_Usage_report.tsx",
+      "line": 112,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/tms/Fuel_Usage_report.tsx",
+      "line": 118,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/tms/Fuel_Usage_report.tsx",
+      "line": 120,
+      "reason": "data-option-value-preserved"
+    },
+    {
+      "file": "pages/vendor/VendorInquiryPage.tsx",
+      "line": 183,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "titles[mode]"
+    },
+    {
+      "file": "pages/vendor/VendorRequestDialog.tsx",
+      "line": 459,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "filesOpen.title"
+    },
+    {
+      "file": "pages/vendor/VendorRequestDialog.tsx",
+      "line": 585,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "String(item.REMARKS || item.ITEM_DESC || \"\")"
+    },
+    {
+      "file": "pages/vendor/VendorRequestDialog.tsx",
+      "line": 778,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "String(row.REMARKS || \"\")"
+    },
+    {
+      "file": "pages/vendor/VendorRequestDialog.tsx",
+      "line": 980,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "title"
+    },
+    {
+      "file": "pages/vendor/VendorRequestDialog.tsx",
+      "line": 1108,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "previewFile ? getFileType(previewFile) : undefined"
+    },
+    {
+      "file": "pages/vendor/VendorRequestDialog.tsx",
+      "line": 1133,
+      "reason": "data-driven-display-attribute",
+      "attribute": "alt",
+      "expression": "getFileName(previewFile)"
+    },
+    {
+      "file": "pages/wms/dashboard/WmsDashboard.tsx",
+      "line": 648,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "name ? `${name} (${code})` : code"
+    },
+    {
+      "file": "pages/wms/dashboard/WmsDashboard.tsx",
+      "line": 884,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label as string"
+    },
+    {
+      "file": "pages/wms/inbound/InboundJobCreateForm.tsx",
+      "line": 397,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/inbound/InboundJobCreateForm.tsx",
+      "line": 439,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/inbound/InboundJobCreateForm.tsx",
+      "line": 512,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/inbound/InboundJobDetailTab.tsx",
+      "line": 107,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/inbound/InboundJobDetailTab.tsx",
+      "line": 147,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/inbound/InboundJobDetailTab.tsx",
+      "line": 223,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/inbound/InboundOperationalTab.tsx",
+      "line": 1806,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/invoice/InvoiceForm.tsx",
+      "line": 151,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/invoice/InvoiceForm.tsx",
+      "line": 194,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/Masters/Product_Master/ProductWmsForm.tsx",
+      "line": 476,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/Masters/Product_Master/ProductWmsForm.tsx",
+      "line": 569,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/Masters/Product_Master/ProductWmsForm.tsx",
+      "line": 686,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/outbound/OutboundJobCreateform.tsx",
+      "line": 437,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/outbound/OutboundJobCreateform.tsx",
+      "line": 479,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/outbound/OutboundJobCreateform.tsx",
+      "line": 552,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/outbound/OutboundOperationalTab.tsx",
+      "line": 644,
+      "reason": "data-driven-display-attribute",
+      "attribute": "subtitle",
+      "expression": "config.title"
+    },
+    {
+      "file": "pages/wms/Reports/Grnsummaryreport.tsx",
+      "line": 214,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/Reports/StockSummaryReportPage.tsx",
+      "line": 147,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "value"
+    },
+    {
+      "file": "pages/wms/stock adjustment/AddStockAdjustmentForm.tsx",
+      "line": 265,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/stock adjustment/AddStockAdjustmentForm.tsx",
+      "line": 297,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/stock adjustment/StockAdjustmentPage.tsx",
+      "line": 57,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "remarks"
+    },
+    {
+      "file": "pages/wms/stock adjustment/StockAdjustmentViewPage.tsx",
+      "line": 864,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/stock adjustment/StockAdjustmentViewPage.tsx",
+      "line": 904,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/stock count/StockCountPage.tsx",
+      "line": 81,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/stock transfer/AddStockTransferForm.tsx",
+      "line": 235,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/stock transfer/AddStockTransferForm.tsx",
+      "line": 275,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/stock transfer/AddStockTransferForm.tsx",
+      "line": 316,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/stock transfer/GetStockTransferPage.tsx",
+      "line": 1153,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "placeholder"
+    },
+    {
+      "file": "pages/wms/stock transfer/GetStockTransferPage.tsx",
+      "line": 1195,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/stock transfer/StockTransferPage.tsx",
+      "line": 44,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "safeValue"
+    },
+    {
+      "file": "pages/wms/stock transfer/StockTransferPage.tsx",
+      "line": 125,
+      "reason": "data-driven-display-attribute",
+      "attribute": "description",
+      "expression": "val(row.original, \"description\")"
+    },
+    {
+      "file": "pages/wms/Stock_Reports/Transaction_report.tsx",
+      "line": 172,
+      "reason": "data-driven-display-attribute",
+      "attribute": "label",
+      "expression": "label"
+    },
+    {
+      "file": "pages/wms/WmsSimpleMasterPage.tsx",
+      "line": 528,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "config.title"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 298,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "companyName"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 302,
+      "reason": "data-driven-display-attribute",
+      "attribute": "alt",
+      "expression": "companyName"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 361,
+      "reason": "data-driven-display-attribute",
+      "attribute": "placeholder",
+      "expression": "label(\"Search menu screens, reports, vouchers... (Ctrl + K)\")"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 478,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "companyName"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 490,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "companyName"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 517,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "label(moduleMeta?.fullForm || \"Workspace\")"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 696,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "companyName"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 817,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "displayTitle"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 818,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "displayTitle"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 823,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "displayTitle"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 851,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "displayTitle"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 851,
+      "reason": "data-driven-display-attribute",
+      "attribute": "aria-label",
+      "expression": "displayTitle"
+    },
+    {
+      "file": "pages/WorkspacePage.tsx",
+      "line": 854,
+      "reason": "data-driven-display-attribute",
+      "attribute": "title",
+      "expression": "displayTitle"
+    }
+  ]
+}

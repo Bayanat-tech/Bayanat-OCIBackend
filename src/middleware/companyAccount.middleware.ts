@@ -4,6 +4,7 @@ import constants from "../helpers/constants";
 import { CompanyAccountService } from "../services/Security/companyAccount.service";
 import { PlatformAdminService, PlatformError } from "../services/Security/platformAdmin.service";
 export async function companyAccountGate(req: Request, res: Response, next: NextFunction) {
+  if(req.method==='GET'&&req.originalUrl.split('?')[0].toLowerCase()==='/api/localization/public-bundle')return next();
   const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return next();
   let actor: any;
