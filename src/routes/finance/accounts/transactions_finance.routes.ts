@@ -166,6 +166,7 @@ import { getManpowerRequisitionReport } from "../../../controllers/HR/Hr-Reports
 import { getConfReviewReport } from "../../../controllers/HR/Hr-Reports/confReviewReport";
 import { getPurchaseReturnListingReportExcel, getPurchaseReturnListingReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/purchase_return_listing_report";
 import { getSalesReturnListingReportExcel, getSalesReturnListingReportHtml } from "../../../interfaces/Purchaseflow_Al/Purchase_sale_Reports/sales_return_listing_report";
+import { getFuelUsageReportExcel, getFuelUsageReportHtml } from "../../../interfaces/tms/tms_reports/FuelUsageReport";
 
 
 
@@ -390,6 +391,8 @@ router.post('/reports/SalesDNListingReport/excel', getSalesDnListingReportExcel)
 router.post('/reports/SalesOrderReport/html', getSalesOrderReportHtml);
 router.post('/reports/SalesOrderReport/excel', getSalesOrderReportExcel);
 
+
+
 // purchase return report routes
 
 router.post('/reports/PurchaseReturnReport/html', getPurchaseReturnReportHtml);
@@ -427,6 +430,17 @@ router.post('/reports/SalesDNReport/excel', getSalesDNReportExcel);
 // ---------HR Reports Routes------
 router.post('/reports/getVisaExpiryReport/html', getVisaExpiryReport);
 router.post('/reports/getVisaExpiryReport/excel', exportVisaExpiryReportExcel);   
+
+
+
+
+
+// ------------------TMS Reports Routes----------------------
+
+router.post('/reports/getFuelUsageReport/html', getFuelUsageReportHtml);
+router.post('/reports/getFuelUsageReport/excel', getFuelUsageReportExcel);
+
+
 
 
 
