@@ -903,38 +903,66 @@ export const trkShipmentGet = async (req: Request, res: Response): Promise<void>
     }
 
     // Fallback: if TRK_CONTAINERS is empty, fetch from TF_CONTAINER_DET (Pack List) and sync into TRK_CONTAINERS
+    // let effectiveContainers = containerRows || [];
+    // if (effectiveContainers.length === 0) {
+    //   try {
+    //     const detRes = await connection.execute(
+    //       `SELECT CONTAINER_NO, SEAL_NO, CONTN_TYPE
+    //          FROM TF_CONTAINER_DET
+    //         WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+    //       { comp: companyCode, prin: prinCode, job: jobNo },
+    //       { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    //     );
+    //     const detRows = (detRes.rows as any[]) || [];
+    //     for (const d of detRows) {
+    //       const cNo = String(d.CONTAINER_NO || "").trim();
+    //       if (!cNo) continue;
+    //       try {
+    //         await connection.execute(
+    //           `INSERT INTO TRK_CONTAINERS (CONTAINER_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, CONTAINER_NUMBER, SEAL_NO, STATUS, CREATED_DT)
+    //            VALUES (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :cno, :seal, 'PENDING', SYSDATE)`,
+    //           { comp: companyCode, prin: prinCode, job: jobNo, cno: cNo, seal: d.SEAL_NO || null },
+    //           { autoCommit: true }
+    //         );
+    //       } catch { /* ignore duplicate */ }
+    //     }
+    //     if (detRows.length > 0) {
+    //       const reFetch = await connection.execute(
+    //         `SELECT * FROM TRK_CONTAINERS WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job ORDER BY CREATED_DT`,
+    //         { comp: companyCode, prin: prinCode, job: jobNo },
+    //         { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    //       );
+    //       effectiveContainers = (reFetch.rows as any[]) || [];
+    //     }
+    //   } catch { /* non-blocking fallback */ }
+    // }
+
     let effectiveContainers = containerRows || [];
-    if (effectiveContainers.length === 0) {
-      try {
-        const detRes = await connection.execute(
-          `SELECT CONTAINER_NO, SEAL_NO, CONTN_TYPE
-             FROM TF_CONTAINER_DET
-            WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job`,
+    try {
+      const sync = await connection.execute(
+        `INSERT INTO TRK_CONTAINERS (CONTAINER_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, CONTAINER_NUMBER, SEAL_NO, STATUS, CREATED_DT)
+         SELECT RAWTOHEX(SYS_GUID()), :comp, :prin, :job, d.CNO, d.SEAL_NO, 'PENDING', SYSDATE
+           FROM (SELECT TRIM(CONTAINER_NO) CNO, MAX(SEAL_NO) SEAL_NO
+                   FROM TF_CONTAINER_DET
+                  WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job
+                    AND TRIM(CONTAINER_NO) IS NOT NULL
+                  GROUP BY TRIM(CONTAINER_NO)) d
+          WHERE NOT EXISTS (SELECT 1 FROM TRK_CONTAINERS t
+                  WHERE t.COMPANY_CODE = :comp AND t.PRIN_CODE = :prin AND t.JOB_NO = :job
+                    AND UPPER(TRIM(t.CONTAINER_NUMBER)) = UPPER(d.CNO))`,
+        { comp: companyCode, prin: prinCode, job: jobNo },
+        { autoCommit: true }
+      );
+      if (sync.rowsAffected) {
+        const reFetch = await connection.execute(
+          `SELECT * FROM TRK_CONTAINERS WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job ORDER BY CONTAINER_NUMBER`,
           { comp: companyCode, prin: prinCode, job: jobNo },
           { outFormat: oracledb.OUT_FORMAT_OBJECT }
         );
-        const detRows = (detRes.rows as any[]) || [];
-        for (const d of detRows) {
-          const cNo = String(d.CONTAINER_NO || "").trim();
-          if (!cNo) continue;
-          try {
-            await connection.execute(
-              `INSERT INTO TRK_CONTAINERS (CONTAINER_ID, COMPANY_CODE, PRIN_CODE, JOB_NO, CONTAINER_NUMBER, SEAL_NO, STATUS, CREATED_DT)
-               VALUES (RAWTOHEX(SYS_GUID()), :comp, :prin, :job, :cno, :seal, 'PENDING', SYSDATE)`,
-              { comp: companyCode, prin: prinCode, job: jobNo, cno: cNo, seal: d.SEAL_NO || null },
-              { autoCommit: true }
-            );
-          } catch { /* ignore duplicate */ }
-        }
-        if (detRows.length > 0) {
-          const reFetch = await connection.execute(
-            `SELECT * FROM TRK_CONTAINERS WHERE COMPANY_CODE = :comp AND PRIN_CODE = :prin AND JOB_NO = :job ORDER BY CREATED_DT`,
-            { comp: companyCode, prin: prinCode, job: jobNo },
-            { outFormat: oracledb.OUT_FORMAT_OBJECT }
-          );
-          effectiveContainers = (reFetch.rows as any[]) || [];
-        }
-      } catch { /* non-blocking fallback */ }
+        effectiveContainers = (reFetch.rows as any[]) || [];
+      }
+    } catch (syncErr) {
+      console.warn("[trkShipmentGet] Pack List container sync failed:", syncErr);
     }
 
     const normalizedContainers = effectiveContainers.map((c: any) => {
